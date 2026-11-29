@@ -429,6 +429,22 @@ class TapHidden(HiddenReadout):
             self._state_means.popitem(last=False)
         return means
 
+    def state_mean_read(self, state, questions):
+        """{layer: mean state over the state's tokens} (float32) for a state asked about by `questions`, without a
+        readout request: the span read alone (`state_means`, kept per state, so a state read before costs nothing). A
+        state whose span was not found has {"error": why}. What a head fitted on the state mean reads at serving."""
+        from decisio.readout.state_span import StateSpanError
+
+        if not self.state_mean_layers:
+            return {"error": "the engine was built without state-span layers (decisio_tap_state_mean_layers)"}
+        with self._lock:
+            prepared = self._prepare_separate(state, questions)
+            rows = prepared[0]
+            try:
+                return self.state_means(rows[0][0], rows[0][1], prepared[1], state)
+            except StateSpanError as e:
+                return {"error": str(e)}
+
     def read_info(self) -> dict | None:
         """The calling thread's last `readout`: `context_ms` and `context_boundary` for a state read with a task's
         context (x-decisio-stages), as `SingleEngineHidden.read_info`; None for one without."""

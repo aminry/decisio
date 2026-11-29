@@ -368,3 +368,27 @@ def test_h7_the_reader_reads_the_state_span_mean_once_per_state():
         TapHidden(eng, layers=LAYERS, state_mean_layers=(36,))
     with pytest.raises(ValueError, match="one of"):
         TapHidden(eng, layers=LAYERS, state_mean_layers=(5,), state_mean_cache="nowhere")
+
+
+def test_h8_the_state_mean_alone_is_one_span_read_and_no_answer_request():
+    """H8 `state_mean_read` (what the residual head reads at serving): the state's layer mean without a readout
+    request, equal to the one the readout makes, kept per state (a second ask sends nothing); a reader built without
+    state-span layers, and a state whose span is not in the prompt, answer with an error instead of a mean."""
+    from transformers import AutoTokenizer
+
+    from decisio.serve.hidden_engine import TapHidden
+
+    tok = AutoTokenizer.from_pretrained(os.environ.get("DECISIO_STAND_IN_MODEL", "Qwen/Qwen3-0.6B-Base"))
+    state = "The parcel arrived three days late, and the box was crushed."
+    shared = "Read the text and answer.\n\n" + state + "\n\n"
+    prompt = shared + "Was the delivery on time? Options: A. " + state + " B. No\nAnswer:"
+    eng = _SpanEngine(tok, prompt, shared, np.zeros((1, 3 * D), dtype=np.float32))
+    reader = TapHidden(eng, layers=LAYERS, state_mean_layers=(5,))
+    got = reader.state_mean_read(state, [{"i": 0}])
+    assert len(eng.span_reads) == 1 and set(got) == {5}  # one skip-cache request, no answer request
+    again = reader.state_mean_read(state, [{"i": 0}])
+    assert len(eng.span_reads) == 1 and np.array_equal(again[5], got[5])  # kept per state
+    reader.readout(state, [{"i": 0}])
+    assert len(eng.span_reads) == 1 and np.array_equal(reader.last_state_means()[0][5], got[5])  # the same mean
+    assert "error" in reader.state_mean_read("a state that is not in the prompt", [{"i": 0}])
+    assert "error" in TapHidden(eng, layers=LAYERS).state_mean_read(state, [{"i": 0}])

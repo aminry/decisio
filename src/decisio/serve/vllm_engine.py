@@ -1720,7 +1720,7 @@ def make_app(engine, systemone=None, health=None):
 
     @app.get("/health")
     def health_route():
-        from decisio.serve.tasks import head_applies
+        from decisio.serve.tasks import head_applies, head_v2_applies
 
         if health is not None and health.dead:
             return JSONResponse(
@@ -1790,6 +1790,11 @@ def make_app(engine, systemone=None, health=None):
                     ),
                     "adapter_temperatures": systemone.adapter_temperatures,
                     "task_store": systemone.task_store_report(),
+                    **(
+                        {"head_v2_skipped": systemone.head_v2_skipped}
+                        if getattr(systemone, "head_v2_skipped", 0)
+                        else {}
+                    ),
                     # fast tables that learn from traffic: tasks, rows logged, the refit worker
                     **(
                         {"fast_table_learning": systemone.learning.health()}
@@ -1800,6 +1805,7 @@ def make_app(engine, systemone=None, health=None):
                         t["id"]: {
                             "calibration": bool(t["calibration"].get("applied")),
                             "head": head_applies(t),
+                            "head_v2": head_v2_applies(t),
                             # a task's context: its length and digest, never its text
                             **(
                                 {"context": {k: v for k, v in t["context"].items() if k != "text"}}
