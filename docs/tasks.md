@@ -23,8 +23,9 @@ Registering a task teaches the server both from a handful of labelled examples o
 - **Calibration** fits one correction per option to the model's answer probabilities: it removes a steady bias toward some options and makes the probabilities honest.
   It works on top of the temperature the server serves the question at: the correction is fitted, accepted or declined, and served on the tempered readout, softmax(log p / T - correction).
 - **The intent head**, for questions with 10 or more options, fits a small linear layer on the model's internal representation of the text: it learns what your labels mean in your data.
+- **The residual head**, on Gemma 4 12B only, for choice questions of 3 or more options that the intent head does not serve, fits a small linear layer on the mean of a middle layer's states over your text, on top of the calibrated answer ([The residual head](#the-residual-head)).
 
-Both are fitted in seconds to minutes when you register, stored with the task, and applied automatically to every later question with the same option list.
+Each is fitted in seconds to minutes when you register, stored with the task, and applied automatically to every later question with the same option list.
 Each is kept only if cross-validation on your own examples shows that it helps; otherwise the question is served exactly as before, and the server tells you why.
 
 ## What you need
@@ -34,6 +35,7 @@ Each is kept only if cross-validation on your own examples shows that it helps; 
 - **Enough of them.**
   - For calibration: at least 10 examples, below which the server declines to fit. The calibration results under "What you get" were measured with 20 examples per task; fewer were not measured here.
   - For the head: a question with 10 or more options, and at least 2 examples of every option. The measured gains below used 10 per option, which is what we recommend; see "A few options with few examples" under "When it helps, and when it does not" for what the floor of 2 gives.
+  - For the residual head: more than 50 labelled examples in the request, and a server whose engine reads layer 36's state mean ([The residual head](#the-residual-head)).
 - **Examples from your own traffic.** Past inputs your team has already routed or labelled are ideal. They should look like what the server will see: the same kind of text, the same mix of options where you can.
 - **A few more to check the result.** Keep some labelled inputs out of registration; `examples/tasks/evaluate.py` measures accuracy on them before and after.
 
@@ -114,6 +116,9 @@ The response has one record per correction, `calibration` and `head`, each with:
     Score questions of 5 to 9 levels, and every task on the other bases, keep the gated bias above: on 5 to 6 levels the fit did not pass its check, and 7 to 9 levels and the other bases have not been measured with it yet.
   - For the head: `cv_logloss`, the cross-validated log loss for each penalty strength tried and for no head (`"none"`); the head is kept with the best penalty (`lambda`) if that beats no head.
   - For a kept head, its **temperature**: `temperature`, and `temperature_cv`, the head's log loss (`log_loss`) and expected calibration error (`ece`, ten bins of equal size on the top probability) on the same out-of-fold examples, `without` the temperature and `with` it, and `n`, how many examples they cover. The head fits its examples tightly and is more confident than it is right; the temperature divides its scores before the softmax to correct that. It is fitted on the examples the head did not see (each of the five folds refitted at the chosen penalty), never on held-out examples. It does not change which option is the top one, so accuracy is the same; it changes the probabilities, and so which answers clear a certified threshold. A temperature near 1 says the head was already calibrated; above 1, it was too sure. What it did to the calibration of one task on both Gemma bases is in [What you get](#what-you-get).
+
+- **`head_v2`**: the residual head's record ([The residual head](#the-residual-head)).
+  It is present on every task, and says in its `reason` when the head is not used and why.
 
 - **`inputs_sha256`**, on both records: a digest of what registration read from the engine for your examples (the calibration's label log-scores; for a head, also the hidden states). Registering the same examples twice gives the same digest exactly when the server read them identically; if two registrations have different digests, a difference between their heads or thresholds comes from the reading, not from the fit. The reading of a Gemma base depends on what the server's cache held and, on some boxes, differs between server starts (`EVAL_CARD.md` section 6.5). A task you want to reproduce exactly is registered once and kept: export it (`GET /v1/tasks?full=1`) and import it (`POST /v1/tasks/import`); an imported task is exactly the stored one.
 
@@ -202,6 +207,46 @@ The description rule (`--describe-options`, on by default) is part of the task's
 **Abstention tasks come after the readout task.** An abstention threshold (`POST /v1/abstention/tasks`, a threshold on a "can't tell" option) is fitted on the probabilities the question is actually served with, which include a registered task's correction.
 Register the readout task first and the abstention task second; if you register the readout task again, register its abstention task again too.
 
+## The residual head
+
+For a choice question of 3 or more options that the intent head does not serve, registration can fit one more correction: a linear layer on the mean, over your text's tokens, of the model's layer-36 states.
+It corrects the answer the task serves without it (its calibration, or the temperature alone), so the head only moves what that answer got wrong on your examples.
+
+- **Where it applies.**
+  Gemma 4 12B (bf16) only; choice questions with 3 or more options and options that have content of their own; a task whose intent head does not serve (the intent head serves 10 or more options with at least 2 examples of each and a passing cross-validation, and where it serves the task is exactly as before).
+  Yes/no, score and two-option questions, tasks whose options change with every request, other bases and other model sizes are served as before and say so in `head_v2.reason`.
+- **Letter-choice tasks keep the base answer.**
+  When every option key is a single letter or digit and the options have no description of their own beyond it ("option A", "choice B", nothing), the options are in the question's text and the labels are slots.
+  A head fitted on them learns which slot to trust, and made such tasks worse where it was measured, so these tasks get no residual head and serve exactly what they served before (`head_v2.reason` names the case).
+  A single-letter or single-digit option that has a description of its own is not letter-choice.
+- **Examples it needs.**
+  No head at 50 labelled examples or fewer (counted in the request, before a certificate's held-out split): the task is served exactly as before.
+  The head's weight is `clip((n - 50) / 150, 0, 1)`, so it counts for 1/150 at 51 examples, half at 125 and fully from 200.
+  The weight multiplies the correction the cross-validation fitted (`head_v2.alpha_fitted`; `head_v2.alpha` is the weighted value that serves).
+- **Kept only if it helps.**
+  The same cross-validation as the intent head's (five folds, a penalty chosen among the same list or no head) decides; if it prefers the base answer, or the fitted correction's weight is 0, the head is off and the task is served exactly as before, bit for bit.
+  There is no temperature on top of it: the probabilities are softmax(log p + alpha (W f(x) + b)), where p is what the task serves without the head.
+- **What it reads.**
+  The mean state of layer 36 over the request's state tokens, read once per state in a request of its own that does not use the prefix cache (and kept for the state's later questions), at registration and at serving.
+  The engine must be started with it: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`.
+  Without it the task registers with `head_v2.applied` false and the reason says so, and a task registered on such a server and served on one with it is served as before until registered again.
+  A request whose state cannot be found in its prompt is served without the head (`/health` counts them in `systemone.head_v2_skipped`).
+- **What it does not do.**
+  It is not applied to a request with two orders (`orders: 2`), thinking, or images, which serve the task as before.
+  The certificate and the label review run on the distribution the task serves, so they include the head.
+  Where the head is on, a certificate is made on the head's answers, and a task whose head, calibration or fit is edited is suspended as before.
+- **Measured.**
+  Offline, on stored Gemma 4 12B reads of fixed-label tasks, against the same server without the head:
+  English tasks gained about 2.0 accuracy points at 200 labelled examples (five tasks).
+  Multilingual topic-classification tasks showed no loss in any language tested and small gains in most: a median of about 0.7 points at 200 labelled examples across 25 languages, with larger gains on three native-language sets (Polish, Korean, German).
+  Below 50 examples the head does nothing by design.
+  Two-option, yes/no, score and dynamic-option questions, other bases and untested languages were not measured and are not served by it.
+- **Limits.**
+  A small calibration worsening is possible on some topic-classification tasks, and a calibration offset of about one point was measured on one English task.
+  The label review flags slightly more correct labels on some tasks with the head than without.
+  Where the cross-validation keeps the head on a state that carries nothing, its weight is fitted small, but it can still be kept by chance.
+  The record is `head_v2`: `applied`, `reason`, `layer`, `weight`, `n_request`, `lambda`, `alpha_fitted`, `alpha`, `cv_logloss`, `inputs_sha256`, and, in the full export, `A` and `c` (float64).
+
 ## Label review
 
 The registration response flags the labelled examples whose label looks wrong, so you can check them before you rely on the task.
@@ -215,7 +260,7 @@ A flag means: the model, fitted on your other examples, is at least 90% sure of 
 ```
 
 - **How it is made:** all your labelled examples, `examples` and `certify.examples` together, are split into five parts, the same parts for the same task id.
-  Each part is answered by the task fitted on the other four, exactly as the task serves: its intent head where one is fitted and kept, else its calibration where kept, else the question as it is answered without the task.
+  Each part is answered by the task fitted on the other four, exactly as the task serves: its intent head where one is fitted and kept, else its calibration where kept, else the question as it is answered without the task, and, where the task can have a residual head, the residual head fitted on the same four parts and applied on top of the last two.
 - **Each flag** gives where the example is in your request (`list` and `index`), its `label`, the option the model `suggested`, and both probabilities.
 - **It changes nothing:** decisio never drops or changes a label, and the task is fitted and certified on the labels as you gave them.
   To act on a flag, check the example, correct it if it is wrong, and register again.

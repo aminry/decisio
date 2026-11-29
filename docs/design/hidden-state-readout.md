@@ -47,6 +47,13 @@ All three passed on the card:
 2. **Same forward**: on 250 intent items, the label probabilities recomputed from the recovered `h` match the engine's own for the same question within 1e-4 and pick the same option (max difference 3.1e-8, 250 of 250).
 3. **No change elsewhere**: the 1,400-item suite bit-identical to the reference view under the same request history, and C1 to C4 pass.
 
+## The state mean (the residual head's input)
+
+The tap can also read the mean of a middle layer's states over the request's state tokens (`decisio_tap_state_mean_layers`, a subset of `decisio_tap_layers`), which the residual head (`decisio.readout.residual_head`) fits on and serves from.
+A question's row already has its answer-position states, but a mean over the state's tokens needs every state token in a forward, and a state that the prefix cache holds is not recomputed in the question's own request.
+So the state's mean is read once per state, in an engine call of one request that skips the prefix cache and computes the prompt up to the end of the state's span (`decisio.readout.state_span`), under a cache salt of its own so that no served request reads a block it wrote, and kept for the state's later questions (`TapHidden.state_means`).
+`TapHidden.state_mean_read` makes only that read, with no answer request: the residual head's base answer is the serving path's own, which is unchanged.
+
 ## Costs
 
 - A head question takes three extra engine requests, one at a time: about 127 ms of server time against 46 ms for the same question without a task.

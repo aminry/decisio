@@ -60,6 +60,26 @@ A head records the reader it was fitted on; on a tap server a head fitted on the
 The two readers give the same declared choice on every evaluation item of the stored intent readouts (BANKING77, 150 items; CLINC150, 100 items; `tests/data/intent_readouts`), each fitting its own head from its own reading of the same hidden states, with probabilities within 1e-2 (`tests/unit/test_head_modes.py`, M3).
 Two-engine mode (`--head-engine`, a second copy of the model in vLLM's pooling mode) is removed.
 
+## The residual head
+
+`decisio.readout.residual_head`, stored beside the intent head as the task's `head_v2` (format `decisio-residual-head/1`).
+A choice task of 3 or more options, on Gemma 4 12B, whose intent head is not applied (fewer than 10 options, fewer than 2 examples of an option, or its cross-validation declined it), with more than 50 labelled examples in the request (`n_request`, before a certificate's held-out split), and whose options are not positional (below), can serve
+
+    p = softmax(log p_base + alpha * (x @ A + c))
+
+where `p_base` is the distribution the task serves without it (the calibration where applied, else the temperature), `x` is the mean of the layer-36 states over the request's state tokens (the tap's `state_mean`, read once per state in a request of its own with its own cache salt), and `A`, `c` fold the head's standardisation and projection (float64, so the folded form equals the fit).
+`intent_head.fit_linear` fits it on `log p_base` of the fit examples (offset), with the same 5-fold penalty choice and a "no head" option; `alpha` in [0, 2] is fitted on that fit's out-of-fold residuals, then multiplied by `clip((n_request - 50) / 150, 0, 1)`.
+It is off (the task serves `p_base`, the same array) when the engine reads no layer-36 state mean, when the base is not `gemma-4-12b`, when the question is not a choice question of 3 or more options, when the options are positional, when the intent head serves, at 50 examples or fewer, when the cross-validation prefers no head, when the fitted `alpha` times the weight is 0, and for a request with two orders, thinking, or images.
+A task registered before the record existed has no `head_v2` and serves as before; so does one whose record is off, and one whose calibration is stale (`calibration_stale`) or whose intent head is stale (`head_stale`).
+
+**Positional options** (`residual_head.positional_options`): every option key is a single letter or digit, and every option's description, lower-cased and without the key, the words option, choice, answer and letter, and punctuation, is empty (a missing description is empty).
+The labels are then slots for options that are in the question's text, and a head fitted on them learns which slot to trust.
+The task keeps the base answer and its record says so (`applied: false`, `reason`).
+
+The record: `applied`, `reason`, `layer` (36), `reader` ("tap"), `K`, `options` and `options_sha256` (it serves only the option list it was fitted on, in that order), `n_examples` (the fit examples) and `n_request`, `weight`, `lambda`, `cv_logloss`, `alpha_fitted`, `alpha` (served), `inputs_sha256` (a digest of the state means read), and, when applied, `A` (d x K) and `c` (K).
+The fit digest of a task with a certificate includes it, so editing it suspends the certificate as editing the calibration does.
+Registration, certification and label review read the state means through `SystemOne.state_mean_read` and serve through `served_rows`, the same function serving uses; the label review's folds fit and apply the head on top of each fold's calibration.
+
 ## The global temperature
 
 `/v1/systemone` serves a question's plain readout as `softmax(log p / T)` with T = 1.506 (`--temperature`; 1 switches it off, bit for bit), and choice questions at their own T = 1.370 (`--temperature-choice`; `--temperature-noul` and `--temperature-score` exist and are unset, so those types take the global T).

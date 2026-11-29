@@ -444,6 +444,7 @@ What the server is serving, in one object a run record can quote:
   `systemone.readout_tasks` has one entry per task the server holds, keyed by the task's id, whatever its layout, model or rendering (whether it applies is in `GET /v1/tasks/{id}`):
   - `calibration`: true when its per-task calibration is applied;
   - `head`: true when its intent head is applied;
+  - `head_v2`: true when its residual head is applied ([tasks.md](tasks.md#the-residual-head));
   - `context`, only for a task with a context: `sha256`, `chars` and `tokens`, never its text.
 
   It holds nothing else: the certificate, the monitor's status, the fast table and the layout are in `GET /v1/tasks/{id}` and `GET /v1/tasks`.
