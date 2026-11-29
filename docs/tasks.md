@@ -35,7 +35,7 @@ Each is kept only if cross-validation on your own examples shows that it helps; 
 - **Enough of them.**
   - For calibration: at least 10 examples, below which the server declines to fit. The calibration results under "What you get" were measured with 20 examples per task; fewer were not measured here.
   - For the head: a question with 10 or more options, and at least 2 examples of every option. The measured gains below used 10 per option, which is what we recommend; see "A few options with few examples" under "When it helps, and when it does not" for what the floor of 2 gives.
-  - For the residual head: more than 50 labelled examples in the request, and a server whose engine reads layer 36's state mean ([The residual head](#the-residual-head)).
+  - For the residual head: more than 50 labelled examples in the request, on a Gemma 4 12B server (which reads layer 36's state mean by default, [The residual head](#the-residual-head)).
 - **Examples from your own traffic.** Past inputs your team has already routed or labelled are ideal. They should look like what the server will see: the same kind of text, the same mix of options where you can.
 - **A few more to check the result.** Keep some labelled inputs out of registration; `examples/tasks/evaluate.py` measures accuracy on them before and after.
 
@@ -228,8 +228,9 @@ It corrects the answer the task serves without it (its calibration, or the tempe
   There is no temperature on top of it: the probabilities are softmax(log p + alpha (W f(x) + b)), where p is what the task serves without the head.
 - **What it reads.**
   The mean state of layer 36 over the request's state tokens, read once per state in a request of its own that does not use the prefix cache (and kept for the state's later questions), at registration and at serving.
-  The engine must be started with it: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`.
-  Without it the task registers with `head_v2.applied` false and the reason says so, and a task registered on such a server and served on one with it is served as before until registered again.
+  It is on by default for the 12B (bf16): the engine taps layer 36 and its state mean unless `--engine` names the tap's layers (`decisio_tap_layers` or `decisio_tap_state_mean_layers` in its `additional_config`), whatever it sets them to; no other base changes.
+  To turn it off, name them empty: `--engine '{"compilation_config": {"max_cudagraph_capture_size": 4096}, "additional_config": {"decisio_tap_layers": []}}'` (an explicit `--engine` replaces the default value, so repeat its `compilation_config`).
+  Where the engine does not read the state mean (another base, a separate engine process, more than one tensor-parallel rank, or the setting above), the task registers with `head_v2.applied` false and the reason says so, and a task registered on such a server and served on one with it is served as before until registered again.
   A request whose state cannot be found in its prompt is served without the head (`/health` counts them in `systemone.head_v2_skipped`).
 - **What it does not do.**
   It is not applied to a request with two orders (`orders: 2`), thinking, or images, which serve the task as before.

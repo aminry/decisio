@@ -15,8 +15,12 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 - **A choice task of 3 or more options that the intent head does not serve can get a residual head, on Gemma 4 12B only** (`docs/tasks.md`, "The residual head").
   It is a linear correction fitted at registration on the mean of layer 36's states over the request's state tokens, on top of what the task served before (its calibration, or the temperature alone), kept only when cross-validation on your examples prefers it.
   It is off at 50 labelled examples or fewer, counts for part of its fitted weight from 51 and fully from 200, and a task it is off for is served exactly as before, bit for bit.
-- **It needs the engine to read layer 36's state mean**, which is off by default: start the server with `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`.
+- **It needs the engine to read layer 36's state mean, which is on by default for the 12B** (bf16): the server adds `decisio_tap_layers [36]` and `decisio_tap_state_mean_layers [36]` to the engine's arguments when the tap is on for the base.
+  No other base changes, and an `--engine` that names either setting in its `additional_config`, whatever it sets it to, keeps what it says.
+  To turn it off, name the layers empty: `--engine '{"compilation_config": {"max_cudagraph_capture_size": 4096}, "additional_config": {"decisio_tap_layers": []}}'`; an explicit `--engine` replaces the default value, so repeat its `compilation_config`.
   On a server without it, tasks register and serve as before, and each task's new `head_v2` record says why it has no head.
+- **The tap's cost** (to be filled in from the live read before this is proposed: the tapped engine's GPU memory, and the added milliseconds per request for a new state and for a cached state, p50 and p95, against a server without it; `READ_SPEC_HEAD_V2_E2E_LATENCY.md`).
+  The engine's configuration changes, so the first start compiles again, and a certificate is made again as after any upgrade.
 - Where the intent head serves a task (10 or more options, at least 2 examples of each, its cross-validation passing), the task is served exactly as before.
 - **Tasks whose options are positional letters or numbers keep the base answer** (every option key a single letter or digit, and no description beyond it): the options are in the question's text and a head would learn only which slot to trust.
   Yes/no, score, two-option and dynamic-option tasks and every other base are not given the head.
@@ -29,7 +33,7 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 ### What to do
 
 - Register tasks again (and certify the certified ones again) to fit the head; a task registered before this release is served as before.
-  To use it, start the 12B engine with the state-mean flag above; the tap's extra work is one forward of each new state without the prefix cache, kept for that state's later questions.
+  The 12B engine reads the state mean by default; its extra work is one forward of each new state without the prefix cache, kept for that state's later questions, on every question of a task that has the head.
 - Residual risks, in one place: a small calibration worsening is possible on some topic- and sentiment-classification tasks, and a calibration offset of about one point was measured on one English task.
   The head can also be kept by chance where a state carries nothing the labels need, with a small fitted weight.
   Not re-measured: the weight between 51 and 99 labelled examples, and the label review's fold rule as shipped (its folds apply the head only where registration could fit it).

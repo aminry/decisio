@@ -2187,6 +2187,25 @@ def tap_enabled(args, arch=None) -> bool:
     )
 
 
+def with_default_state_mean(args) -> str:
+    """`args.engine` with the residual head's tap added where it is the default: on Gemma 4 12B (bf16,
+    `residual_head.BASES`), where the tap reads the head's hidden state (`tap_enabled`), layer 36 and its mean over the
+    state's tokens (decisio.readout.residual_head). Every other base, and a server where the tap is off, keep their
+    engine arguments as they are, and so does one whose `--engine` names the tap's layers or state-mean layers in its
+    additional_config, whatever it sets them to (`"decisio_tap_layers": []` turns the default off)."""
+    from decisio.readout import residual_head
+    from decisio.vllm_plugin import tap
+
+    if getattr(getattr(args, "family", None), "key", None) not in residual_head.BASES or not tap_enabled(args):
+        return args.engine
+    kw = json.loads(args.engine or "{}")
+    extra = dict(kw.get("additional_config") or {})
+    if tap.CONFIG_KEY in extra or tap.STATE_MEAN_KEY in extra:
+        return args.engine
+    layer = [residual_head.LAYER]
+    return json.dumps({**kw, "additional_config": {**extra, tap.CONFIG_KEY: layer, tap.STATE_MEAN_KEY: layer}})
+
+
 def single_engine_reader(engine, args):
     """The vLLM single-engine head reader: the tap (one request per head question) where `tap_enabled`, the reserved
     logit columns otherwise."""
@@ -3845,6 +3864,10 @@ def main():
     if args.backend == "vllm" and (why_not := boundary_needs_cache(args.register_boundary, args.engine)):
         ap.error(why_not)
     args.engine_process, why = engine_process_guard(args.backend, args.engine_process, os.environ, second)
+    default_tap = with_default_state_mean(args)
+    if default_tap != args.engine:
+        args.engine = default_tap
+        print("TAP layer 36 and its state mean: on by default for this base (the residual head)", flush=True)
     args.context_source = "set by --max-model-len" if given_length is not None else None
     if isinstance(args.max_model_len, AutoContext) and (args.engine_process != "in" or second):
         # the fit is read from the engine's own configuration, which is the server's only with `--engine-process in`

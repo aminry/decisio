@@ -69,6 +69,7 @@ A choice task of 3 or more options, on Gemma 4 12B, whose intent head is not app
 
 where `p_base` is the distribution the task serves without it (the calibration where applied, else the temperature), `x` is the mean of the layer-36 states over the request's state tokens (the tap's `state_mean`, read once per state in a request of its own with its own cache salt), and `A`, `c` fold the head's standardisation and projection (float64, so the folded form equals the fit).
 `intent_head.fit_linear` fits it on `log p_base` of the fit examples (offset), with the same 5-fold penalty choice and a "no head" option; `alpha` in [0, 2] is fitted on that fit's out-of-fold residuals, then multiplied by `clip((n_request - 50) / 150, 0, 1)`.
+The 12B's engine reads the layer-36 state mean by default (`vllm_engine.with_default_state_mean`: bf16 `gemma-4-12b`, the tap on, `--engine` naming no tap layers); no other base does.
 It is off (the task serves `p_base`, the same array) when the engine reads no layer-36 state mean, when the base is not `gemma-4-12b`, when the question is not a choice question of 3 or more options, when the options are positional, when the intent head serves, at 50 examples or fewer, when the cross-validation prefers no head, when the fitted `alpha` times the weight is 0, and for a request with two orders, thinking, or images.
 A task registered before the record existed has no `head_v2` and serves as before; so does one whose record is off, and one whose calibration is stale (`calibration_stale`) or whose intent head is stale (`head_stale`).
 

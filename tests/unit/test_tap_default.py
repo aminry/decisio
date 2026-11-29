@@ -12,6 +12,9 @@ D3  a head fitted on the tap's reads records it; on a tap server a kept head fit
     the task answers as without it (its calibration too), names the reason and the register command in the listing
     and the store report, and is not certified again; on a reserved-columns server nothing is stale
 D4  the debug readout carries the tap's middle layers and their state-span means beside h
+D5  the residual head's tap is the 12B's default: layer 36 and its state mean are added to the engine's arguments on
+    Gemma 4 12B (bf16) where the tap is on, and on no other base or reader; a `--engine` that names the tap's layers
+    or state-mean layers (even `[]`) keeps what it says
 
   uv run pytest -q tests/unit/test_tap_default.py
 """
@@ -204,3 +207,77 @@ def test_d4_the_debug_readout_carries_the_layers_and_the_state_means():
     }
     dbg = s1.answer(SystemOneRequest.model_validate(body), debug="hidden")["decisio_debug"]["q"]
     assert dbg["layers"] == {"36": [2.0] * 4} and dbg["state_mean"] == {"36": [3.0] * 4} and dbg["h"] == [0.0] * 4
+
+
+def _d5_args(fam, engine, **kw):
+    base = dict(family=fam, model_class="hidden-readout", backend="vllm", engine_process="in", engine=engine)
+    return types.SimpleNamespace(**{**base, **kw})
+
+
+def test_d5_the_12b_taps_layer_36_and_its_state_mean_by_default():
+    import json
+
+    from decisio.serve import vllm_engine as sv
+    from decisio.vllm_plugin import tap
+
+    default = json.dumps(sv.SERVED_ENGINE)
+    got = json.loads(sv.with_default_state_mean(_d5_args(GEMMA4, default)))
+    assert got["compilation_config"] == sv.SERVED_ENGINE["compilation_config"]  # the rest of --engine is kept
+    assert got["additional_config"] == {tap.CONFIG_KEY: [36], tap.STATE_MEAN_KEY: [36]}
+    assert sv.with_default_state_mean(_d5_args(GEMMA4, json.dumps(got))) == json.dumps(got)  # applied twice: the same
+    # the engine arguments the class is built with carry the layer, and the reader reads its mean
+    kw = sv.tap_engine_kwargs(got)
+    assert kw["additional_config"][tap.CONFIG_KEY] == [36] and kw["logits_processors"] == [tap.PROCESSOR]
+    # a `--engine` of the user's own with no tap keys gets the default beside what it says
+    mine = json.loads(sv.with_default_state_mean(_d5_args(GEMMA4, '{"max_num_seqs": 8}')))
+    assert mine["max_num_seqs"] == 8 and mine["additional_config"][tap.STATE_MEAN_KEY] == [36]
+    other = json.loads(sv.with_default_state_mean(_d5_args(GEMMA4, '{"additional_config": {"x": 1}}')))
+    assert other["additional_config"] == {"x": 1, tap.CONFIG_KEY: [36], tap.STATE_MEAN_KEY: [36]}
+
+
+def test_d5_no_other_base_or_reader_changes():
+    import json
+
+    from decisio.serve import vllm_engine as sv
+
+    default = json.dumps(sv.SERVED_ENGINE)
+    for fam in (families.GEMMA4_FP8, GEMMA4_31B, families.GEMMA4_31B_BF16, QWEN, QWEN35_4B):
+        assert sv.with_default_state_mean(_d5_args(fam, default)) == default, fam.key
+    for kw in (
+        {"engine_process": "separate"},
+        {"backend": "mlx"},
+        {"model_class": "text-only"},
+        {"model_class": "view"},
+    ):
+        assert sv.with_default_state_mean(_d5_args(GEMMA4, default, **kw)) == default, kw
+    tp2 = '{"tensor_parallel_size": 2}'
+    assert sv.with_default_state_mean(_d5_args(GEMMA4, tp2)) == tp2  # the sharded sampler: the reserved columns
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        '{"additional_config": {"decisio_tap_layers": []}}',  # the user turns it off
+        '{"additional_config": {"decisio_tap_layers": [12]}}',
+        '{"additional_config": {"decisio_tap_layers": [12, 36], "decisio_tap_state_mean_layers": [12]}}',
+        '{"additional_config": {"decisio_tap_state_mean_layers": []}}',
+    ],
+)
+def test_d5_an_explicit_tap_setting_wins(engine):
+    from decisio.serve import vllm_engine as sv
+
+    assert sv.with_default_state_mean(_d5_args(GEMMA4, engine)) == engine
+
+
+def test_d5_the_default_reaches_the_reader_and_the_head_scope(monkeypatch):
+    import json
+
+    from decisio.serve import hidden_engine as he
+    from decisio.serve import vllm_engine as sv
+
+    got = {}
+    monkeypatch.setattr(he, "TapHidden", lambda engine, **kw: got.update(kw) or "tap")
+    args = _d5_args(GEMMA4, json.dumps(sv.SERVED_ENGINE), model="m", revision=None)
+    args.engine = sv.with_default_state_mean(args)
+    assert sv.single_engine_reader(object(), args) == "tap"
+    assert got["layers"] == (36,) and got["state_mean_layers"] == (36,)
