@@ -427,14 +427,14 @@ def fleet(engine_key="gemma-4-12b", tap=None, **make_kw):
     return client, so
 
 
-def labelled(n, seed=0, crit_keys=("option_0", "option_1", "option_2")):
-    """n examples whose engine top is the gold 70% of the time, and whose state mean carries the gold."""
+def labelled(n, seed=0, crit_keys=("option_0", "option_1", "option_2"), accuracy=0.7):
+    """n examples whose engine top is the gold `accuracy` of the time, and whose state mean carries the gold."""
 
     rng = np.random.default_rng(seed)
     out = []
     for i in range(n):
         gold = int(rng.integers(0, 3))
-        top = gold if rng.random() < 0.7 else (gold + 1) % 3
+        top = gold if rng.random() < accuracy else (gold + 1) % 3
         conf = float(np.clip(rng.normal(0.9 if top == gold else 0.7, 0.04), 0.4, 0.99))
         out.append({"request": wire(f"{top}:{conf:.4f}:{i + 1}:{gold}"), "answer": crit_keys[gold]})
     return out
@@ -557,3 +557,59 @@ def test_r10_positional_letter_tasks_keep_the_base_answer_bit_for_bit():
     state = {"message": "1:0.9:777"}
     assert np.array_equal(so.served_rows(task, [(state, q)])[0], served_base(so, task, state, q))
     assert task["calibration"]["applied"]  # the base is the task's calibration, as today
+
+
+def test_r11_certification_from_traffic_labels_never_reads_the_head():
+    """R11 a task that certifies from its traffic labels is certified on the label-free readout (softmax(log p / T) of
+    the plain readout, no task fit) and its certified answers are served with it: the head's distribution is neither
+    the certificate's score nor a certified answer. An answer that is not certified is served as the task serves it,
+    with the head, and the label log keeps the plain readout's score."""
+    from decisio.serve import labels as LB
+
+    client, so = fleet()
+    body = {
+        "id": "routing",
+        "examples": labelled(400, accuracy=0.95),
+        "certify": {"looks": [80]},
+        "labels": {"audit_pi": 0, "cert_pi": 1.0, "margin_pi_max": 0, "tau_after": 20},
+    }
+    r = post_task(client, body)
+    assert r.status_code == 200, r.text
+    task = so.task_store.by_id("routing")
+    assert task["head_v2"]["applied"] and r.json()["traffic_certification"]["enabled"] is True
+
+    def ask(msg):
+        out = client.post("/v1/systemone", json=wire(msg))
+        assert out.status_code == 200, out.text
+        return out.json()["answers"]["q1"]
+
+    for i in range(20):
+        ask(f"0:{0.6 + 0.02 * i:.2f}:{i}")
+    so.flush_labels(force=True)
+    log = so.labels_logs["routing"]
+    rids = [ask(f"0:0.97:{1000 + i}")["request_id"] for i in range(200)]
+    drawn = [x for x in rids if log.rows[(x, "q1")]["draws"]["cert"]["in"]]
+    assert len(drawn) >= 80
+    client.post(
+        "/v1/tasks/routing/labels", json={"labels": [{"request_id": x, "answer": "option_0"} for x in drawn[:80]]}
+    )
+    so.flush_labels(force=True)
+    tc = log.traffic_in_force()
+    assert tc is not None and tc["certified"] is True
+    T = so.temperature_of("choice", None, 3)
+    plain = np.log(np.array([0.97, 0.015, 0.015]))
+    # the row's label-free score is the plain readout's, whatever the head does to the served distribution
+    row = log.rows[(drawn[0], "q1")]
+    assert row["s0"] == pytest.approx(float(LB.label_free(plain, T).max()), abs=1e-6)
+    # a certified answer is the label-free readout, not the head's distribution
+    sure = ask("0:0.97:certified")
+    assert sure["certified"] is True and sure["certificate"] == tc["id"]
+    free = LB.label_free(plain, T)
+    assert np.allclose([sure["probabilities"][k] for k in task["options"]], free, atol=1e-6)
+    # an answer below the threshold is not certified and is served with the head, as an uncertified answer is
+    state = {"message": "1:0.5:2000"}
+    low = ask("1:0.5:2000")
+    assert low["certified"] is False and low["certified_reason"] == "below_threshold"
+    x = Tap.vec(state["message"]).astype(np.float32).astype(np.float64)
+    want = RH.apply_residual_head(served_base(so, task, state, question3()), x, task["head_v2"], task["options"])
+    assert np.allclose([low["probabilities"][k] for k in task["options"]], want, atol=1e-6)

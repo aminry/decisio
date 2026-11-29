@@ -20,17 +20,19 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 - Where the intent head serves a task (10 or more options, at least 2 examples of each, its cross-validation passing), the task is served exactly as before.
 - **Tasks whose options are positional letters or numbers keep the base answer** (every option key a single letter or digit, and no description beyond it): the options are in the question's text and a head would learn only which slot to trust.
   Yes/no, score, two-option and dynamic-option tasks and every other base are not given the head.
-- **Measured** offline on stored 12B reads: English fixed-label tasks gained about 2.0 accuracy points at 200 labelled examples; multilingual fixed-label tasks showed no loss in any tested language and small gains in most (a median of about 0.7 points at 200 examples across 25 topic-classification languages, larger on three native-language sets).
+- **Measured** offline on stored 12B reads: English fixed-label tasks gained about 2.0 accuracy points at 200 labelled examples; multilingual fixed-label tasks showed no loss in any tested language and small gains in most (a median of about 0.7 points at 200 examples across 25 topic- and sentiment-classification languages, larger on three native-language sets).
   Nothing was measured on other bases, other question types or other languages, and no claim is made for them.
 - A task record gains an optional `head_v2` (format `decisio-residual-head/1`, beside `head`); records stored without it load and serve as before.
-  The certificate and the label review are made on the distribution the task serves, so they include the head, and the task's fit digest names it.
+  The certificate from examples and the label review are made on the distribution the task serves, so they include the head, and the task's fit digest names it.
+  Certification from traffic labels does not read the head: it certifies on the label-free readout and serves its certified answers with it, so the head is in no certified answer of that route.
 
 ### What to do
 
 - Register tasks again (and certify the certified ones again) to fit the head; a task registered before this release is served as before.
   To use it, start the 12B engine with the state-mean flag above; the tap's extra work is one forward of each new state without the prefix cache, kept for that state's later questions.
-- Residual risks, in one place: a small calibration worsening is possible on some topic-classification tasks, and a calibration offset of about one point was measured on one English task.
+- Residual risks, in one place: a small calibration worsening is possible on some topic- and sentiment-classification tasks, and a calibration offset of about one point was measured on one English task.
   The head can also be kept by chance where a state carries nothing the labels need, with a small fitted weight.
+  Not re-measured: the weight between 51 and 99 labelled examples, and the label review's fold rule as shipped (its folds apply the head only where registration could fit it).
   If a task's answers move in a way you do not want, register it with 50 examples or fewer, or on a server without the flag, and it serves as before.
 
 ## 0.56.0: an erasure recomputes a certificate from traffic labels; answers that age out are dropped from it

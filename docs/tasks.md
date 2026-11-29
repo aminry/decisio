@@ -233,18 +233,19 @@ It corrects the answer the task serves without it (its calibration, or the tempe
   A request whose state cannot be found in its prompt is served without the head (`/health` counts them in `systemone.head_v2_skipped`).
 - **What it does not do.**
   It is not applied to a request with two orders (`orders: 2`), thinking, or images, which serve the task as before.
-  The certificate and the label review run on the distribution the task serves, so they include the head.
-  Where the head is on, a certificate is made on the head's answers, and a task whose head, calibration or fit is edited is suspended as before.
+  The certificate from examples and the label review run on the distribution the task serves, so they include the head, and a task whose head, calibration or fit is edited is suspended as before.
+  Certification from traffic labels does not read the head: it scores answers on the label-free readout (the plain readout at the server's temperature, with no task fit) and serves its certified answers with that readout, so the head is in no certified answer of that route; an answer it does not certify is served as the task serves it, with the head.
 - **Measured.**
   Offline, on stored Gemma 4 12B reads of fixed-label tasks, against the same server without the head:
   English tasks gained about 2.0 accuracy points at 200 labelled examples (five tasks).
-  Multilingual topic-classification tasks showed no loss in any language tested and small gains in most: a median of about 0.7 points at 200 labelled examples across 25 languages, with larger gains on three native-language sets (Polish, Korean, German).
+  Multilingual topic- and sentiment-classification tasks showed no loss in any language tested and small gains in most: a median of about 0.7 points at 200 labelled examples across 25 languages, with larger gains on three native-language sets (Polish, Korean, German).
   Below 50 examples the head does nothing by design.
   Two-option, yes/no, score and dynamic-option questions, other bases and untested languages were not measured and are not served by it.
 - **Limits.**
-  A small calibration worsening is possible on some topic-classification tasks, and a calibration offset of about one point was measured on one English task.
+  A small calibration worsening is possible on some topic- and sentiment-classification tasks, and a calibration offset of about one point was measured on one English task.
   The label review flags slightly more correct labels on some tasks with the head than without.
   Where the cross-validation keeps the head on a state that carries nothing, its weight is fitted small, but it can still be kept by chance.
+  Not re-measured: the head's weight between 51 and 99 labelled examples (100, 200 and 1,000 were measured), and the label review's fold rule as shipped (its folds apply the head only where registration could fit it).
   The record is `head_v2`: `applied`, `reason`, `layer`, `weight`, `n_request`, `lambda`, `alpha_fitted`, `alpha`, `cv_logloss`, `inputs_sha256`, and, in the full export, `A` and `c` (float64).
 
 ## Label review

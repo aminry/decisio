@@ -79,6 +79,8 @@ The task keeps the base answer and its record says so (`applied: false`, `reason
 The record: `applied`, `reason`, `layer` (36), `reader` ("tap"), `K`, `options` and `options_sha256` (it serves only the option list it was fitted on, in that order), `n_examples` (the fit examples) and `n_request`, `weight`, `lambda`, `cv_logloss`, `alpha_fitted`, `alpha` (served), `inputs_sha256` (a digest of the state means read), and, when applied, `A` (d x K) and `c` (K).
 The fit digest of a task with a certificate includes it, so editing it suspends the certificate as editing the calibration does.
 Registration, certification and label review read the state means through `SystemOne.state_mean_read` and serve through `served_rows`, the same function serving uses; the label review's folds fit and apply the head on top of each fold's calibration.
+Certification from traffic labels does not read the head: its score is the label-free readout of the plain readout (`labels.label_free`, taken before the calibration and the head), and its certified answers are served with it; only answers it does not certify are served with the head.
+Not re-measured: the weight between 51 and 99 examples, and the label review's fold rule above.
 
 ## The global temperature
 
