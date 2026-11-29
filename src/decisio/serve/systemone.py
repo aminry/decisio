@@ -48,6 +48,7 @@ from pydantic_core import PydanticCustomError
 from decisio import flavors
 from decisio.names import DEBUG_KEY, check_format, header, request_header, same_fingerprint
 from decisio.readout import box as boxmod
+from decisio.readout import residual_head
 from decisio.readout.letters import CONTEXT_SEP, context_state, fmt_state, header_instructions
 from decisio.serve import calculator_serving as calcs
 from decisio.serve import dynamic, header_limit
@@ -70,7 +71,14 @@ from decisio.serve.task_backends import (
     TaskStoreUnavailable,
     WriteIntent,
 )
-from decisio.serve.tasks import FAST_TABLE_VOLATILE, TaskSelectionError, context_sha, context_text, head_applies
+from decisio.serve.tasks import (
+    FAST_TABLE_VOLATILE,
+    TaskSelectionError,
+    context_sha,
+    context_text,
+    head_applies,
+    head_v2_applies,
+)
 from decisio.serve.temperature import apply_temperature
 
 JSONContent = Any  # str | dict | list, as the SDK's schema allows
@@ -989,6 +997,7 @@ class SystemOne:
         # the question types that may think (None: every type); a type outside the list stays at its single read
         self.think_types = thinking.check_types(think_types, "think_types") if think_types else None
         self.thought = {"requests": 0, "questions": 0, "unavailable": 0, "tokens": 0, "ms": 0.0}
+        self.head_v2_skipped = 0  # questions of a task with a residual head whose state mean could not be read
         # opt-in: requests using imajev's extension are offered one more option, whose probability is reported as
         # imajev's unknown_probability
         self.abstain_option = abstain_option
@@ -1982,6 +1991,16 @@ class SystemOne:
         if debug == "hidden" and self.hidden_engine is not None:  # verification: every question's hidden readout
             for i, (lp, h) in enumerate(self.hidden_engine.readout(read, qs)):  # lp in key order, as p is
                 dbg[names[i]] = {"hidden_lp": key_order(lp, swapped[i]).tolist(), "h": h.tolist()}
+            # the tap's middle layers at the answer position, and their means over the state's tokens
+            for field, got in (
+                ("layers", getattr(self.hidden_engine, "last_layers", lambda: None)()),
+                ("state_mean", getattr(self.hidden_engine, "last_state_means", lambda: None)()),
+            ):
+                for i, per in enumerate(got or []):
+                    if per:
+                        dbg[names[i]][field] = {
+                            str(k): (v.tolist() if hasattr(v, "tolist") else v) for k, v in per.items()
+                        }
         answers, log = {}, []
         for i, (name, q, (eq, keys)) in enumerate(zip(names, wire, mapped)):
             t = rts[i]
@@ -2080,6 +2099,11 @@ class SystemOne:
                     p = apply_temperature(p, t_img)
                     if debug:
                         dbg[name].update(path="temperature", temperature=t_img, adapter=adapter)
+                if p2 is None and i not in second and not use_image and not with_images and self.head_v2_on(t, q):
+                    # the residual head on what the task serves (decisio.readout.residual_head); order 1 only
+                    p = self.with_head_v2(t, read, q, p)
+                    if debug:
+                        dbg[name].update(head_v2=t["id"])
             if plans[i]:
                 answers[name] = self.abstention_answer(q, keys, p, plans[i], imajev_ext)
                 continue
@@ -2634,6 +2658,9 @@ class SystemOne:
                 out.append((lp, h))
             return out
 
+        def state_means(pairs):
+            return [self.state_mean_read(self.read_state(context, state, examples=True), q) for state, q in pairs]
+
         from decisio.serve.tasks import answer_keys
 
         q0 = fit_ex[0][0]
@@ -2647,6 +2674,8 @@ class SystemOne:
             # the calibration is fitted at the temperature the question is served at without a task
             temperature=temperature,
             head_reader=getattr(self.hidden_engine, "reader", None),
+            state_fn=state_means,
+            head_v2_scope=self.head_v2_scope(),
             n_request=len(full),  # the request's labelled examples, before the held-out split
             large_types=self.large_calibration_types,
             # opted in (decisio.serve.labels): its settings and two new secrets; a task registered again gets new ones
@@ -2658,7 +2687,9 @@ class SystemOne:
         )
         task, fitted = result
         supplied = [(q, s, g) for s, q, g in certify_examples] if certify_examples is not None else []
-        fitted["label_review"] = self.review_labels(task_id, full, supplied, fit_ex, fitted, score, hidden, temperature)
+        fitted["label_review"] = self.review_labels(
+            task_id, full, supplied, fit_ex, fitted, score, hidden, temperature, state_means
+        )
         if certify is None:
             self.learning.drop(task_id)  # a task registered again without learning keeps no rows
             return result
@@ -2688,10 +2719,11 @@ class SystemOne:
             self.learning.drop(task_id)
         return task, fitted
 
-    def review_labels(self, task_id, full, supplied, fit_ex, fitted, score, hidden, temperature) -> dict:
+    def review_labels(self, task_id, full, supplied, fit_ex, fitted, score, hidden, temperature, state_fn=None) -> dict:
         """The registration's label review (decisio.readout.label_review) over every labelled example of the request,
         `examples` then `certify.examples`, in their order: the fit examples' reads are the registration's own, the
-        others are read here (their plain readout, and their hidden-state readout when the task can have a head)."""
+        others are read here (their plain readout, and their hidden-state readout when the task can have a head, and
+        their state means when the registration could fit a residual head, so the folds follow it)."""
         from decisio.readout import intent_head, label_review
         from decisio.readout.debias import log_probs
         from decisio.serve.tasks import MIN_OPTIONS_FOR_HEAD, answer_keys, gold_index
@@ -2732,6 +2764,12 @@ class SystemOne:
             todo = [e for e in everything if have is None or id(e) not in known]
             new = dict(zip(map(id, todo), hidden([(s, q) for q, s, _ in todo]))) if todo else {}
             readout = [have[known[id(e)]] if have is not None and id(e) in known else new[id(e)] for e in everything]
+        states = None
+        if state_fn is not None and fitted.get("state_means") is not None:  # read: the registration could fit a head
+            have = fitted["state_means"]  # the fit examples', read when the head was fitted
+            todo = [e for e in everything if have is None or id(e) not in known]
+            new = dict(zip(map(id, todo), state_fn([(s, q) for q, s, _ in todo]))) if todo else {}
+            states = [have[known[id(e)]] if have is not None and id(e) in known else new[id(e)] for e in everything]
         from decisio.readout.calibration import in_large_scope, min_examples_for_fit
 
         # the folds are calibrated as the registration is: the request's examples decide the rule (TaskStore.register)
@@ -2748,6 +2786,8 @@ class SystemOne:
             positions,
             min_options_for_head=MIN_OPTIONS_FOR_HEAD,
             large=large,
+            states=states,
+            n_request=len(full),
         )
 
     def learning_labels(self, fit_ex, cert_ex, reads, prepared) -> dict | None:
@@ -2830,6 +2870,9 @@ class SystemOne:
             "fingerprint": self.task_store.fingerprint,
             "calibration": calibration,
             "head": head,
+            "head_v2": residual_head.off(
+                "a task that learns its fast table from traffic: nothing is fitted on decisio's readout"
+            ),
             "n_examples": 0,
             "per_option_min": None,
             "learn": {
@@ -2951,6 +2994,7 @@ class SystemOne:
             "fingerprint": self.task_store.fingerprint,
             "calibration": calibration,
             "head": head,
+            "head_v2": residual_head.off("this task's options change with every request (dynamic options)"),
             "dynamic": rec,
             "n_examples": len(fit_ex),
             "per_option_min": None,
@@ -3679,8 +3723,10 @@ class SystemOne:
             from decisio.readout.calibration import apply_task_prior
             from decisio.readout.debias import log_probs
 
-            return apply_task_prior(log_probs(p), t["calibration"], self.temperature_of(q.type, None, len(p)))
-        return apply_temperature(p, self.temperature_of(q.type, None, len(p)))
+            p = apply_task_prior(log_probs(p), t["calibration"], self.temperature_of(q.type, None, len(p)))
+        else:
+            p = apply_temperature(p, self.temperature_of(q.type, None, len(p)))
+        return self.with_head_v2(t, state, q, p) if self.head_v2_on(t, q) else p
 
     # ---- certified answers and their monitor (decisio.readout.certify, decisio.serve.monitor, decisio.serve.stack) --
 
@@ -3874,6 +3920,8 @@ class SystemOne:
                 p = apply_task_prior(log_probs(p), t["calibration"], self.temperature_of(q.type, None, len(p)))
             else:
                 p = apply_temperature(p, self.temperature_of(q.type, None, len(p)))
+            if self.head_v2_on(t, q):  # the residual head on what the task serves
+                p = self.with_head_v2(t, state, q, p)
             if commit and self.commits(q):
                 p = commit_noul(p)
             out.append(np.asarray(p, dtype=np.float64))
@@ -4883,6 +4931,55 @@ class SystemOne:
         head = (t or {}).get("head") or {}
         reader = getattr(self.hidden_engine, "reader", None)
         return bool(head.get("applied")) and reader == "tap" and head.get("reader") != "tap"
+
+    def head_v2_scope(self) -> str | None:
+        """Why this server cannot serve the residual head (decisio.readout.residual_head), or None when it can: it reads
+        a hidden state, runs Gemma 4 12B, and its tap engine reads layer 36's mean over the state's tokens."""
+        if self.hidden_engine is None:
+            return "this server reads no hidden state (--model-class text-only or view, or --one-engine)"
+        base = getattr(getattr(self.engine, "family", None), "key", None)
+        if base not in residual_head.BASES:
+            return f"the residual head is tested on Gemma 4 12B only; this server runs {base or 'another base'}"
+        if residual_head.LAYER not in getattr(self.hidden_engine, "state_mean_layers", ()):
+            return (
+                f"this server's engine does not read layer {residual_head.LAYER}'s state mean: start it with "
+                f'--engine \'{{"additional_config": {{"decisio_tap_layers": [{residual_head.LAYER}], '
+                f'"decisio_tap_state_mean_layers": [{residual_head.LAYER}]}}}}\''
+            )
+        return None
+
+    def state_mean_read(self, state, q):
+        """The layer-36 mean state over the state's tokens (float64) of question q's prompt, as the residual head reads
+        it; None when this server reads none, or the state's span was not found in the prompt. `state`: as the engine
+        reads it (`read_state`)."""
+        if self.head_v2_scope() is not None:
+            return None
+        eq, _, _ = self.engine_question(q)
+        got = self.hidden_engine.state_mean_read(state, [eq]).get(residual_head.LAYER)
+        return None if got is None else np.asarray(got, dtype=np.float64)
+
+    def head_v2_on(self, t, q) -> bool:
+        """Whether a question of task `t` is served with its residual head: the record is applied (the intent head
+        does not serve the task), this server reads the state mean, and the task is served on its own fit (a head or a
+        calibration this server does not apply, `head_stale`, `calibration_stale`, means the task answers as without
+        it)."""
+        return (
+            t is not None
+            and head_v2_applies(t)
+            and self.head_v2_scope() is None
+            and not self.head_stale(t)
+            and not self.calibration_stale(t, q.type, len(t["options"]))
+        )
+
+    def with_head_v2(self, t, state, q, p):
+        """The distribution `p` that task `t` serves without its residual head, with the head applied to the
+        question's state mean; `p` itself when the state mean cannot be read (the state's span was not found), which is
+        counted."""
+        x = self.state_mean_read(state, q)
+        if x is None:
+            self.head_v2_skipped += 1
+            return p
+        return residual_head.apply_residual_head(p, x, t["head_v2"], t["options"])
 
     def head_note(self, t) -> dict | None:
         """Why a task's kept head is not applied on this server, and what to do (`head_stale`), or None."""

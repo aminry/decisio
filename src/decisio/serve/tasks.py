@@ -45,10 +45,11 @@ import threading
 import numpy as np
 
 from decisio.names import check_format, record_format, same_fingerprint
-from decisio.readout import calibration, intent_head
+from decisio.readout import calibration, intent_head, residual_head
 from decisio.readout.debias import log_probs
 from decisio.serve import layout
 from decisio.serve.monitor import MixMonitor
+from decisio.serve.temperature import apply_temperature
 
 log = logging.getLogger("decisio.tasks")
 
@@ -73,6 +74,14 @@ def head_applies(task) -> bool:
     """Whether a stored task's intent head is served: fitted and kept (`applied`), for a question type heads are
     fitted for (`HEAD_TYPES`). A score task's head kept from an earlier registration is not applied."""
     return bool((task.get("head") or {}).get("applied")) and task.get("type") in HEAD_TYPES
+
+
+def head_v2_applies(task) -> bool:
+    """Whether a stored task carries a residual head (decisio.readout.residual_head) that is fitted and kept
+    (`applied`), for a question type it is fitted for, and that the intent head does not replace. A record without one
+    (a task stored before it existed) has none: it serves as it did."""
+    rec = task.get("head_v2") or {}
+    return bool(rec.get("applied")) and task.get("type") == "choice" and not head_applies(task)
 
 
 def check_table_settings(rec: dict, what: str) -> None:
@@ -227,9 +236,9 @@ def fit_digest(task) -> str:
     """A digest of what the task applies to an answer: the calibration prior's record and the head's, arrays
     included."""
     h = hashlib.sha256()
-    for part in ("calibration", "head", "dynamic"):
-        if part == "dynamic" and not task.get("dynamic"):
-            continue  # a fixed-option task's digest is what it was
+    for part in ("calibration", "head", "dynamic", "head_v2"):
+        if part in ("dynamic", "head_v2") and not task.get(part):
+            continue  # a task without the record has the digest it had
         for k, v in sorted(task[part].items()):
             h.update(k.encode())
             if isinstance(v, np.ndarray):
@@ -262,13 +271,76 @@ def dynamic_placeholders(reason: str = "this task's options change with every re
 FAST_TABLE_VOLATILE = ("timing", "agreement", "suspended")
 
 
-def _pack(a):
-    a = np.ascontiguousarray(np.asarray(a, dtype=np.float32))
-    return {"dtype": "float32", "shape": list(a.shape), "b64": base64.b64encode(a.tobytes()).decode()}
+def _pack(a, dtype=np.float32):
+    a = np.ascontiguousarray(np.asarray(a, dtype=dtype))
+    return {"dtype": np.dtype(dtype).name, "shape": list(a.shape), "b64": base64.b64encode(a.tobytes()).decode()}
 
 
 def _unpack(d):
-    return np.frombuffer(base64.b64decode(d["b64"]), dtype=np.float32).reshape(d["shape"]).copy()
+    return (
+        np.frombuffer(base64.b64decode(d["b64"]), dtype=np.dtype(d.get("dtype", "float32"))).reshape(d["shape"]).copy()
+    )
+
+
+def head_v2_reason(q, options, head) -> str | None:
+    """Why a task of question `q` (options `options`, intent head record `head`) gets no residual head, or None when it
+    can. The reasons name the tested scope, so a record outside it says so."""
+    if q.type != "choice":
+        return f"the residual head is tested on fixed-option choice questions ({residual_head.SCOPE}); not on {q.type}"
+    if len(options) < residual_head.MIN_OPTIONS:
+        return f"the residual head is fitted for questions of at least {residual_head.MIN_OPTIONS} options"
+    if residual_head.positional_options(options, [q.criteria[k] for k in options]):
+        return (
+            "the options are positional letters or numbers with no content of their own (the question lists them): "
+            "the task keeps the base answer, as a head fitted on answer slots made such tasks worse"
+        )
+    if (head or {}).get("applied"):
+        return "the intent head serves this task"
+    return None
+
+
+def head_v2_base(probs, prior, temperature) -> np.ndarray:
+    """The distributions a task serves without the residual head, for its examples' plain readouts `probs`: its
+    calibration where it is applied, else the question's temperature."""
+    out = []
+    for p in probs:
+        if prior.get("applied"):
+            out.append(calibration.apply_task_prior(log_probs(p), prior, temperature))
+        else:
+            out.append(apply_temperature(p, temperature))
+    return np.asarray(out, dtype=np.float64)
+
+
+def fit_head_v2(
+    q0, options, labels, pairs, probs, prior, temperature, head, n_request, state_fn, scope, fingerprint="", task_id=""
+):
+    """(record, state means) of a registration's residual head: fitted for a choice question in scope, whose intent head
+    does not serve, from more than `residual_head.WEIGHT_FLOOR` labelled examples; otherwise a record that is not
+    applied and says why. The state means are the examples' (None when they were not read)."""
+    base = {"fingerprint": fingerprint, "task_id": task_id, "K": len(options)}
+    why = scope or head_v2_reason(q0, options, head)
+    if why is None and state_fn is None:
+        why = "this server reads no state mean (the residual head's input)"
+    if why is not None:
+        return residual_head.off(why, **base), None
+    if residual_head.weight(n_request) <= 0.0 or len(labels) < residual_head.MIN_EXAMPLES:
+        rec = residual_head.fit_residual_head(
+            np.zeros((len(labels), 1)), np.full((len(labels), len(options)), 1.0 / len(options)),
+            labels, options, n_request, fingerprint, task_id,
+        )  # fmt: skip
+        return rec, None
+    means = state_fn(pairs)
+    if any(m is None for m in means):
+        n = sum(m is None for m in means)
+        return residual_head.off(
+            f"the state of {n} labelled example(s) was not found in its prompt: the base answer serves", **base
+        ), None
+    X = np.asarray(means, dtype=np.float64)
+    rec = residual_head.fit_residual_head(
+        X, head_v2_base(probs, prior, temperature), labels, options, n_request, fingerprint, task_id
+    )
+    rec["inputs_sha256"] = residual_head.inputs_digest(X)
+    return rec, X
 
 
 class TaskStore:
@@ -377,6 +449,8 @@ class TaskStore:
         n_request=None,
         large_types=(),
         label_settings=None,
+        state_fn=None,
+        head_v2_scope=None,
     ):
         """examples: [(wire question, state, gold)], all of one task; score_fn([(state, q)]) -> served label
         probabilities per example; hidden_fn([(state, q)]) -> [(lp, h)] from the hidden-state engine, or None when the
@@ -391,7 +465,10 @@ class TaskStore:
         `calibration.in_large_scope`) whose calibration, from `calibration.min_examples_for_fit(K)` of them, is the
         temperature and bias fitted together (`calibration.fit_large_prior`); every other task keeps the gated bias.
         `label_settings`: the task's label settings and secrets ({"settings", "secret"}, decisio.serve.labels),
-        stored with it, or None: the task logs nothing."""
+        stored with it, or None: the task logs nothing.
+        `state_fn`: per [(state, q)], the layer-36 state means the residual head is fitted on (None for an example
+        whose state span was not found), or None when this server reads none. `head_v2_scope`: why this server cannot
+        serve the residual head (not the tested base, no state mean in its engine), or None when it can."""
         if not examples:
             raise ValueError("no examples")
         key_fn = key_fn or (lambda q: task_key(q, _render))  # the server passes its rendering's key
@@ -402,7 +479,8 @@ class TaskStore:
         options = answer_keys(q0)
         labels = [gold_index(q, g) for q, _, g in examples]
         pairs = [(s, q) for q, s, _ in examples]
-        lps = [log_probs(p) for p in score_fn(pairs)]
+        probs = [np.asarray(p, dtype=np.float64) for p in score_fn(pairs)]
+        lps = [log_probs(p) for p in probs]
         n_request = len(examples) if n_request is None else int(n_request)
         args = {"fingerprint": self.fingerprint, "task_id": task_id, "K": len(options), "temperature": temperature}
         if calibration.in_large_scope(
@@ -471,6 +549,21 @@ class TaskStore:
                 "inputs_sha256": inputs_digest([lp for lp, _ in readout], [h for _, h in readout]),
                 **({"reader": head_reader} if head_reader else {}),
             }
+        head_v2, state_means = fit_head_v2(
+            q0,
+            options,
+            labels,
+            pairs,
+            probs,
+            prior,
+            temperature,
+            head,
+            n_request,
+            state_fn,
+            head_v2_scope,
+            fingerprint=self.fingerprint,
+            task_id=task_id,
+        )
         task = {
             "format": FORMAT,
             "id": task_id,
@@ -480,6 +573,7 @@ class TaskStore:
             "fingerprint": self.fingerprint,
             "calibration": prior,
             "head": head,
+            "head_v2": head_v2,
             "n_examples": len(examples),
             "n_request": n_request,
             "per_option_min": int(counts.min()),
@@ -490,7 +584,7 @@ class TaskStore:
             task["labels"] = label_settings
         if commit:
             self.put(task)
-        return task, {"lps": lps, "labels": labels, "readout": readout}
+        return task, {"lps": lps, "labels": labels, "readout": readout, "state_means": state_means}
 
     def put(self, task, persist: bool = True) -> None:
         with self._write_lock:
@@ -650,6 +744,14 @@ class TaskStore:
             if k in head:
                 head[k] = _pack(head[k]) if full else {"shape": list(np.asarray(head[k]).shape)}
         out = {**task, "head": head}
+        if task.get("head_v2"):
+            head_v2 = dict(task["head_v2"])
+            for k in ("A", "c"):
+                if k in head_v2:
+                    head_v2[k] = (
+                        _pack(head_v2[k], np.float64) if full else {"shape": list(np.asarray(head_v2[k]).shape)}
+                    )
+            out["head_v2"] = head_v2
         dyn = task.get("dynamic")
         if dyn and not full and "prior" in dyn:  # the listing says how big the prior is; the export holds the table
             out["dynamic"] = {**dyn, "prior": {"options": len(dyn["prior"])}}
@@ -687,6 +789,8 @@ class TaskStore:
                 check_format(t, "task", what)
             check_format(t.get("calibration"), "task-prior", f"{what}, calibration")
             check_format(t.get("head"), "intent-head", f"{what}, head")
+            if t.get("head_v2") is not None:
+                check_format(t["head_v2"], "residual-head", f"{what}, head_v2")
             if t.get("dynamic") is not None:
                 check_format(t["dynamic"], "dynamic", f"{what}, dynamic")
                 if t["dynamic"].get("applied") and not isinstance(t["dynamic"].get("prior"), dict):
@@ -715,6 +819,14 @@ class TaskStore:
             if head.get("applied") and not all(isinstance(head.get(k), np.ndarray) for k in ("A", "c")):
                 raise ValueError(f"task {t['id']!r}: an applied head without its arrays (export with ?full=1)")
             task = {**t, "head": head}
+            if t.get("head_v2") is not None:
+                head_v2 = dict(t["head_v2"])
+                for k in ("A", "c"):
+                    if isinstance(head_v2.get(k), dict) and "b64" in head_v2[k]:
+                        head_v2[k] = _unpack(head_v2[k])
+                if head_v2.get("applied") and not all(isinstance(head_v2.get(k), np.ndarray) for k in ("A", "c")):
+                    raise ValueError(f"task {t['id']!r}: an applied head_v2 without its arrays (export with ?full=1)")
+                task["head_v2"] = head_v2
             task.pop("fit_sha256", None)  # recomputed in `put` from what was loaded
             self.put(task, persist=persist)
             if not persist:  # loaded from where it is saved: nothing to remove later, nothing to roll back to

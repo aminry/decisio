@@ -268,6 +268,7 @@ Request headers:
 - `x-decisio-route: text` or `image` chooses the route explicitly.
 - `x-decisio-debug: readout` or `hidden` adds the raw readout to the response, on a server started with `--debug-readout` only (verification, never production).
   Every list in a question's readout is in its answer order: for a yes/no question that is (yes, no), the order of `p`, including `hidden_lp`, the hidden-state readout's label log-probabilities (before this release `hidden_lp` of a yes/no question asked as letters was in the engine's order, (no, yes)).
+  On a server whose engine taps middle layers (`--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`), `hidden` also gives each question's `layers`, those layers' states at the answer position, and `state_mean`, the listed layers' mean over the request's state tokens, both keyed by layer. A state's mean is read once, in a request of its own that does not read the prefix cache, and kept for the state's later questions.
 
 
 ### Response
@@ -443,6 +444,7 @@ What the server is serving, in one object a run record can quote:
   `systemone.readout_tasks` has one entry per task the server holds, keyed by the task's id, whatever its layout, model or rendering (whether it applies is in `GET /v1/tasks/{id}`):
   - `calibration`: true when its per-task calibration is applied;
   - `head`: true when its intent head is applied;
+  - `head_v2`: true when its residual head is applied ([tasks.md](tasks.md#the-residual-head));
   - `context`, only for a task with a context: `sha256`, `chars` and `tokens`, never its text.
 
   It holds nothing else: the certificate, the monitor's status, the fast table and the layout are in `GET /v1/tasks/{id}` and `GET /v1/tasks`.

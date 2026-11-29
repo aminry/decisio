@@ -1139,6 +1139,7 @@ class LettersEngine:
         row_mm=None,
         row_mm_uuids=None,
         extra_args=None,
+        cache_salt=None,
     ):
         """Label distributions for fully-built prompts [(token ids, label ids)], one engine request each.
 
@@ -1156,7 +1157,8 @@ class LettersEngine:
         how a cold batch is made in an engine that has cached blocks: a cache reset is not enough, as
         vLLM runs one request first and the others then hit its freshly cached prefix.
         `extra_args`: per row, a dict for the request's `SamplingParams.extra_args` (the hidden-state tap's key,
-        decisio.vllm_plugin.tap), or None."""
+        decisio.vllm_plugin.tap), or None. `cache_salt`: the rows' prefix-cache salt (vLLM's `cache_salt`): their blocks
+        are cached apart from every other request's, so no other request reads them (None: the shared cache)."""
         from vllm import SamplingParams
         from vllm.inputs import TokensPrompt
 
@@ -1190,6 +1192,7 @@ class LettersEngine:
                 TokensPrompt(
                     prompt_token_ids=ids,
                     **(extra if row_mm is None else extra_of(row_mm[i], row_mm_uuids[i] if row_mm_uuids else None)),
+                    **({"cache_salt": cache_salt} if cache_salt else {}),
                 )
                 for i, (ids, _) in enumerate(rows)
             ],
@@ -1717,7 +1720,7 @@ def make_app(engine, systemone=None, health=None):
 
     @app.get("/health")
     def health_route():
-        from decisio.serve.tasks import head_applies
+        from decisio.serve.tasks import head_applies, head_v2_applies
 
         if health is not None and health.dead:
             return JSONResponse(
@@ -1787,6 +1790,11 @@ def make_app(engine, systemone=None, health=None):
                     ),
                     "adapter_temperatures": systemone.adapter_temperatures,
                     "task_store": systemone.task_store_report(),
+                    **(
+                        {"head_v2_skipped": systemone.head_v2_skipped}
+                        if getattr(systemone, "head_v2_skipped", 0)
+                        else {}
+                    ),
                     # fast tables that learn from traffic: tasks, rows logged, the refit worker
                     **(
                         {"fast_table_learning": systemone.learning.health()}
@@ -1797,6 +1805,7 @@ def make_app(engine, systemone=None, health=None):
                         t["id"]: {
                             "calibration": bool(t["calibration"].get("applied")),
                             "head": head_applies(t),
+                            "head_v2": head_v2_applies(t),
                             # a task's context: its length and digest, never its text
                             **(
                                 {"context": {k: v for k, v in t["context"].items() if k != "text"}}
@@ -2184,7 +2193,17 @@ def single_engine_reader(engine, args):
     from decisio.serve import hidden_engine as he
 
     if tap_enabled(args):
-        return he.TapHidden(engine, layers=())
+        from decisio.vllm_plugin import tap
+
+        # the layers the engine was built with (--engine's additional_config, as the class reads them) and those of
+        # them averaged over the state's tokens
+        extra = tap_engine_kwargs(json.loads(getattr(args, "engine", None) or "{}"))["additional_config"]
+        return he.TapHidden(
+            engine,
+            layers=tuple(sorted({int(x) for x in extra[tap.CONFIG_KEY]})),
+            state_mean_layers=tuple(extra.get(tap.STATE_MEAN_KEY, ())),
+            state_mean_cache=extra.get(tap.STATE_MEAN_CACHE_KEY, "isolated"),
+        )
     return he.SingleEngineHidden(engine, args.model, revision=args.revision)
 
 
