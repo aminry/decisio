@@ -632,6 +632,22 @@ The Qwen base:
 - At 4 bits, under the current served default, it passes every gate against the same records: suite accuracy and ECE, the intent heads over six draws and conformance (`runs/2026-10-06_mlx-qwen-4bit-regate/summary.md`).
 - Server time on an Apple M5 Pro (64 GB) with no other job running, median: 258 ms for one question on a new state, 108 ms on a state seen before, 123 ms per question when 100 share a state; macOS's indexing services ran during the passes (`runs/2026-10-07_mlx-quiet-latency/`).
 
+The tuned Qwen3.5-4B (`--base qwen3.5-4b`, a full fine-tune):
+- An MLX conversion of a tuned 4B is a tuned repository like the 12B's: `python -m decisio.hub tuned-config --base qwen3.5-4b --trained-weights FILE --blend-lambda X --mlx-conversion mlx-lm@0.32.2 --mlx-bits 8 --mlx-group-size 64 ...` writes its `decision_config.json`, which records the fine-tune (`tuned.blend`) and the conversion (`tuned.conversion`), and `--backend mlx --base <repository>` serves it with the repository's layout, temperatures, commit setting and calculator.
+- The calculator runs as on the vLLM build: its tagger on the CPU (`--calculator-device mps` puts it on the Mac's GPU).
+- Measured against the bf16 model on the vLLM server, calculator on, on 2,389 held-out questions (one Apple M5 Pro, 64 GB):
+
+  | Conversion | Same top answer | Accuracy change [90%] | Weights | Peak at 8k / 16k / 32k tokens of state |
+  | --- | ---: | --- | ---: | --- |
+  | bf16 | 99.3% | -0.04 [-0.25, +0.17] | 8.4 GB | |
+  | 8-bit | 98.8% | +0.08 [-0.21, +0.38] | 4.5 GB | 6.4 / 7.3 / 9.5 GB |
+  | 6-bit | 98.3% | +0.04 [-0.29, +0.42] | 3.4 GB | 5.3 / 6.2 / 8.4 GB |
+  | 4-bit | 93.2% | -1.05 [-1.80, -0.29] | 2.4 GB | |
+
+  The 8-bit conversion is the closest to the served model; the 4-bit one loses accuracy and is not recommended.
+  The peaks are MLX's, with one question; the server with its calculator held 14.6 GB (bf16) and 9.6 GB (8-bit) after the questions above.
+- Server time per question, median and 95th percentile, one request at a time: 297 ms and 883 ms at 8 bits, 310 ms and 880 ms at 6 bits.
+
 The Gemma base (`--base gemma-4-12b`):
 - The 6-bit conversion is the default; there is no 4-bit option, since the 4-bit conversion fails the suite-accuracy gate (`runs/2026-10-05_mlx-gemma/`).
 - The 6-bit conversion holds 9.7 GB of weights and peaks at 15.1 GB at 32,687 tokens of state, so it runs on a 32 GB Mac (`runs/2026-10-05_mlx-gemma/6bit/memory.json`).

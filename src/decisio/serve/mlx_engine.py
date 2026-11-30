@@ -73,6 +73,8 @@ from decisio.serve.vllm_engine import PAD_PLACES, PAD_TOKEN, LettersEngine, cont
 # from before Google's 2026-07-15 fix).
 TOKENIZER_SHA256 = {
     "qwen3.6-35b-a3b": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+    # Qwen/Qwen3.5-4B at 851bf6e8 ships the same tokenizer.json as the MoE base
+    "qwen3.5-4b": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
     "gemma-4-12b": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f",
     "gemma-4-31b": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f",
 }

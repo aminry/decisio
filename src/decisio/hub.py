@@ -277,7 +277,7 @@ def profile_of(fam: Family) -> dict:
 MLX_DTYPE = "mlx_affine"
 MLX_BITS = (4, 6, 8)
 MLX_GROUP_SIZES = (32, 64, 128)
-MLX_BASES = ("gemma-4-31b", "gemma-4-12b")  # the bases an MLX conversion of a tuned model is made for
+MLX_BASES = ("gemma-4-31b", "gemma-4-12b", "qwen3.5-4b")  # the bases an MLX conversion of a tuned model is made for
 
 
 def check_conversion(conversion, base_key: str | None) -> dict:
@@ -315,6 +315,13 @@ def weights_of_tuned(
     if base not in TUNED_BASES:
         raise ValueError(f"a tuned repository is made for {', '.join(TUNED_BASES)}, not {base}")
     if conversion:
+        # a full fine-tune has no adapter or merge: its trained weights' sha256 and blend are what `tuned` lists (the
+        # wording of the adapter bases is unchanged, as published repositories carry it)
+        made = (
+            ("the tuned model's weights", "the trained weights' sha256, the blend")
+            if base in FULL_TUNE_BASES
+            else ("the tuned model's merged weights", "the adapter, its revision, the merge")
+        )
         return {
             "modified": True,
             "dtype": MLX_DTYPE,
@@ -322,11 +329,10 @@ def weights_of_tuned(
             "bits": conversion["bits"],
             "group_size": conversion["group_size"],
             "method": (
-                f"the tuned model's merged weights converted to MLX ({conversion['bits']}-bit affine quantization, "
+                f"{made[0]} converted to MLX ({conversion['bits']}-bit affine quantization, "
                 f"group size {conversion['group_size']}) by {conversion['tool']} {conversion['tool_version']}, not by "
                 "decisio; "
-                "decisio's `--backend mlx` serves it; the adapter, its revision, the merge and the converted files are "
-                "listed in `tuned`"
+                f"decisio's `--backend mlx` serves it; {made[1]} and the converted files are listed in `tuned`"
             ),
             "quantized_on_load": False,
         }

@@ -330,7 +330,9 @@ GEMMA4_31B_BF16 = replace(
     vllm_only=True,
 )
 
-# The small base takes the 12B's prompt through its own chat template, in bf16 on the vLLM server.
+# The small base takes the 12B's prompt through its own chat template, in bf16 on the vLLM server, or on a Mac from an
+# MLX conversion of a tuned model (`--backend mlx`; its Gated DeltaNet layers' state is MLX's ArraysCache, as the
+# MoE's).
 QWEN35_4B = Family(
     key="qwen3.5-4b",
     model_types=("qwen3_5",),
@@ -353,7 +355,9 @@ QWEN35_4B = Family(
     noul_rendering="letters",
     layout="header",
     hidden_size=2560,
-    vllm_only=True,
+    # an MLX conversion of the tuned 4B peaks 5.0 GB above its weights at 33.7k tokens of state, at 8 and at 6 bits
+    # (8-bit: 4.47 -> 9.47 GB; 6-bit: 3.42 -> 8.42 GB, one Apple M5 Pro, 64 GB), rounded up with a margin, as the others
+    mlx_working_gb=6,
 )
 
 FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B)
