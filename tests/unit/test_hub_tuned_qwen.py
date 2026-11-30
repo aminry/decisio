@@ -3,9 +3,10 @@
 """A tuned qwen3.5-4b repository: a full fine-tune, recorded by `tuned.blend` in place of an adapter and a merge, with
 the defaults of any tuned model (the calculator's among them).
 
-Q1  the file: bf16 weights, the blend's facts (the trained file's sha256 and tensor count, lambda, fp32 blend rounded
-    once to bf16), the base's profile unchanged; a malformed blend, an adapter record on the full fine-tune and a blend
-    record on an adapter base are refused
+Q1  the file: bf16 weights, the blend's facts (the trained file's sha256 and tensor count, lambda, and the arithmetic:
+    the trained tensors as stored at lambda 1, an fp32 blend rounded once to bf16 below it), the base's profile
+    unchanged; a malformed blend, an adapter record on the full fine-tune and a blend record on an adapter base are
+    refused
 Q2  `tuned-config --base qwen3.5-4b --trained-weights --blend-lambda` writes a file `check` accepts; the adapter flags
     are refused for it and needed for the other bases
 Q3  served from a directory: the family is qwen3.5-4b, and the repository's temperatures, commit setting, layout,
@@ -199,10 +200,12 @@ def test_q2_the_command_writes_the_blend_from_the_trained_file(tmp_path, capsys)
     assert hub.main([*argv, "--trained-weights", str(trained), "--blend-lambda", "1"]) == 0
     written = json.loads(out.read_text())
     assert written["tuned"]["blend"] == {
-        **BLEND,
         "trained_weights_sha256": hashlib.sha256(trained.read_bytes()).hexdigest(),
         "trained_tensors": 3,
         "lambda": 1.0,
+        "precision": "bf16",  # at lambda 1 the trained tensors are the weights as stored
+        "output": "bf16",
+        "rounding": "none",
     }
     assert set(written["tuned"]["files"]) == {"model.safetensors", "config.json"}
     d = written["defaults"]
@@ -231,11 +234,29 @@ def test_q2_the_adapter_bases_still_need_the_adapter_and_take_no_blend(tmp_path,
     assert "a tuned gemma-4-12b is an adapter merged into the base" in capsys.readouterr().err
 
 
+def test_q1_at_lambda_1_the_trained_tensors_are_the_weights_as_stored():
+    """base + 1 x (trained - base) in fp32 does not round back to every trained value, so lambda 1 is recorded as the
+    trained tensors as stored, and each record must say the arithmetic its lambda had."""
+    as_stored = {**BLEND, "lambda": 1.0, "precision": "bf16", "output": "bf16", "rounding": "none"}
+    c = build_qwen(blend=as_stored)
+    assert (
+        c["tuned"]["blend"]["rounding"] == "none"
+        and "at lambda 1 the trained tensors as stored" in (c["weights"]["method"])
+    )
+    with pytest.raises(ValueError, match="at lambda 1.0 must say the trained tensors as stored"):
+        build_qwen(blend={**BLEND, "lambda": 1.0})
+    with pytest.raises(ValueError, match="at lambda 0.85 must say blended in fp32"):
+        build_qwen(blend={**as_stored, "lambda": 0.85})
+    assert hub.blend_arithmetic(1) == {"precision": "bf16", "output": "bf16", "rounding": "none"}
+    assert hub.blend_arithmetic(0.5)["precision"] == "fp32"
+
+
 def test_q2_the_tensor_count_is_read_from_the_header_only(tmp_path):
     f = safetensors(tmp_path / "t.safetensors", ["a", "b"])
     assert hub.safetensors_tensor_count(f) == 2
     facts = hub.blend_facts(f, 0.5)
     assert facts["trained_tensors"] == 2 and facts["lambda"] == 0.5 and facts["rounding"] == "nearest"
+    assert hub.blend_facts(f, 1)["rounding"] == "none"
 
 
 # ---- Q3 -------------------------------------------------------------------------------------------------------------
@@ -293,7 +314,7 @@ def test_q4_the_repository_serves_the_earlier_start_commands_settings(tmp_path):
 
 def test_q5_the_digest_follows_the_blend_and_an_older_decisio_refuses_the_base(tmp_path, monkeypatch):
     c = build_qwen()
-    other = build_qwen(blend={**BLEND, "lambda": 1.0})
+    other = build_qwen(blend={**BLEND, "lambda": 0.7})
     assert hub.defaults_sha256(c) != hub.defaults_sha256(other)
     d = write_qwen(tmp_path, c)
     monkeypatch.setattr(hub, "TUNED_BASES", ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8"))

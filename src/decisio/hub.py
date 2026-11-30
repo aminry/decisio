@@ -65,12 +65,15 @@ two more.
                 commit-think: the commit rule and `defaults.think`), uses the header layout and, but for commit-think,
                 does not think; the file has one flavor, and repositories of the same weights differ in this file only
 
-A tuned **qwen3.5-4b** is a full fine-tune, not an adapter: its trained tensors are blended into the bf16 base in fp32
-(base + lambda x (trained - base)) and rounded once to bf16. Its `tuned` section has `blend` in place of `adapter` and
-`merge` (`python -m decisio.hub tuned-config --base qwen3.5-4b --trained-weights FILE --blend-lambda X`):
+A tuned **qwen3.5-4b** is a full fine-tune, not an adapter: at lambda 1 its trained bf16 tensors replace the base's as
+stored; below 1 they are blended into the bf16 base in fp32 (base + lambda x (trained - base)) and rounded once to
+bf16. Its `tuned` section has `blend` in place of `adapter` and `merge` (`python -m decisio.hub tuned-config --base
+qwen3.5-4b --trained-weights FILE --blend-lambda X`):
 
     tuned.blend trained_weights_sha256 (the trained tensors' file), trained_tensors (how many it holds), lambda (above
-                0, at most 1), precision "fp32", output "bf16" and rounding "nearest" (one cast, round to nearest even)
+                0, at most 1), and the arithmetic: precision "bf16", output "bf16" and rounding "none" at lambda 1 (the
+                tensors as stored); precision "fp32", output "bf16" and rounding "nearest" below 1 (one cast, round to
+                nearest even)
 
 Its `defaults` are those of any tuned model, the calculator's among them, so the repository records the calculator
 block format it was trained with and a server shows that block with no flag.
@@ -111,6 +114,17 @@ TUNED_BASES = ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8", "qwen3.5-4b")
 # the bases whose tuned models are full fine-tunes (`tuned.blend`), not adapters merged in (`tuned.adapter`, `merge`)
 FULL_TUNE_BASES = ("qwen3.5-4b",)
 BLEND_ROUNDING = "nearest"  # the blend is cast to bf16 once, rounding to nearest even (torch's cast)
+
+
+def blend_arithmetic(lam) -> dict:
+    """How a full fine-tune's weights are made at `lam`: at 1 the trained bf16 tensors are the weights as stored, with
+    no arithmetic (base + 1 x (trained - base) in fp32 does not round back to every trained value); below 1 they are
+    blended in fp32 and rounded once to bf16."""
+    if lam == 1:
+        return {"precision": "bf16", "output": "bf16", "rounding": "none"}
+    return {"precision": "fp32", "output": "bf16", "rounding": BLEND_ROUNDING}
+
+
 OVER_LIMIT_TOKENS_MIN, OVER_LIMIT_TOKENS_MAX = (
     1024,
     1_000_000,
@@ -329,9 +343,10 @@ def weights_of_tuned(
             "dtype": "bfloat16",
             "quantization": None,
             "method": (
-                "a full fine-tune blended into the bf16 base as base + lambda x (trained - base), computed in fp32 and "
-                "rounded once to bf16; every tensor the fine-tune did not train is the base's, byte for byte; the "
-                "trained weights' sha256, lambda and the files are listed in `tuned`"
+                "a full fine-tune of the bf16 base: at lambda 1 the trained tensors as stored, below 1 blended in as "
+                "base + lambda x (trained - base), computed in fp32 and rounded once to bf16; every tensor the "
+                "fine-tune did not train is the base's, byte for byte; the trained weights' sha256, lambda and the "
+                "files are listed in `tuned`"
             ),
             "quantized_on_load": False,
         }
@@ -581,13 +596,15 @@ def check_blend(tuned: dict, base_key: str | None) -> None:
         raise ValueError(
             f"tuned.blend.lambda must be a number above 0 and at most 1 (0 is the base itself), got {lam!r}"
         )
-    want = {"precision": "fp32", "output": "bf16", "rounding": BLEND_ROUNDING}
+    want = blend_arithmetic(lam)
     got = {k: blend.get(k) for k in want}
     if got != want:
-        raise ValueError(
-            "tuned.blend must say precision 'fp32', output 'bf16' and rounding 'nearest' (blended in fp32, rounded "
-            f"once to bf16), got {got}"
+        how = (
+            "the trained tensors as stored: precision 'bf16', output 'bf16', rounding 'none'"
+            if lam == 1
+            else "blended in fp32 and rounded once to bf16: precision 'fp32', output 'bf16', rounding 'nearest'"
         )
+        raise ValueError(f"tuned.blend at lambda {lam} must say {how}, got {got}")
     _check_files(tuned)
 
 
@@ -1020,9 +1037,7 @@ def blend_facts(trained: Path, lam: float) -> dict:
         "trained_weights_sha256": h.hexdigest(),
         "trained_tensors": safetensors_tensor_count(trained),
         "lambda": float(lam),
-        "precision": "fp32",
-        "output": "bf16",
-        "rounding": BLEND_ROUNDING,
+        **blend_arithmetic(lam),
     }
 
 

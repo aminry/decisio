@@ -13,7 +13,7 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 ### What changed
 
 - **A full fine-tune of qwen3.5-4b can be a tuned repository** (`docs/running.md`, "Shipping a tuned model").
-  Its `decision_config.json` records the fine-tune in `tuned.blend` (the trained weights' sha256 and tensor count, lambda, a blend in fp32 rounded once to bf16) in place of an adapter and a merge, written by `hub tuned-config --base qwen3.5-4b --trained-weights FILE --blend-lambda X`.
+  Its `decision_config.json` records the fine-tune in `tuned.blend` (the trained weights' sha256 and tensor count, lambda, and the arithmetic: the trained tensors as stored at lambda 1, a blend in fp32 rounded once to bf16 below it) in place of an adapter and a merge, written by `hub tuned-config --base qwen3.5-4b --trained-weights FILE --blend-lambda X`.
   Its `defaults` are any tuned model's, so the calculator block format and its reader, the layout, the temperatures, the commit setting and the flavor come from the file, and `--base <repository>` shows the model the calculator block it was trained with, with no other flag.
 - **`tachara-ai/Decisio-4b-tuned-v1-commit`** is the first such repository, served at a pinned revision: `--base tachara-ai/Decisio-4b-tuned-v1-commit`.
 - An older decisio refuses such a repository by its base.
