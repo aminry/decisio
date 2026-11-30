@@ -158,6 +158,13 @@ def expanded_rows(e, state, images, questions):
 # ---- X2 --------------------------------------------------------------------------------------------------------------
 
 
+def test_x2_the_arithmetic_is_the_processors(engine):
+    for w, h in [(64, 64), (96, 32), (1536, 1024), (33, 17), (4000, 5000), (10, 10)]:
+        img = picture(w, h)
+        _, grid, n = engine._processed(img)
+        assert engine._planned(img)[1:] == (grid, n) and n == engine.pad_tokens(img), (w, h)
+
+
 def test_x2_prompts_and_scope_are_the_vllm_routes(engine):
     img = picture(64, 96)
     q = [QS[0], {"kind": "noul", "instructions": f"Is {marks.mark(2, TAG)} the same mug?"}]

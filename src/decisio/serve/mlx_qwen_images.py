@@ -145,6 +145,19 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
         grid = [int(x) for x in np.asarray(enc["image_grid_thw"])[0]]
         return np.asarray(enc["pixel_values"]), grid, grid[0] * grid[1] * grid[2] // self.merge**2
 
+    def _planned(self, img):
+        """(the picture, its (t, h, w) grid, its token count) by the processor's arithmetic (`pad_tokens`), without
+        running the processor: a picture in a cached prefix is never processed again."""
+        from transformers.models.qwen2_vl.image_processing_qwen2_vl import smart_resize
+
+        ip = self.processor.image_processor
+        unit = ip.patch_size * ip.merge_size
+        h, w = smart_resize(
+            img.height, img.width, factor=unit, min_pixels=ip.size["shortest_edge"], max_pixels=ip.size["longest_edge"]
+        )
+        grid = [1, h // ip.patch_size, w // ip.patch_size]
+        return img, grid, grid[1] * grid[2] // self.merge**2
+
     def _features(self, px, grid):
         mx = self._mx
         hidden, _ = self.model.vision_tower(mx.array(px).astype(self._vision_dtype), mx.array([grid]))
@@ -163,7 +176,8 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
 
     def _feed_images(self, ids, cache, prepared, positions):
         """Feed the expanded `ids` into `cache` at `positions` (3 x len(ids)); the final-norm hidden state at the last
-        position. `prepared`: (pixel values, grid, count) of the image blocks in `ids`, in order."""
+        position. `prepared`: (picture, grid, count) of the image blocks in `ids`, in order (`_planned`); each picture
+        is processed here, when it is read."""
         mx = self._mx
         tid, h, used = self.image_token_id, None, 0
         for a, b in self._chunks(ids):
@@ -181,11 +195,12 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
             emb = self._embed(mx.array([part]))
             pieces, at = [], 0
             for r, (i, j) in enumerate(runs):
-                px, grid, n = prepared[used + r]
-                if n != j - i:
+                img, planned, _ = prepared[used + r]
+                px, grid, n = self._processed(img)
+                if n != j - i or grid != planned:
                     raise RuntimeError(
-                        f"the processor made {n} tokens for an image the prompt has {j - i} for: the image token "
-                        "counts do not match this checkpoint's processor"
+                        f"the processor made {n} tokens (grid {grid}) for an image the prompt has {j - i} for (grid "
+                        f"{planned}): the image token counts do not match this checkpoint's processor"
                     )
                 feats = self._features(px, grid).astype(emb.dtype)
                 pieces += [emb[:, at:i], feats[None]]
@@ -226,7 +241,7 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
         def prep(img):
             key = id(img)
             if key not in prepared:
-                prepared[key] = self._processed(img)
+                prepared[key] = self._planned(img)
             return prepared[key]
 
         expanded, lens, plans = [], [], []
