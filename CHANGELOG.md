@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.58.1](https://github.com/aminry/decisio/compare/v0.58.0...v0.58.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **hub:** the tuned 4B is Decisio-mini-4b-v1, its first names kept as aliases ([#584](https://github.com/aminry/decisio/issues/584)) ([d881047](https://github.com/aminry/decisio/commit/d8810476180db0ec9587ce2dc792c6a22061fd05))
+
 ## [0.58.0](https://github.com/aminry/decisio/compare/v0.57.0...v0.58.0) (2026-11-30)
 
 
