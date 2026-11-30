@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.57.0](https://github.com/aminry/decisio/compare/v0.56.0...v0.57.0) (2026-11-30)
+
+
+### Features
+
+* **hub:** a full fine-tune of qwen3.5-4b as a tuned repository, and the tuned 4B pinned ([#581](https://github.com/aminry/decisio/issues/581)) ([2844f99](https://github.com/aminry/decisio/commit/2844f9953277b89729966fc8ad0bf525e0dd8668))
+* **tasks:** a residual head on the 12B for choice tasks of three or more options ([2bf300d](https://github.com/aminry/decisio/commit/2bf300d7fd3e4c9f63f68fb421b9409275708376))
+
+
+### Bug Fixes
+
+* **serve:** handle oversized states with declared headers ([#577](https://github.com/aminry/decisio/issues/577)) ([8723abe](https://github.com/aminry/decisio/commit/8723abed7ef3830b5689ac4f577f6e449f32497b))
+* **tasks:** a fast table fits when no option has five examples ([#579](https://github.com/aminry/decisio/issues/579)) ([680f8fe](https://github.com/aminry/decisio/commit/680f8fe1970fb146a12d2686148b6c1840a9a6e7))
+* **tasks:** a fast table fits when no option has five examples, with as many folds as the commonest option has ([680f8fe](https://github.com/aminry/decisio/commit/680f8fe1970fb146a12d2686148b6c1840a9a6e7))
+
 ## [0.56.0](https://github.com/aminry/decisio/compare/v0.55.0...v0.56.0) (2026-11-23)
 
 
