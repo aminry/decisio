@@ -141,7 +141,7 @@ def test_s4_the_small_profile():
     fam = QWEN35_4B
     assert (fam.system_prompt, fam.layout, fam.answer_slot, fam.prompt_tail) == (True, "header", "template", "spaced")
     assert (fam.label_variants, fam.noul_rendering) == ("summed", "letters")
-    assert fam.vllm_only and fam.quantization is None and fam.pad_to == "none"
+    assert not fam.vllm_only and fam.quantization is None and fam.pad_to == "none"  # MLX serves its conversions
     assert fam.temperature == 1.0 and fam.choice_temperature is None and not fam.temperatures
     assert len(fam.revision) == 40 and BASES[fam.key] is fam
     assert fam.classes["text-only"] and fam.classes["hidden-readout"]

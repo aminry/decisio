@@ -8,6 +8,17 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## 0.58.0: the tuned Qwen3.5-4B on a Mac
+
+### What changed
+
+- **`--backend mlx` serves qwen3.5-4b** from an MLX conversion of a tuned 4B (`docs/running.md`, "Mac with MLX"); before, it refused the base.
+- `hub tuned-config --mlx-conversion` takes a full fine-tune (`--trained-weights`, `--blend-lambda`) and records the conversion beside the blend; the weights method of such a file names the trained weights and the blend, where an adapter base's names the adapter and the merge (unchanged, so the published MLX repositories of the 12B still check).
+
+### What to do
+
+- Nothing for a running deployment: the vLLM build, the other bases and their answers are unchanged.
+
 ## 0.57.0: a tuned Qwen3.5-4B, served with the calculator
 
 ### What changed

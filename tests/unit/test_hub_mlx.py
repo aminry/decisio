@@ -92,7 +92,7 @@ def test_m2_malformed_conversions_are_named(change, match):
 
 
 def test_m2_bases_and_weights_sections():
-    with pytest.raises(ValueError, match="made for gemma-4-31b, gemma-4-12b, not gemma-4-12b-fp8"):
+    with pytest.raises(ValueError, match="made for gemma-4-31b, gemma-4-12b, qwen3.5-4b, not gemma-4-12b-fp8"):
         hub.check_conversion(CONVERSION, "gemma-4-12b-fp8")
     c = build()
     c["weights"]["dtype"] = "bfloat16"
