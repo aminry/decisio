@@ -239,8 +239,13 @@ class HFImageLettersEngine:
                         self.scored_rows.append((list(ids), list(lab)))
                         # 1 on image tokens, 0 elsewhere: what the processor returns beside input_ids (M-RoPE needs it)
                         types = torch.tensor([[int(t == self.image_pad_id) for t in exp]])
+                        # as tensors whatever the processor returned: once mlx-vlm is imported, AutoProcessor gives its
+                        # own Qwen3-VL processor, whose image processor returns numpy arrays
                         kw = (
-                            {"pixel_values": enc["pixel_values"], "image_grid_thw": enc["image_grid_thw"]}
+                            {
+                                "pixel_values": torch.as_tensor(enc["pixel_values"]),
+                                "image_grid_thw": torch.as_tensor(enc["image_grid_thw"]),
+                            }
                             if pics
                             else {}
                         )
