@@ -8,6 +8,21 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## 0.57.0: a tuned Qwen3.5-4B, served with the calculator
+
+### What changed
+
+- **A full fine-tune of qwen3.5-4b can be a tuned repository** (`docs/running.md`, "Shipping a tuned model").
+  Its `decision_config.json` records the fine-tune in `tuned.blend` (the trained weights' sha256 and tensor count, lambda, and the arithmetic: the trained tensors as stored at lambda 1, a blend in fp32 rounded once to bf16 below it) in place of an adapter and a merge, written by `hub tuned-config --base qwen3.5-4b --trained-weights FILE --blend-lambda X`.
+  Its `defaults` are any tuned model's, so the calculator block format and its reader, the layout, the temperatures, the commit setting and the flavor come from the file, and `--base <repository>` shows the model the calculator block it was trained with, with no other flag.
+- **`tachara-ai/Decisio-4b-tuned-v1-commit`** is the first such repository, served at a pinned revision: `--base tachara-ai/Decisio-4b-tuned-v1-commit`.
+- An older decisio refuses such a repository by its base.
+
+### What to do
+
+- Nothing for a running deployment: the bases, the other tuned repositories and their answers are unchanged.
+- To serve the tuned 4B, start a vLLM server with `--base tachara-ai/Decisio-4b-tuned-v1-commit`.
+
 ## 0.57.0: a residual head on the 12B for choice tasks of three or more options
 
 ### What changed

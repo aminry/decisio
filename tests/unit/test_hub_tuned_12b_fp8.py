@@ -190,7 +190,7 @@ def test_d1_the_file_is_fp8_merged_in_fp32_and_quantized_once():
     # the other two bases' sections are what they were
     assert hub.weights_of_tuned("gemma-4-12b")["dtype"] == "bfloat16"
     assert hub.weights_of_tuned("gemma-4-31b")["method"].startswith("a LoRA adapter merged into the bf16 base in fp32")
-    assert hub.TUNED_BASES == ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8")
+    assert hub.TUNED_BASES == ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8", "qwen3.5-4b")
 
 
 @pytest.mark.parametrize(

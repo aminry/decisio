@@ -71,7 +71,7 @@ def test_c1_the_file_is_bf16_with_the_rounding_stated():
     assert c["weights"] == {**c["weights"], "modified": True, "dtype": "bfloat16", "quantization": None}
     assert "stochastically" in c["weights"]["method"] and c["tuned"]["merge"]["seed"] == 7
     assert c["defaults"]["over_limit"] == "truncate" and c["defaults"]["think"] == {"factor": 0.79}
-    assert hub.TUNED_BASES == ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8")
+    assert hub.TUNED_BASES == ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8", "qwen3.5-4b")
 
 
 @pytest.mark.parametrize(

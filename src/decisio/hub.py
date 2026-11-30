@@ -65,6 +65,19 @@ two more.
                 commit-think: the commit rule and `defaults.think`), uses the header layout and, but for commit-think,
                 does not think; the file has one flavor, and repositories of the same weights differ in this file only
 
+A tuned **qwen3.5-4b** is a full fine-tune, not an adapter: at lambda 1 its trained bf16 tensors replace the base's as
+stored; below 1 they are blended into the bf16 base in fp32 (base + lambda x (trained - base)) and rounded once to
+bf16. Its `tuned` section has `blend` in place of `adapter` and `merge` (`python -m decisio.hub tuned-config --base
+qwen3.5-4b --trained-weights FILE --blend-lambda X`):
+
+    tuned.blend trained_weights_sha256 (the trained tensors' file), trained_tensors (how many it holds), lambda (above
+                0, at most 1), and the arithmetic: precision "bf16", output "bf16" and rounding "none" at lambda 1 (the
+                tensors as stored); precision "fp32", output "bf16" and rounding "nearest" below 1 (one cast, round to
+                nearest even)
+
+Its `defaults` are those of any tuned model, the calculator's among them, so the repository records the calculator
+block format it was trained with and a server shows that block with no flag.
+
 The profile sections of a `/2` file must still equal the installed base's profile (a repository cannot change how the
 base is read); `defaults` is what the repository changes. A decisio that does not know `/2` refuses the file by its
 schema (`open_repository` raises "is schema ...; this decisio reads ...") instead of serving the model at the base's
@@ -94,9 +107,24 @@ SCHEMA = "decisio.decision_config/1"  # a base's repository: the profile, unchan
 SCHEMA_TUNED = "decisio.decision_config/2"  # a tuned model's: the profile plus `tuned` and `defaults`
 SCHEMAS = (SCHEMA, SCHEMA_TUNED)
 FILE = "decision_config.json"
-# the bases a merge exists for: the 31B is stored in FP8 (`hub_fp8 merge`), the 12B in bf16 (`hub_bf16 merge`) as
-# gemma-4-12b or in FP8 (`hub_fp8 merge`) as gemma-4-12b-fp8
-TUNED_BASES = ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8")
+# the bases a tuned repository exists for: the 31B is stored in FP8 (`hub_fp8 merge`), the 12B in bf16
+# (`hub_bf16 merge`) as gemma-4-12b or in FP8 (`hub_fp8 merge`) as
+# gemma-4-12b-fp8; and qwen3.5-4b, whose tuned models are full fine-tunes blended into its bf16 checkpoint
+TUNED_BASES = ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8", "qwen3.5-4b")
+# the bases whose tuned models are full fine-tunes (`tuned.blend`), not adapters merged in (`tuned.adapter`, `merge`)
+FULL_TUNE_BASES = ("qwen3.5-4b",)
+BLEND_ROUNDING = "nearest"  # the blend is cast to bf16 once, rounding to nearest even (torch's cast)
+
+
+def blend_arithmetic(lam) -> dict:
+    """How a full fine-tune's weights are made at `lam`: at 1 the trained bf16 tensors are the weights as stored, with
+    no arithmetic (base + 1 x (trained - base) in fp32 does not round back to every trained value); below 1 they are
+    blended in fp32 and rounded once to bf16."""
+    if lam == 1:
+        return {"precision": "bf16", "output": "bf16", "rounding": "none"}
+    return {"precision": "fp32", "output": "bf16", "rounding": BLEND_ROUNDING}
+
+
 OVER_LIMIT_TOKENS_MIN, OVER_LIMIT_TOKENS_MAX = (
     1024,
     1_000_000,
@@ -121,6 +149,8 @@ REPOSITORIES = {
 # the repositories were made under aminry/ for 0.10.0 and moved to tachara-ai/ (Tachara AI Lab) for 0.11.0; the Hub
 # redirects the old names, and a server given one serves the repository under its new name, at the new pin
 RENAMED = {f"aminry/{REPOSITORIES[k].split('/')[1]}": REPOSITORIES[k] for k in ("gemma-4-31b", "gemma-4-12b", QWEN)}
+# the tuned Qwen3.5-4B's repository: `--base tachara-ai/Decisio-4b-tuned-v1-commit` serves it at the pinned revision
+TUNED_4B = "tachara-ai/Decisio-4b-tuned-v1-commit"
 # the revision of each repository that a decisio release serves when none is given (--base owner/name@revision wins)
 PINNED_REVISIONS: dict[str, str] = {
     "tachara-ai/decisio-gemma-4-31b": "eaf1e4fa30a351ab87d07803ca60f1fa5606f882",
@@ -129,6 +159,12 @@ PINNED_REVISIONS: dict[str, str] = {
     # uploaded private 2026-10-21 after the card checks (identity of the engine's FP8 tensors and a served read, on an
     # RTX 5090), every file read back by sha256; made for 0.24.0
     "tachara-ai/decisio-gemma-4-12b-fp8": "eed25b6fab0d4903392536230c8837b6a0dcfa77",
+}
+# the revision of each published tuned repository that a decisio release serves when none is given, kept apart from
+# the bases' repositories above: the tuned Qwen3.5-4B (a full fine-tune at lambda 1, the commit flavor, the calculator
+# on), its first upload, every file read back by sha256 against the folder it was made from
+TUNED_REVISIONS: dict[str, str] = {
+    TUNED_4B: "fb267bffad408e8c9af6f4d6231fcd6e41d7e862",
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
 # repository's revision is pinned: the 31B's FP8 checkpoint saves quantizing Google's bf16 weights at every start
@@ -306,6 +342,19 @@ def weights_of_tuned(
                 f"{external['tool']} {external['tool_version']}, not by decisio's merge; "
                 + ("the modules left in bf16 are listed in `tuned.merge`; " if external.get("bf16_modules") else "")
                 + "the adapter, its revision and the merged files are listed in `tuned`"
+            ),
+            "quantized_on_load": False,
+        }
+    if base in FULL_TUNE_BASES:
+        return {
+            "modified": True,
+            "dtype": "bfloat16",
+            "quantization": None,
+            "method": (
+                "a full fine-tune of the bf16 base: at lambda 1 the trained tensors as stored, below 1 blended in as "
+                "base + lambda x (trained - base), computed in fp32 and rounded once to bf16; every tensor the "
+                "fine-tune did not train is the base's, byte for byte; the trained weights' sha256, lambda and the "
+                "files are listed in `tuned`"
             ),
             "quantized_on_load": False,
         }
@@ -527,11 +576,59 @@ def _check_external(merge: dict, adapter: dict, base_key: str | None) -> None:
         )
 
 
+def _check_files(tuned: dict) -> None:
+    files = _need(tuned.get("files"), "tuned.files")
+    if not files:
+        raise ValueError("tuned.files must list the repository's weight files")
+    for name, sha in files.items():
+        _sha(sha, f"tuned.files[{name!r}]")
+
+
+def check_blend(tuned: dict, base_key: str | None) -> None:
+    """The `tuned` section of a full fine-tune (FULL_TUNE_BASES): `blend` and `files`, and no adapter or merge."""
+    extra = [k for k in ("adapter", "merge") if k in tuned]
+    if extra:
+        raise ValueError(
+            f"a tuned {base_key} is a full fine-tune: tuned.blend records it, not tuned.{' and tuned.'.join(extra)}"
+        )
+    blend = _need(tuned.get("blend"), "tuned.blend")
+    unknown = sorted(set(blend) - BLEND_KEYS)
+    if unknown:
+        raise ValueError(f"tuned.blend has unknown keys {unknown}; it takes {sorted(BLEND_KEYS)}")
+    _sha(blend.get("trained_weights_sha256"), "tuned.blend.trained_weights_sha256")
+    n = blend.get("trained_tensors")
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise ValueError("tuned.blend.trained_tensors must be the number of trained tensors blended in (at least 1)")
+    lam = blend.get("lambda")
+    if isinstance(lam, bool) or not isinstance(lam, (int, float)) or not 0 < lam <= 1:
+        raise ValueError(
+            f"tuned.blend.lambda must be a number above 0 and at most 1 (0 is the base itself), got {lam!r}"
+        )
+    want = blend_arithmetic(lam)
+    got = {k: blend.get(k) for k in want}
+    if got != want:
+        how = (
+            "the trained tensors as stored: precision 'bf16', output 'bf16', rounding 'none'"
+            if lam == 1
+            else "blended in fp32 and rounded once to bf16: precision 'fp32', output 'bf16', rounding 'nearest'"
+        )
+        raise ValueError(f"tuned.blend at lambda {lam} must say {how}, got {got}")
+    _check_files(tuned)
+
+
 def check_tuned(tuned, base_key: str | None = None) -> None:
     _need(tuned, "tuned")
     base = _need(tuned.get("base"), "tuned.base")
     for k in ("repository", "revision"):
         _need(base.get(k), f"tuned.base.{k}", str)
+    if base_key in FULL_TUNE_BASES:
+        check_blend(tuned, base_key)
+        return
+    if "blend" in tuned:
+        raise ValueError(
+            f"tuned.blend records a full fine-tune ({', '.join(FULL_TUNE_BASES)}); a tuned {base_key} is an adapter "
+            "merged into the base (tuned.adapter and tuned.merge)"
+        )
     adapter = _need(tuned.get("adapter"), "tuned.adapter")
     _need(adapter.get("revision"), "tuned.adapter.revision", str)
     if "repository" in adapter:  # optional: a repository that does not name where the adapter lives keeps it out
@@ -543,11 +640,7 @@ def check_tuned(tuned, base_key: str | None = None) -> None:
     merge = _need(tuned.get("merge"), "tuned.merge")
     if merge.get("external") is True:
         _check_external(merge, adapter, base_key)
-        files = _need(tuned.get("files"), "tuned.files")
-        if not files:
-            raise ValueError("tuned.files must list the repository's weight files")
-        for name, sha in files.items():
-            _sha(sha, f"tuned.files[{name!r}]")
+        _check_files(tuned)
         return
     if merge.get("precision") != "fp32":
         raise ValueError(
@@ -590,11 +683,7 @@ def check_tuned(tuned, base_key: str | None = None) -> None:
         raise ValueError(
             "tuned.merge.adapter_sha256 is not tuned.adapter.weights_sha256: the merge report is of another adapter"
         )
-    files = _need(tuned.get("files"), "tuned.files")
-    if not files:
-        raise ValueError("tuned.files must list the repository's weight files")
-    for name, sha in files.items():
-        _sha(sha, f"tuned.files[{name!r}]")
+    _check_files(tuned)
 
 
 # the keys of a tuned repository's `defaults` this decisio knows; a key it does not know (a newer decisio's) is
@@ -925,6 +1014,41 @@ def adapter_facts(directory: Path, repository: str | None, revision: str) -> dic
     }
 
 
+BLEND_KEYS = frozenset({"trained_weights_sha256", "trained_tensors", "lambda", "precision", "output", "rounding"})
+
+
+def safetensors_tensor_count(path: Path) -> int:
+    """How many tensors a .safetensors file holds, from its header (the file is not loaded)."""
+    with open(path, "rb") as fh:
+        size = int.from_bytes(fh.read(8), "little")
+        if not 2 <= size <= 100 << 20:
+            raise ValueError(f"{path}: not a safetensors file (header size {size})")
+        try:
+            header = json.loads(fh.read(size))
+        except ValueError as e:
+            raise ValueError(f"{path}: not a safetensors file ({e})") from e
+    if not isinstance(header, dict):
+        raise ValueError(f"{path}: not a safetensors file (its header is not an object)")
+    return sum(1 for k in header if k != "__metadata__")
+
+
+def blend_facts(trained: Path, lam: float) -> dict:
+    """The `tuned.blend` section of a full fine-tune: the trained tensors' file (sha256 and how many tensors it holds)
+    and the lambda it was blended in with. The record says how the weights were made, never what they were trained
+    on."""
+    trained = Path(trained)
+    h = hashlib.sha256()
+    with open(trained, "rb") as fh:
+        for chunk in iter(lambda: fh.read(16 << 20), b""):
+            h.update(chunk)
+    return {
+        "trained_weights_sha256": h.hexdigest(),
+        "trained_tensors": safetensors_tensor_count(trained),
+        "lambda": float(lam),
+        **blend_arithmetic(lam),
+    }
+
+
 # what `defaults.fit` may say: how the temperatures were fitted. Nothing about the data (no source, mix or size): a
 # tuned repository's card carries one generic data statement, so the fit tools' `data`, `n` and `detail` stay out
 FIT_KEYS = ("method", "objective", "read_at", "kappa_on_raw_readout", "temperature_file_sha256", "think")
@@ -939,9 +1063,10 @@ def tuned_config(
     noul_commit: bool,
     noul_commit_basis: dict | str | None,
     fit: dict,
-    adapter: dict,
-    merge: dict,
+    adapter: dict | None = None,
+    merge: dict | None = None,
     files: dict,
+    blend: dict | None = None,
     decisio_version: str | None = None,
     quantization: str | None = None,
     over_limit: str | None = None,
@@ -957,15 +1082,16 @@ def tuned_config(
     calculator: str | None = None,
     calculator_reader: dict | None = None,
 ) -> dict:
-    """The `/2` file of a tuned model: the base's profile, the weights section of a merge, `tuned` and `defaults`.
-    Validated before it is returned."""
+    """The `/2` file of a tuned model: the base's profile, the weights section of a merge (`adapter` and `merge`) or of
+    a full fine-tune's blend (`blend`), `tuned` and `defaults`. Validated before it is returned."""
     config = export_decision_config(fam, decisio_version, quantization)
     config["schema"] = SCHEMA_TUNED
-    config["weights"] = weights_of_tuned(fam.key, quantization, merge if merge.get("external") else None, conversion)
+    external = merge if merge and merge.get("external") else None
+    config["weights"] = weights_of_tuned(fam.key, quantization, external, conversion)
+    made = {"blend": blend} if blend is not None else {"adapter": adapter, "merge": merge}
     config["tuned"] = {
         "base": {"repository": fam.model, "revision": fam.revision},
-        "adapter": adapter,
-        "merge": merge,
+        **made,
         "files": files,
         **({"conversion": conversion} if conversion else {}),
     }
@@ -1031,7 +1157,7 @@ def open_repository(spec: str, revision: str | None = None) -> Repository:
     else:
         name, _, at = spec.partition("@")
         name = RENAMED.get(name, name)
-        rev = at or revision or PINNED_REVISIONS.get(name)
+        rev = at or revision or PINNED_REVISIONS.get(name) or TUNED_REVISIONS.get(name)
         if not rev:
             from huggingface_hub import HfApi
 
@@ -1091,7 +1217,10 @@ def main(argv=None) -> int:
     ck = sub.add_parser("check", help="compare a file with the installed profile (a /2 file: and check its sections)")
     ck.add_argument("file")
     ck.add_argument("--weights-dir", help="a /2 file: a directory whose files must have the digests in tuned.files")
-    tc = sub.add_parser("tuned-config", help="write the /2 file of a tuned model (an adapter merged into the base)")
+    tc = sub.add_parser(
+        "tuned-config",
+        help="write the /2 file of a tuned model (an adapter merged into the base, or a full fine-tune of qwen3.5-4b)",
+    )
     tc.add_argument("--base", required=True, choices=list(TUNED_BASES))
     tc.add_argument("--temperatures", required=True, help="a decisio.adapter/1 file, as the split-fit tool writes it")
     tc.add_argument(
@@ -1205,16 +1334,26 @@ def main(argv=None) -> int:
     tc.add_argument(
         "--mlx-group-size", type=int, choices=MLX_GROUP_SIZES, help="the conversion's quantization group size"
     )
-    tc.add_argument("--adapter-dir", required=True, help="the PEFT adapter directory the model was merged from")
+    tc.add_argument(
+        "--trained-weights",
+        metavar="FILE.safetensors",
+        help="a full fine-tune (qwen3.5-4b): the trained tensors that were blended into the base, recorded in "
+        "tuned.blend by sha256 and tensor count (with --blend-lambda; in place of the adapter and merge flags)",
+    )
+    tc.add_argument(
+        "--blend-lambda",
+        type=float,
+        help="a full fine-tune: the weights are base + lambda x (trained - base), blended in fp32 and rounded once "
+        "to bf16 (above 0, at most 1)",
+    )
+    tc.add_argument("--adapter-dir", help="the PEFT adapter directory the model was merged from")
     tc.add_argument(
         "--adapter-repository",
         help="the adapter's repository, recorded in `tuned.adapter`; leave it out to keep the name out of the file "
         "(the revision and the sha256s stay)",
     )
-    tc.add_argument("--adapter-revision", required=True)
-    tc.add_argument(
-        "--merge-report", required=True, help="the merge's report: MERGE_FP8.json (hub_fp8), MERGE_BF16.json (hub_bf16)"
-    )
+    tc.add_argument("--adapter-revision")
+    tc.add_argument("--merge-report", help="the merge's report: MERGE_FP8.json (hub_fp8), MERGE_BF16.json (hub_bf16)")
     tc.add_argument("--weights-dir", required=True, help="the merged model's directory: its files are listed by sha256")
     tc.add_argument("--out", required=True, help="where to write decision_config.json")
     tc.add_argument("--decisio-version")
@@ -1243,6 +1382,31 @@ def main(argv=None) -> int:
             ap.error("give --noul-commit or --no-noul-commit: a tuned repository always states its commit setting")
         if a.think_types and a.think_factor is None:
             ap.error("--think-types needs --think-factor: it limits the question types that think")
+        merged = [
+            f
+            for f, v in (
+                ("--adapter-dir", a.adapter_dir),
+                ("--adapter-revision", a.adapter_revision),
+                ("--merge-report", a.merge_report),
+            )
+            if v
+        ]
+        if a.base in FULL_TUNE_BASES:
+            if merged:
+                ap.error(
+                    f"a tuned {a.base} is a full fine-tune: give --trained-weights and --blend-lambda, not "
+                    f"{', '.join(merged)}"
+                )
+            if a.trained_weights is None or a.blend_lambda is None:
+                ap.error(f"a tuned {a.base} is a full fine-tune: give --trained-weights and --blend-lambda")
+        else:
+            if a.trained_weights is not None or a.blend_lambda is not None:
+                ap.error(
+                    f"--trained-weights and --blend-lambda record a full fine-tune "
+                    f"({', '.join(FULL_TUNE_BASES)}); a tuned {a.base} is an adapter merged into the base"
+                )
+            if len(merged) < 3:
+                ap.error("give --adapter-dir, --adapter-revision and --merge-report")
         from decisio.serve.adapter_temperatures import read as read_temperatures
 
         fam = BASES[a.base]
@@ -1292,12 +1456,19 @@ def main(argv=None) -> int:
                 noul_commit=a.noul_commit,
                 noul_commit_basis=basis,
                 fit=fit,
-                adapter=adapter_facts(Path(a.adapter_dir), a.adapter_repository, a.adapter_revision),
+                adapter=(
+                    None
+                    if a.base in FULL_TUNE_BASES
+                    else adapter_facts(Path(a.adapter_dir), a.adapter_repository, a.adapter_revision)
+                ),
                 merge=(
-                    external_facts(a.external_form, json.loads(Path(a.merge_report).read_text()), a.base)
+                    None
+                    if a.base in FULL_TUNE_BASES
+                    else external_facts(a.external_form, json.loads(Path(a.merge_report).read_text()), a.base)
                     if a.external_form
                     else merge_facts(json.loads(Path(a.merge_report).read_text()))
                 ),
+                blend=(blend_facts(Path(a.trained_weights), a.blend_lambda) if a.base in FULL_TUNE_BASES else None),
                 files=file_digests(Path(a.weights_dir)),
                 decisio_version=a.decisio_version,
                 quantization=a.quantization,
