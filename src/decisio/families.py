@@ -27,7 +27,9 @@
   qwen3.5-4b       Qwen/Qwen3.5-4B at a pinned revision: a small dense hybrid (Gated DeltaNet plus attention), read
                    through a text-only class with the vision tower left out at load; the 12B's prompt (system turn,
                    header layout, the model's own template with thinking off, every single-token label form summed,
-                   yes/no as letters). vLLM server only. Its temperatures are not fitted yet (1.0).
+                   yes/no as letters). Its temperatures are not fitted yet (1.0). With `--images on` it is read through
+                   its multimodal class instead, vision tower included (decisio.serve.qwen_images; on a Mac,
+                   decisio.serve.mlx_qwen_images).
 
 Without `--base`, the base is detected from the checkpoint's config.json (`model_type`, and for `gemma4` checkpoints the
 mixture-of-experts flag and the per-layer input embeddings: the 31B is dense and has no per-layer input embeddings).
@@ -82,7 +84,7 @@ class Family:
     # the served temperatures: global, and for choice questions (None: the global one)
     temperature: float = 1.0
     choice_temperature: float | None = None
-    # a factor on the temperature of a request with images (`--images on`, Gemma bases): a question with images is
+    # a factor on the temperature of a request with images (`--images on`): a question with images is
     # read at `image_temperature_scale` times the temperature its type has for text. None reads images at the text
     # temperatures. The text temperatures were fitted on text; this is the correction fitted on images
     # (docs/running.md, "Images on Gemma 4")
@@ -90,6 +92,13 @@ class Family:
     # the soft-token budget an image is read at when `--image-budget` is not given (None: image_marks.DEFAULT_BUDGET,
     # 280, the model's own)
     image_budget: int | None = None
+    # which image path `--images on` serves for this base: "gemma" (decisio.serve.gemma_images: the soft-token budget,
+    # Box), "qwen" (decisio.serve.qwen_images: the processor's pixel bounds, no budget, no Box) or "" (no `--images on`;
+    # the Qwen MoE reads images with `--image-model`)
+    image_route: str = ""
+    # with `--images on`: the architecture each `--model-class` is built under instead of `classes` (None: the
+    # checkpoint's own multimodal class). Empty: `classes`, and a text-only class falls back to the checkpoint's own
+    image_classes: dict = field(default_factory=dict)
     # --backend mlx --images on: the base's vision add-on, a small repository (one `vision.safetensors`) with the
     # vision tensors an MLX conversion made for text dropped, copied bit for bit from the base's own checkpoint and
     # shared by the base and its tuned models. The pin is the file's sha256 (the content is the integrity anchor; the
@@ -207,6 +216,7 @@ GEMMA4 = Family(
     # images are read at 560 soft tokens unless --image-budget says otherwise: about 1.8 times the tokens of 280, and
     # a Box read with a mean IoU of 0.925 against 0.862 at 280, with decisions within about 2 points
     image_budget=560,
+    image_route="gemma",
     # text-only is vLLM's own class with every multimodal input off: Gemma has no M-RoPE, so a text prompt gets the
     # language model's own positions
     classes={"text-only": None, "hidden-readout": "DecisioGemma4UnifiedHiddenReadout"},
@@ -277,6 +287,7 @@ GEMMA4_31B = Family(
     # fitted on images that softens the probabilities served at the text temperatures by a further factor of
     # 1.3761675778532716, fitted at budget 280 on 377 calibration items (held-out log loss 0.362 before, 0.333 after)
     image_temperature_scale=1.376,
+    image_route="gemma",
     vision_addon_repo="tachara-ai/decisio-gemma-4-31b-vision",
     vision_addon_revision="1bea5641eb206dce72ee514c0e56f0e54c9dc025",  # the published commit of the add-on repository
     # google/gemma-4-31B-it at 842da379: 356 tensors (the vision tower and its projection), 1,151,536,584 bytes, bf16
@@ -355,9 +366,25 @@ QWEN35_4B = Family(
     noul_rendering="letters",
     layout="header",
     hidden_size=2560,
+    # images (`--images on`): the checkpoint's multimodal class (Qwen3_5ForConditionalGeneration) reads text and
+    # pictures as one engine, each picture at the processor's own pixel bounds; the head-capable class has a multimodal
+    # form, so a server with images on keeps the intent head for its text requests
+    image_route="qwen",
+    image_classes={"text-only": None, "hidden-readout": "DecisioQwen3_5ImageHiddenReadout"},
+    # --backend mlx --images on: the vision tower for an MLX conversion made for text, kept beside the 8-bit
+    # conversion's weights in the tuned model's MLX repository (the add-on's two files; Qwen/Qwen3.5-4B at 851bf6e8:
+    # 297 tensors, 667,061,480 bytes, bf16, byte for byte the base's, shared by the base and every model tuned from it)
+    vision_addon_repo="tachara-ai/Decisio-mini-4b-v1-mlx8",
+    vision_addon_revision="910cd2687db8f5c97a2e620d39709ba4a898e0b8",  # the commit that added the two files
+    vision_addon_sha256="3e56d7dd6330b3ee325b7a593776d97bbe9398f194cf187ee31f9589a65a6075",
+    vision_addon_config_sha256="771662d7fb35ac3e3896c8198ef65d747cd7e2428377427833690b36690e3c95",
     # an MLX conversion of the tuned 4B peaks 5.0 GB above its weights at 33.7k tokens of state, at 8 and at 6 bits
     # (8-bit: 4.47 -> 9.47 GB; 6-bit: 3.42 -> 8.42 GB, one Apple M5 Pro, 64 GB), rounded up with a margin, as the others
     mlx_working_gb=6,
+    # --backend mlx --images on: the largest picture the processor allows (16,304 tokens, 5,000 by 4,000 pixels) peaked
+    # at 15.0 GB in MLX on the 8-bit conversion with the bf16 tower (about 4.8 GB of weights), so 10.2 GB above the
+    # weights, rounded up (one Apple M5 Pro, 64 GB; a 1,920 by 1,080 picture peaked at 7.0 GB)
+    mlx_working_images_gb=11,
 )
 
 FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B)

@@ -1,0 +1,22 @@
+{
+ "card": "one NVIDIA RTX PRO 6000 (96 GB)",
+ "versions": [
+  "c53709f0b77b2c17601c66c101488c472b100abb",
+  "vllm 0.31.0 torch 2.13.0+cu130 transformers 5.17.0"
+ ],
+ "startup_s": {
+  "tuned_on": 396,
+  "tuned_off": 220,
+  "base_on": 255
+ },
+ "head_same_forward": {
+  "on": [
+   "SAME_FORWARD class ['DecisioQwen3_5ImageHiddenReadout']",
+   "SAME_FORWARD PASS: 60 questions, label source recompute, max |dp| 2.52e-08 (tolerance 1e-04), same option on 60 of 60; a first read against the cached read: max |dp| 0.00e+00"
+  ],
+  "off": [
+   "SAME_FORWARD class ['DecisioQwen3_5HiddenReadout']",
+   "SAME_FORWARD PASS: 60 questions, label source recompute, max |dp| 2.57e-08 (tolerance 1e-04), same option on 60 of 60; a first read against the cached read: max |dp| 0.00e+00"
+  ]
+ }
+}

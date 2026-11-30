@@ -146,7 +146,7 @@ On a GPU, vLLM reserves most of the card's memory for its cache by default; `--g
 | --- | --- | --- |
 | **Three question types**<br>yes/no, choice, score, several in one request | **Calibrated probabilities**<br>every option, every question | **One forward pass**<br>no generated text, nothing to parse |
 | **Teach it your task**<br>calibration and a small head fitted on your labelled examples, kept only if they help ([tasks](docs/tasks.md)) | **Certified answers**<br>an answer marked certified when your examples say it can be trusted at your error rate | **Exact arithmetic**<br>bills, invoices, payslips, dates and times ([calculator](docs/calculator.md)) |
-| **Images**<br>Gemma 4 bases read pictures, on vLLM and on a Mac ([images](docs/running.md#images-on-gemma-4---images-on)) | **System One compatible**<br>a System One client works unchanged ([API](docs/api.md)) | **Your hardware**<br>pinned revisions, no data leaves the machine |
+| **Images**<br>the Gemma 4 bases and Qwen3.5-4B read pictures, on vLLM and on a Mac ([images](docs/running.md#images-on-gemma-4---images-on)) | **System One compatible**<br>a System One client works unchanged ([API](docs/api.md)) | **Your hardware**<br>pinned revisions, no data leaves the machine |
 
 ## Limits
 

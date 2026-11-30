@@ -1,0 +1,43 @@
+{
+ "host": "one Apple M5 Pro, 64 GB",
+ "build": "Decisio-mini-4b-v1-mlx8, bf16 tower",
+ "large_pictures": [
+  {
+   "size": [
+    1920,
+    1080
+   ],
+   "tokens": [
+    2042
+   ],
+   "s": 2.66,
+   "mlx_peak_gb": 7.0,
+   "footprint_gb": 6.96
+  },
+  {
+   "size": [
+    4000,
+    3000
+   ],
+   "tokens": [
+    11752
+   ],
+   "s": 30.91,
+   "mlx_peak_gb": 12.07,
+   "footprint_gb": 10.21
+  },
+  {
+   "size": [
+    5000,
+    4000
+   ],
+   "tokens": [
+    16304
+   ],
+   "s": 53.59,
+   "mlx_peak_gb": 15.0,
+   "footprint_gb": 12.03
+  }
+ ],
+ "prefix_cache_entry_mb_image_state": 65.1
+}

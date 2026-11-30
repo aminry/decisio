@@ -1,0 +1,33 @@
+{
+ "questions": "300 held-out text questions of a private decision suite",
+ "pairs": {
+  "vllm_on vs vllm_off": {
+   "n": 300,
+   "same_top": 100.0,
+   "identical": 300,
+   "dp_max": 0.0,
+   "dp_mean": 0.0
+  },
+  "mlx8_off vs vllm_off": {
+   "n": 300,
+   "same_top": 98.67,
+   "identical": 37,
+   "dp_max": 0.086198,
+   "dp_mean": 0.004444
+  },
+  "mlx8_on vs vllm_off": {
+   "n": 300,
+   "same_top": 98.67,
+   "identical": 36,
+   "dp_max": 0.079209,
+   "dp_mean": 0.00427
+  },
+  "mlx8_on vs mlx8_off": {
+   "n": 300,
+   "same_top": 99.33,
+   "identical": 45,
+   "dp_max": 0.038497,
+   "dp_mean": 0.002748
+  }
+ }
+}

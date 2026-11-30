@@ -108,6 +108,8 @@ def test_h2_the_class_concatenates_and_computes_the_logits_from_the_final_state(
         ("gemma", "gemma4", "Gemma4ForCausalLM", "DecisioGemma4HiddenReadout"),  # 31B (bf16, FP8)
         ("models", "qwen3_5", "Qwen3_5MoeForCausalLM", "DecisioQwen3_5MoeHiddenReadout"),  # Qwen3.6-35B-A3B
         ("models", "qwen3_5", "Qwen3_5ForCausalLM", "DecisioQwen3_5HiddenReadout"),  # Qwen3.5 4B
+        # Qwen3.5 4B with --images on: the multimodal class
+        ("models", "qwen3_5", "Qwen3_5ForConditionalGeneration", "DecisioQwen3_5ImageHiddenReadout"),
     ],
 )
 def test_h2_every_base_class_carries_the_tap(monkeypatch, module, base_module, base, cls):

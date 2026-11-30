@@ -126,7 +126,9 @@ def span_add(wide, positions, d: int) -> None:
         return
     import torch
 
-    pos = positions.reshape(-1)
+    # M-RoPE (a multimodal Qwen class) gives three rows of positions; the first is the token's own position in a text
+    # prompt, and a state-span read is a text prompt (a request with images reads no registered task)
+    pos = positions[0] if positions.dim() == 2 and positions.shape[0] == 3 else positions.reshape(-1)
     real = torch.ones_like(pos, dtype=torch.bool)
     try:
         from vllm.forward_context import get_forward_context

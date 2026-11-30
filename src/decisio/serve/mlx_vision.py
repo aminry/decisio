@@ -38,8 +38,9 @@ from decisio.serve.mlx_memory import MemoryRefused
 
 ADDON_FILE = "vision.safetensors"
 # the model types of the architectures that read images on a Mac, by base key
-ARCHITECTURES = {"gemma-4-12b": "gemma4_unified", "gemma-4-31b": "gemma4"}
-VISION_KEYS = ("vision_embedder", "vision_tower", "embed_vision")
+ARCHITECTURES = {"gemma-4-12b": "gemma4_unified", "gemma-4-31b": "gemma4", "qwen3.5-4b": "qwen3_5"}
+# the names of vision tensors (Qwen3.5's tower is `model.visual.*` in its checkpoint, `vision_tower.*` once loaded)
+VISION_KEYS = ("vision_embedder", "vision_tower", "embed_vision", "visual.")
 
 
 class ImagesRefused(MemoryRefused):
@@ -78,7 +79,7 @@ def architecture_refusal(model_dir, family) -> str | None:
     config = json.loads((d / "config.json").read_text()) if (d / "config.json").exists() else {}
     kind, want = config.get("model_type"), ARCHITECTURES.get(family.key)
     if want is None:
-        return f"--images on on a Mac is for the Gemma 4 bases, not {family.key}"
+        return f"--images on on a Mac is for the Gemma 4 bases and Qwen3.5-4B, not {family.key}"
     if kind != want:
         return (
             f"--images on: this conversion ({d.name}) has model_type {kind!r}, and the {family.key} base reads "
@@ -98,11 +99,12 @@ def sha256_of(path) -> str:
 CONFIG_FILE = "vision_config.json"
 
 
-def find_addon(family, vision_weights=None) -> tuple[Path, Path]:
+def find_addon(family, vision_weights=None, model_dir=None) -> tuple[Path, Path]:
     """The add-on's files of `family`, (`vision.safetensors`, `vision_config.json`): at `--vision-weights` (a folder
-    holding both, or the weights file with the config beside it), else the family's repository at its pinned revision,
-    from the Hugging Face cache (downloaded once). Raises ImagesRefused when there is none; a repository whose revision
-    is not pinned yet is never read."""
+    holding both, or the weights file with the config beside it), else in the conversion's own folder `model_dir` when
+    both are there (a repository that carries the add-on beside its weights, downloaded whole), else the family's
+    repository at its pinned revision, from the Hugging Face cache (downloaded once). Raises ImagesRefused when there is
+    none; a repository whose revision is not pinned yet is never read."""
     if not family.vision_addon_sha256:
         raise ImagesRefused(
             f"--images on: this conversion has no vision weights, and the {family.key} base has no vision add-on to "
@@ -120,6 +122,8 @@ def find_addon(family, vision_weights=None) -> tuple[Path, Path]:
                 f"of {family.vision_addon_repo}"
             )
         return f, c
+    if model_dir is not None and (Path(model_dir) / ADDON_FILE).is_file() and (Path(model_dir) / CONFIG_FILE).is_file():
+        return Path(model_dir) / ADDON_FILE, Path(model_dir) / CONFIG_FILE
     if not family.vision_addon_revision:
         raise ImagesRefused(
             f"--images on: the vision add-on for {family.key} is not published yet: pass --vision-weights PATH "
@@ -222,7 +226,7 @@ def prepare(model_dir, family, vision_weights=None) -> tuple[Path, dict]:
                 "weights; leave the flag out"
             )
         return Path(model_dir), {"source": "conversion"}
-    addon, addon_config = find_addon(family, vision_weights)
+    addon, addon_config = find_addon(family, vision_weights, model_dir)
     sha = verify_addon(addon, family, addon_config)
     out = merged_dir(model_dir, family, addon, json.loads(Path(addon_config).read_text()))
     return out, {
