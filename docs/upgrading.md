@@ -8,6 +8,19 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## 0.59.0: Qwen3.5-4B reads images
+
+### What changed
+
+- **`--images on` serves qwen3.5-4b** (the base, `tachara-ai/Decisio-mini-4b-v1` and its `-mlx8` conversion): the engine that reads text reads the pictures too, on the vLLM server and on a Mac (`docs/api.md`, "Images on Qwen3.5-4B"); before, the flag was refused on this base.
+- On vLLM the engine is then the checkpoint's multimodal class, in a head-capable form, so text requests keep the intent head.
+- On a Mac the vision tower comes from the add-on files in `tachara-ai/Decisio-mini-4b-v1-mlx8`, downloaded once at the revision this release pins and checked by sha256; a text server downloads nothing more.
+
+### What to do
+
+- Nothing: without `--images on` a server is unchanged, and text answers are the same as before.
+- To read images, add `--images on` (and on a Mac install the `mlx-images` extra).
+
 ## 0.58.1: the tuned 4B is Decisio-mini-4b-v1
 
 ### What changed

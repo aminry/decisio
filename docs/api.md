@@ -35,7 +35,7 @@ Check which server a client is pointed at before comparing confidences or sendin
 | `state` | string, object or array | the text the questions are about; an object is rendered as `key: value` lines |
 | `questions` | object, at least one entry | the questions, by name; the names are the keys of the response's `answers` |
 | `model` | string, optional | TypeSafe's API requires it; decisio accepts a request without it. The response's `model` is the name the request sent, or the served model's name when it sent none |
-| `images` | array of data URLs, optional | images for the image route (a server started with `--image-model`, or a Gemma base with `--images on`) |
+| `images` | array of data URLs, optional | images for the image route (a server started with `--image-model`, or a Gemma base or Qwen3.5-4B with `--images on`) |
 | `assets` | object, optional | System One's images: placeholder names mapped to images, each placeholder found in the state or a question's text is replaced by its image (below) |
 
 A prompt, the state with one question, can hold 32,768 tokens on the Qwen base. On a Gemma base it can hold the largest length that fits the card (at least 32,768, at most 98,304 on the 31B and 65,536 on the 12B), which the server chooses at start-up and `/health` reports as `max_model_len` with its reason, unless `--max-model-len` fixed it; with `--image-model` it is 32,768 ([`running.md`](running.md#the-context-length)). Every measured record in `EVAL_CARD.md` is at 32,768.
@@ -58,7 +58,7 @@ A request of either layout is built token for token as a server started with tha
 - An adapter, a tuned repository, the temperatures file (`--temperatures-file`) or a flavor that recorded another layout than the request's still answers, as asked, and the response carries `"layout_note"`, for example `"the adapter n1 was trained, and its temperatures fitted, under the header layout"`.
   It is absent when nothing differs.
 - A request with images has no layout on the `--image-model` route (it writes its prompts in the plain layout): the field is 422 there.
-  With `--images on` on a Gemma base the layout applies to images as to text.
+  With `--images on` (a Gemma base, Qwen3.5-4B) the layout applies to images as to text.
   A server in `--mode packed` reads the plain layout only, so `"header"` is 422 there.
 - The two layouts share no cached prefix for a state: a client that alternates them reads the state again on each change ([running.md](running.md#the-header-layout---layout)).
 - **Under the header layout, a separate request about a state that an earlier request already read reads the whole state again** when it asks other questions, because the questions come before the state.
@@ -220,10 +220,32 @@ An adapter keeps its own temperatures.
 **What stays different from System One.**
 - `layout` works with images here (it does not on the `--image-model` route).
 - No registered task (calibration, intent head, certificate, abstention threshold, fast table) is applied to a request with images; `task` is refused there; thinking when unsure is not served with images, and neither is a state cut with `over_limit: "truncate"`.
-- The server needs `--images on`, on the vLLM server with a Gemma base, or on a Mac (`--backend mlx`) with a conversion that keeps the vision weights or the base's vision add-on; a server without it answers 400 and says how to start one.
+- The server needs `--images on`, on the vLLM server with a Gemma base or Qwen3.5-4B, or on a Mac (`--backend mlx`) with a conversion that keeps the vision weights or the base's vision add-on; a server without it answers 400 and says how to start one.
 - On a Mac both Gemma bases read noul, choice and score questions about images as above; a conversion made for text, without the vision weights, takes the base's vision add-on, and Box is not served there yet (`images.box` is false in `/health`), and an adapter is refused as it is for text ([Images on a Mac](running.md#images-on-a-mac)).
 - Image sizes are not limited to System One's window; the scaling above applies to any size, up to the 20 MB and 20 megapixel limits.
 - Memory at start-up, text latency, first-read latency and how well each base reads images are measured in `EVAL_CARD.md` section 10; `/health` reports `images` (`enabled`, `budget`, `max_images`, and `box`: true when this server answers Box questions, false on a Mac).
+
+### Images on Qwen3.5-4B (`--images on`)
+
+Qwen3.5-4B and the models tuned from it (`tachara-ai/Decisio-mini-4b-v1` on vLLM, its `-mlx8` conversion on a Mac) read the pictures of a request with the engine that reads its text, under the rules of [Images on Gemma 4](#images-on-gemma-4---images-on): every encoding works, an image stands where its reference stands, a state's image is in the shared prefix and a question's own image in that question alone, and the prompt is the text route's (system turn, header layout, answer slot, label forms) with the image tokens added.
+What differs:
+
+- **What an image costs.** There is no budget: Qwen's processor resizes a picture, keeping its proportions, to sides that are multiples of 32 pixels and an area between 65,536 and 16,777,216 pixels, and each 32 by 32 block is one token; a start and an end token wrap them.
+  `--image-budget` is refused on this base, and `/health` reports the bounds (`images.pixels`).
+  A large photo is expensive: shrink it before sending if its detail is not needed.
+
+  | Image (height by width) | Tokens |
+  | --- | ---: |
+  | 512 by 512 | 256 |
+  | 768 by 1,024 | 768 |
+  | 1,080 by 1,920 | 2,040 |
+  | 3,000 by 4,000 | 11,750 |
+
+  Add two tokens to each figure for the start and end tokens; `usage.input_tokens` counts them, as on the Gemma bases.
+- **Temperature.** A request with images is served at the text temperatures (a tuned repository's own included); the base has no image scale ([running.md](running.md#images-on-qwen35-4b---images-on) has the measurement).
+- **Box** is not served on this base: a `box` question is refused with 400.
+- **The intent head** stays on for text requests: the engine is the head-capable form of the multimodal class. As on every base, no registered task applies to a request with images.
+- `--max-images` (16 unless set) bounds a request; on vLLM it also sizes the start-up profile of the image path.
 
 ### Box questions
 

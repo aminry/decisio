@@ -27,7 +27,9 @@
   qwen3.5-4b       Qwen/Qwen3.5-4B at a pinned revision: a small dense hybrid (Gated DeltaNet plus attention), read
                    through a text-only class with the vision tower left out at load; the 12B's prompt (system turn,
                    header layout, the model's own template with thinking off, every single-token label form summed,
-                   yes/no as letters). vLLM server only. Its temperatures are not fitted yet (1.0).
+                   yes/no as letters). Its temperatures are not fitted yet (1.0). With `--images on` it is read through
+                   its multimodal class instead, vision tower included (decisio.serve.qwen_images; on a Mac,
+                   decisio.serve.mlx_qwen_images).
 
 Without `--base`, the base is detected from the checkpoint's config.json (`model_type`, and for `gemma4` checkpoints the
 mixture-of-experts flag and the per-layer input embeddings: the 31B is dense and has no per-layer input embeddings).
@@ -82,7 +84,7 @@ class Family:
     # the served temperatures: global, and for choice questions (None: the global one)
     temperature: float = 1.0
     choice_temperature: float | None = None
-    # a factor on the temperature of a request with images (`--images on`, Gemma bases): a question with images is
+    # a factor on the temperature of a request with images (`--images on`): a question with images is
     # read at `image_temperature_scale` times the temperature its type has for text. None reads images at the text
     # temperatures. The text temperatures were fitted on text; this is the correction fitted on images
     # (docs/running.md, "Images on Gemma 4")
@@ -373,11 +375,16 @@ QWEN35_4B = Family(
     # conversion's weights in the tuned model's MLX repository (the add-on's two files; Qwen/Qwen3.5-4B at 851bf6e8:
     # 297 tensors, 667,061,480 bytes, bf16, byte for byte the base's, shared by the base and every model tuned from it)
     vision_addon_repo="tachara-ai/Decisio-mini-4b-v1-mlx8",
+    vision_addon_revision="910cd2687db8f5c97a2e620d39709ba4a898e0b8",  # the commit that added the two files
     vision_addon_sha256="3e56d7dd6330b3ee325b7a593776d97bbe9398f194cf187ee31f9589a65a6075",
     vision_addon_config_sha256="771662d7fb35ac3e3896c8198ef65d747cd7e2428377427833690b36690e3c95",
     # an MLX conversion of the tuned 4B peaks 5.0 GB above its weights at 33.7k tokens of state, at 8 and at 6 bits
     # (8-bit: 4.47 -> 9.47 GB; 6-bit: 3.42 -> 8.42 GB, one Apple M5 Pro, 64 GB), rounded up with a margin, as the others
     mlx_working_gb=6,
+    # --backend mlx --images on: the largest picture the processor allows (16,304 tokens, 5,000 by 4,000 pixels) peaked
+    # at 15.0 GB in MLX on the 8-bit conversion with the bf16 tower (about 4.8 GB of weights), so 10.2 GB above the
+    # weights, rounded up (one Apple M5 Pro, 64 GB; a 1,920 by 1,080 picture peaked at 7.0 GB)
+    mlx_working_images_gb=11,
 )
 
 FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B)

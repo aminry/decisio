@@ -1,0 +1,370 @@
+{
+ "set": "257 image questions about synthetic scenes (98) and real photos (159), one picture each: 113 yes/no, 116 choice, 28 score",
+ "ref_for_vs_ref": "vllm_base",
+ "arms": {
+  "vllm_base": {
+   "answered": 257,
+   "acc": 88.33,
+   "acc_S": 92.86,
+   "acc_R": 85.53,
+   "acc_noul": 92.92,
+   "acc_choice": 85.34,
+   "acc_score": 82.14,
+   "log_loss": 0.3074,
+   "ece15": 0.0292,
+   "scale_fit": {
+    "scale": 1.0,
+    "log_loss_after": 0.3074,
+    "two_fold": [
+     {
+      "fit_on": 0,
+      "scale": 0.72,
+      "held_ll_before": 0.4111,
+      "held_ll_after": 0.4741
+     },
+     {
+      "fit_on": 1,
+      "scale": 1.23,
+      "held_ll_before": 0.2045,
+      "held_ll_after": 0.233
+     }
+    ],
+    "ece15_after": 0.0292
+   },
+   "wall_ms_median": 78.5,
+   "wall_ms_p95": 107.2,
+   "input_tokens_median": 796.0,
+   "what": "Qwen/Qwen3.5-4B, vLLM bf16"
+  },
+  "vllm_tuned": {
+   "answered": 257,
+   "acc": 90.27,
+   "acc_S": 91.84,
+   "acc_R": 89.31,
+   "acc_noul": 96.46,
+   "acc_choice": 87.07,
+   "acc_score": 78.57,
+   "log_loss": 0.3034,
+   "ece15": 0.0404,
+   "scale_fit": {
+    "scale": 0.88,
+    "log_loss_after": 0.2998,
+    "two_fold": [
+     {
+      "fit_on": 0,
+      "scale": 0.74,
+      "held_ll_before": 0.3702,
+      "held_ll_after": 0.3957
+     },
+     {
+      "fit_on": 1,
+      "scale": 1.01,
+      "held_ll_before": 0.2371,
+      "held_ll_after": 0.2383
+     }
+    ],
+    "ece15_after": 0.0274
+   },
+   "wall_ms_median": 78.4,
+   "wall_ms_p95": 107.5,
+   "input_tokens_median": 796.0,
+   "vs_ref": {
+    "ref": "vllm_base",
+    "n": 257,
+    "same_top": 96.11,
+    "dp_max": 0.5982,
+    "dp_mean": 0.0856,
+    "dp_median": 0.0481,
+    "dacc": {
+     "diff": 1.95,
+     "lo90": 0.0,
+     "hi90": 3.89,
+     "n": 257
+    }
+   },
+   "what": "Decisio-mini-4b-v1, vLLM bf16"
+  },
+  "ollama_base": {
+   "answered": 257,
+   "acc": 88.72,
+   "acc_S": 91.84,
+   "acc_R": 86.79,
+   "acc_noul": 94.69,
+   "acc_choice": 86.21,
+   "acc_score": 75.0,
+   "log_loss": 0.3208,
+   "ece15": 0.0386,
+   "scale_fit": {
+    "scale": 1.05,
+    "log_loss_after": 0.3203,
+    "two_fold": [
+     {
+      "fit_on": 0,
+      "scale": 0.82,
+      "held_ll_before": 0.4126,
+      "held_ll_after": 0.4457
+     },
+     {
+      "fit_on": 1,
+      "scale": 1.24,
+      "held_ll_before": 0.2296,
+      "held_ll_after": 0.2538
+     }
+    ],
+    "ece15_after": 0.038
+   },
+   "wall_ms_median": 886.7,
+   "wall_ms_p95": 1272.3,
+   "input_tokens_median": 876.0,
+   "vs_ref": {
+    "ref": "vllm_base",
+    "n": 257,
+    "same_top": 97.28,
+    "dp_max": 0.5359,
+    "dp_mean": 0.035,
+    "dp_median": 0.0081,
+    "dacc": {
+     "diff": 0.39,
+     "lo90": -1.17,
+     "hi90": 1.95,
+     "n": 257
+    }
+   },
+   "what": "Qwen3.5-4B, Ollama q8_0 + projector"
+  },
+  "ollama_tuned": {
+   "answered": 257,
+   "acc": 89.49,
+   "acc_S": 91.84,
+   "acc_R": 88.05,
+   "acc_noul": 94.69,
+   "acc_choice": 87.07,
+   "acc_score": 78.57,
+   "log_loss": 0.3153,
+   "ece15": 0.0289,
+   "scale_fit": {
+    "scale": 0.93,
+    "log_loss_after": 0.3143,
+    "two_fold": [
+     {
+      "fit_on": 0,
+      "scale": 0.8,
+      "held_ll_before": 0.38,
+      "held_ll_after": 0.3993
+     },
+     {
+      "fit_on": 1,
+      "scale": 1.06,
+      "held_ll_before": 0.2511,
+      "held_ll_after": 0.2572
+     }
+    ],
+    "ece15_after": 0.0241
+   },
+   "wall_ms_median": 888.8,
+   "wall_ms_p95": 1289.8,
+   "input_tokens_median": 876.0,
+   "vs_ref": {
+    "ref": "vllm_base",
+    "n": 257,
+    "same_top": 96.89,
+    "dp_max": 0.6722,
+    "dp_mean": 0.0797,
+    "dp_median": 0.0424,
+    "dacc": {
+     "diff": 1.17,
+     "lo90": -0.39,
+     "hi90": 2.72,
+     "n": 257
+    }
+   },
+   "what": "Decisio-mini-4b-v1, Ollama q8_0 + projector",
+   "vs_tuned_vllm": {
+    "ref": "vllm_tuned",
+    "n": 257,
+    "same_top": 99.22,
+    "dp_max": 0.4671,
+    "dp_mean": 0.0207,
+    "dp_median": 0.0077,
+    "dacc": {
+     "diff": -0.78,
+     "lo90": -1.95,
+     "hi90": 0.0,
+     "n": 257
+    }
+   }
+  },
+  "mlx8_bf16": {
+   "answered": 257,
+   "acc": 90.27,
+   "acc_S": 92.86,
+   "acc_R": 88.68,
+   "acc_noul": 96.46,
+   "acc_choice": 87.07,
+   "acc_score": 78.57,
+   "log_loss": 0.3056,
+   "ece15": 0.0313,
+   "scale_fit": {
+    "scale": 0.9,
+    "log_loss_after": 0.3031,
+    "two_fold": [
+     {
+      "fit_on": 0,
+      "scale": 0.79,
+      "held_ll_before": 0.3603,
+      "held_ll_after": 0.3753
+     },
+     {
+      "fit_on": 1,
+      "scale": 1.01,
+      "held_ll_before": 0.2513,
+      "held_ll_after": 0.2523
+     }
+    ],
+    "ece15_after": 0.0192
+   },
+   "wall_ms_median": 752.3,
+   "wall_ms_p95": 1117.1,
+   "input_tokens_median": 796.0,
+   "vs_ref": {
+    "ref": "vllm_base",
+    "n": 257,
+    "same_top": 96.11,
+    "dp_max": 0.5982,
+    "dp_mean": 0.0845,
+    "dp_median": 0.0476,
+    "dacc": {
+     "diff": 1.95,
+     "lo90": 0.0,
+     "hi90": 3.89,
+     "n": 257
+    }
+   },
+   "what": "Decisio-mini-4b-v1-mlx8, bf16 tower (shipped)",
+   "vs_tuned_vllm": {
+    "ref": "vllm_tuned",
+    "n": 257,
+    "same_top": 99.22,
+    "dp_max": 0.6,
+    "dp_mean": 0.0135,
+    "dp_median": 0.0034,
+    "dacc": {
+     "diff": 0.0,
+     "lo90": -0.78,
+     "hi90": 0.78,
+     "n": 257
+    }
+   }
+  },
+  "mlx8_q8": {
+   "answered": 257,
+   "acc": 89.88,
+   "acc_S": 92.86,
+   "acc_R": 88.05,
+   "acc_noul": 95.58,
+   "acc_choice": 87.07,
+   "acc_score": 78.57,
+   "log_loss": 0.3088,
+   "ece15": 0.0272,
+   "scale_fit": {
+    "scale": 0.91,
+    "log_loss_after": 0.3065,
+    "two_fold": [
+     {
+      "fit_on": 0,
+      "scale": 0.78,
+      "held_ll_before": 0.3692,
+      "held_ll_after": 0.3884
+     },
+     {
+      "fit_on": 1,
+      "scale": 1.02,
+      "held_ll_before": 0.2489,
+      "held_ll_after": 0.251
+     }
+    ],
+    "ece15_after": 0.0309
+   },
+   "wall_ms_median": 745.0,
+   "wall_ms_p95": 1024.3,
+   "input_tokens_median": 796.0,
+   "vs_ref": {
+    "ref": "vllm_base",
+    "n": 257,
+    "same_top": 96.5,
+    "dp_max": 0.6097,
+    "dp_mean": 0.0822,
+    "dp_median": 0.0466,
+    "dacc": {
+     "diff": 1.56,
+     "lo90": -0.39,
+     "hi90": 3.5,
+     "n": 257
+    }
+   },
+   "what": "Decisio-mini-4b-v1-mlx8, tower quantised to 8 bits (measured, not shipped)",
+   "vs_tuned_vllm": {
+    "ref": "vllm_tuned",
+    "n": 257,
+    "same_top": 98.83,
+    "dp_max": 0.6,
+    "dp_mean": 0.0158,
+    "dp_median": 0.0032,
+    "dacc": {
+     "diff": -0.39,
+     "lo90": -1.56,
+     "hi90": 0.78,
+     "n": 257
+    }
+   }
+  },
+  "mlx8_q4": {
+   "answered": 257,
+   "acc": 90.27,
+   "acc_S": 91.84,
+   "acc_R": 89.31,
+   "acc_noul": 96.46,
+   "acc_choice": 87.07,
+   "acc_score": 78.57,
+   "log_loss": 0.3018,
+   "ece15": 0.0323,
+   "scale_fit": {
+    "scale": 0.9,
+    "log_loss_after": 0.2993,
+    "two_fold": [
+     {
+      "fit_on": 0,
+      "scale": 0.76,
+      "held_ll_before": 0.3662,
+      "held_ll_after": 0.3909
+     },
+     {
+      "fit_on": 1,
+      "scale": 1.03,
+      "held_ll_before": 0.2378,
+      "held_ll_after": 0.2414
+     }
+    ],
+    "ece15_after": 0.0333
+   },
+   "wall_ms_median": 708.9,
+   "wall_ms_p95": 985.4,
+   "input_tokens_median": 796.0,
+   "vs_ref": {
+    "ref": "vllm_base",
+    "n": 257,
+    "same_top": 96.11,
+    "dp_max": 0.6633,
+    "dp_mean": 0.0832,
+    "dp_median": 0.0472,
+    "dacc": {
+     "diff": 1.95,
+     "lo90": 0.0,
+     "hi90": 3.89,
+     "n": 257
+    }
+   },
+   "what": "Decisio-mini-4b-v1-mlx8, tower quantised to 4 bits (measured, not shipped)"
+  }
+ }
+}

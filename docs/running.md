@@ -205,7 +205,7 @@ uv run python -m decisio.serve.vllm_engine --base qwen3.5-4b
 ```
 
 - **Prompt.** The 12B's system turn and header layout use Qwen's own chat template with thinking off, summed single-token forms of each answer letter, and yes/no as letters.
-- **Text only.** Qwen's text class leaves the vision tower out when the checkpoint loads.
+- **Images.** Qwen's text class leaves the vision tower out when the checkpoint loads; `--images on` loads the multimodal class with the tower instead, one engine for text and pictures ([Images on Qwen3.5-4B](#images-on-qwen35-4b---images-on)).
 - **Detection.** Without `--base`, decisio reads the model type and hidden size from the checkpoint's `config.json`.
 - **Temperatures.** The temperature is 1.0 for every question type until a fit on this base's reads replaces it.
 - **Measurements.** Accuracy, calibration and latency are unmeasured in this release.
@@ -463,6 +463,38 @@ Memory at start-up, the 31B's text answers under the multimodal class, and the c
 Not measured yet: a prefix-cache hit that begins inside an image in a question's own text (section 10 measures a second question read from the cache on a state that holds the image).
 The design is in `docs/design/gemma-images.md`.
 
+## Images on Qwen3.5-4B (`--images on`)
+
+Qwen3.5-4B and the models tuned from it read pictures with the engine that reads their text, on the vLLM server and on a Mac ([Images on a Mac](#images-on-a-mac)).
+
+```bash
+python -m decisio.serve.vllm_engine --base tachara-ai/Decisio-mini-4b-v1 --images on
+python -m decisio.serve.vllm_engine --base qwen3.5-4b --images on --max-images 8
+```
+
+- The engine is the checkpoint's own multimodal class, Qwen3_5ForConditionalGeneration, with its vision tower (0.67 GB at bf16), in a head-capable form: text requests keep the intent head.
+- A request is placed, scoped and rendered as on the Gemma bases ([api.md](api.md#images-on-qwen35-4b---images-on)): the text route's prompt with each picture's tokens at its place.
+- A picture costs one token per 32 by 32 pixels after the processor's resize, from 64 to 16,384 tokens; there is no `--image-budget` on this base.
+- `--max-images` is 16 unless set; Box is refused (it is a Gemma reader).
+- A request with pictures is served at the text temperatures: a scale fitted on the pictures below (0.88) lowered the log loss on the questions it was fitted on and raised it on the other half, both ways, so the base has none.
+- Text requests are unchanged: 300 held-out text questions read by `tachara-ai/Decisio-mini-4b-v1` with and without `--images on` gave identical probabilities, all 300.
+
+Measured on one RTX PRO 6000 (96 GB) with vLLM 0.31.0, bf16, on 257 image questions about synthetic scenes and real photos (113 yes/no, 116 choice, 28 score), one picture each, one request at a time:
+
+| | `Qwen/Qwen3.5-4B` | `Decisio-mini-4b-v1` |
+| --- | --- | --- |
+| Accuracy (synthetic / photos) | 88.33% (92.86% / 85.53%) | 90.27% (91.84% / 89.31%), +1.95 [0.00, +3.89] |
+| Yes/no, choice, score | 92.92%, 85.34%, 82.14% | 96.46%, 87.07%, 78.57% |
+| Log loss, ECE (15 bins) | 0.307, 0.029 | 0.303, 0.040 |
+| Image tokens per picture, median and largest | 724 and 2,403 | 724 and 2,403 |
+| Card memory: weights, KV cache at the default share (images off) | 8.61 GiB, 72.8 GiB | 8.61 GiB, 72.8 GiB (7.94 GiB, 73.8 GiB) |
+| Server start, compile caches cleared | 255 s | 396 s with the download (220 s with images off) |
+| Time per question, median: a new picture, the same picture again | | 87 ms, 31 ms (the second read from the prefix cache, answers identical) |
+
+- The interval is a paired bootstrap 90% interval (10,000 draws) of the tuned model's accuracy minus the base's on the same questions; the tuned model was trained on text only, and its vision tower is the base's, byte for byte.
+- The intent head under the image class: the head's label probabilities recomputed from the hidden state equal the engine's to 2.5e-8 on 60 questions (`tests/gpu/same_forward.py --images on`).
+- The same questions through the other builds of the tuned model, against the vLLM reads above: the Mac's 8-bit conversion ([Images on a Mac](#images-on-a-mac)) and the Ollama listing `aminroudaki/decisio-mini-4b-v1` (`q8_0` with its vision projector) each gave the same top answer on 99.2% (mean |dp| 0.014 and 0.021), at 90.27% and 89.49%.
+
 ## Flavors
 
 A flavor is a named configuration of one base's weights for one job (`--flavor NAME`; design and decisions in [design/flavors.md](design/flavors.md)).
@@ -616,7 +648,7 @@ uv run python -m decisio.serve.vllm_engine --backend mlx --base gemma-4-31b --mo
 
 - `--backend mlx` serves the text route on Apple silicon from an MLX conversion of a base's checkpoint, with every feature of that route: the letters readout, the shared state prefix, the temperatures, task registration with calibration and the intent head, abstention, the rendering rules and the tie-break.
 - The base comes from `--base`, or from the conversion's model type, and brings its own settings, as on vLLM; `--model` names the conversion.
-- It refuses the Qwen base's second image engine (`--image-model`), packed mode and LoRA adapters; both Gemma bases read images with `--images on` ([Images on a Mac](#images-on-a-mac)).
+- It refuses the Qwen base's second image engine (`--image-model`), packed mode and LoRA adapters; both Gemma bases and Qwen3.5-4B read images with `--images on` ([Images on a Mac](#images-on-a-mac)).
 - **A tuned model can be an MLX repository.** `python -m decisio.hub tuned-config --mlx-conversion mlx-lm@0.32.0 --mlx-bits 6 --mlx-group-size 64 ...` writes the `decision_config.json` of a directory that holds an MLX conversion of a tuned model's merged weights (`--merge-report` is the merge report of the bf16 model it was converted from; `--weights-dir` is the conversion, whose own `config.json` must declare the same affine quantization). The file says the weights are `mlx_affine` and records the conversion in `tuned.conversion`; the rest is the tuned repository of [Shipping a tuned model](#shipping-a-tuned-model): the temperatures, the layout and the flavor. `--backend mlx --base owner/name[@revision]` then serves it with those defaults, loading the weights at that revision. A server for vLLM refuses such a repository, and `--backend mlx` refuses a repository whose weights are FP8.
 - It refuses a checkpoint whose `config.json` declares FP8 quantization (the Qwen base's `Qwen/Qwen3.6-35B-A3B-FP8`, the `tachara-ai/decisio-*` repositories of the Qwen base and the 31B), by `--model` or by `--base <repository>`: those weights are vLLM's format, and an MLX conversion is what `--model` takes.
 
@@ -658,7 +690,7 @@ The Gemma base (`--base gemma-4-12b`):
 
 ### Images on a Mac
 
-A Gemma 4 base reads pictures on a Mac with the same engine that reads its text, through the same request path as the vLLM server ([Images on Gemma 4](api.md#images-on-gemma-4---images-on)).
+A Gemma 4 base or Qwen3.5-4B reads pictures on a Mac with the same engine that reads its text, through the same request path as the vLLM server ([Images on Gemma 4](api.md#images-on-gemma-4---images-on)); Qwen3.5-4B's part is [below](#qwen35-4b-on-a-mac).
 
 ```bash
 uv sync --extra mlx-images
@@ -717,6 +749,30 @@ Measured through the Mac server on one Apple silicon Mac with 64 GB, at budget 2
     Where a probability is near a half, a quantised build can land on the other side: one item of the tuned 12B read 0.44 on the Mac and 0.5 to 0.8 on vLLM.
   - A tuned repository's yes/no commit rule (`--noul-commit`) reports a probability between 0.20 and 0.80 as exactly 0.80 or 0.20 by its side of a half, which turns that kind of near-tie into a 0.6 gap; the tuned figures above were read with the rule off on the Mac.
 - The process's memory stays flat over the requests (the first and the last request differ by under 0.2 GB).
+
+#### Qwen3.5-4B on a Mac
+
+```bash
+uv sync --extra mlx-images
+uv run python -m decisio.serve.vllm_engine --backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8 --images on
+```
+
+- The 8-bit conversion holds the language model only; its vision tower, the base's 297 vision tensors in bf16 (0.67 GB, byte for byte the base's), is a vision add-on kept beside the weights in the same repository (`vision.safetensors` and `vision_config.json`), downloaded once at the revision decisio pins and checked by sha256; a text server downloads neither file. `--vision-weights` takes a local copy of the two files.
+- The tower stays bf16: quantised to 8 or 4 bits it saves 0.31 or 0.47 GB and is no faster, and its answers moved further from the vLLM model's (mean |dp| 0.016 and 0.015 against 0.014; at 8 bits one answer moved by 0.60).
+- Pictures are read with their M-RoPE positions (a picture's tokens by row and column, the text after it from the picture's extent), also when a question continues from the prefix cache ([design/mlx-backend.md](design/mlx-backend.md#qwen35-4b)).
+- Text requests are read by mlx-vlm's language model instead of mlx-lm's, so their probabilities move a little: on 300 held-out text questions, the same top answer as the same server without `--images on` on 99.3% (mean |dp| 0.003), and as close to the bf16 model on vLLM with images on as without (98.7% same top answer either way).
+- Measured on one Apple M5 Pro (64 GB) through the Mac server, on the 257 image questions above:
+
+  | | |
+  | --- | --- |
+  | Accuracy, log loss, ECE | 90.27%, 0.306, 0.031 |
+  | Against the bf16 model on vLLM | the same top answer on 99.2%, mean |dp| 0.014, the same accuracy |
+  | Time per question, a new picture (median, 95th percentile) | 721 ms, 1,121 ms |
+  | The same state and picture again, from the prefix cache | 73 to 133 ms (three questions) |
+  | Process memory after the 257 questions (peak) | 8.4 GB (11.8 GB) |
+
+- Large pictures are slow on a Mac: one picture of 1,920 by 1,080 (2,042 tokens) took 2.7 s and MLX peaked at 7.0 GB; 4,000 by 3,000 (11,752 tokens) 31 s and 12.1 GB; 5,000 by 4,000 (16,304, the processor's largest) 54 s and 15.0 GB. Shrink pictures before sending when their detail is not needed. The memory planner sizes the limit for the largest picture (`mlx_working_images_gb`, 11 GB above the weights).
+- A prefix-cache entry of an image state is about 65 MB (mostly the linear-attention layers' state), so the default 2,048 MiB keeps about 30 states.
 
 The Gemma 31B base (`--base gemma-4-31b`):
 - The 6-bit conversion `mlx-community/gemma-4-31b-it-6bit` (26.1 GB to download, 24.9 GB of weights in memory) is the default, on a 64 GB Mac. The 4-bit conversion `tachara-ai/decisio-gemma-4-31b-mlx-4bit` (group size 32, 19.2 GB of weights) is for Macs with 48 GB of memory; its figures are below. `--revision v0.15.0` names the repository's tag of the build that was measured, so a later change to its main does not change what you serve (decisio 0.15.1 or later; before it, `--revision` was ignored for the download). The 8-bit one is not measured.
