@@ -14,7 +14,7 @@ Q3  served from a directory: the family is qwen3.5-4b, and the repository's temp
 Q4  the repository serves exactly the settings of the earlier start command, which gave each of them as a flag (the
     calculator format through a flag decisio does not have: the reason for the record)
 Q5  an older decisio refuses it by its base; the defaults digest follows the blend
-Q6  it can be a flavor (commit, calibrated) as a tuned 12B can
+Q6  it can be a flavor (commit, calibrated) as a tuned 12B can, and the published tuned 4B is pinned
 
   uv run pytest -q tests/unit/test_hub_tuned_qwen.py
 """
@@ -338,3 +338,9 @@ def test_q6_a_full_fine_tune_can_be_a_flavor(tmp_path, name, commit):
     args, _, fmt = serve(tmp_path, config=c)
     assert (args.served_name, args.noul_commit, fmt.layout) == (served, commit, "header")
     assert args.flavor_report["name"] == name and args.calculator_version == FORMAT
+
+
+def test_q6_the_published_tuned_4b_is_pinned():
+    rev = hub.PINNED_REVISIONS[hub.TUNED_4B]
+    assert hub.TUNED_4B == "tachara-ai/Decisio-4b-tuned-v1-commit" and len(rev) == 40 and int(rev, 16) >= 0
+    assert hub.is_repository(hub.TUNED_4B)

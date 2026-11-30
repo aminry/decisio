@@ -149,6 +149,8 @@ REPOSITORIES = {
 # the repositories were made under aminry/ for 0.10.0 and moved to tachara-ai/ (Tachara AI Lab) for 0.11.0; the Hub
 # redirects the old names, and a server given one serves the repository under its new name, at the new pin
 RENAMED = {f"aminry/{REPOSITORIES[k].split('/')[1]}": REPOSITORIES[k] for k in ("gemma-4-31b", "gemma-4-12b", QWEN)}
+# the tuned Qwen3.5-4B's repository: `--base tachara-ai/Decisio-4b-tuned-v1-commit` serves it at the pinned revision
+TUNED_4B = "tachara-ai/Decisio-4b-tuned-v1-commit"
 # the revision of each repository that a decisio release serves when none is given (--base owner/name@revision wins)
 PINNED_REVISIONS: dict[str, str] = {
     "tachara-ai/decisio-gemma-4-31b": "eaf1e4fa30a351ab87d07803ca60f1fa5606f882",
@@ -157,6 +159,9 @@ PINNED_REVISIONS: dict[str, str] = {
     # uploaded private 2026-10-21 after the card checks (identity of the engine's FP8 tensors and a served read, on an
     # RTX 5090), every file read back by sha256; made for 0.24.0
     "tachara-ai/decisio-gemma-4-12b-fp8": "eed25b6fab0d4903392536230c8837b6a0dcfa77",
+    # the tuned Qwen3.5-4B (a full fine-tune at lambda 1, the commit flavor, the calculator on): its first upload,
+    # every file read back by sha256 against the local folder
+    TUNED_4B: "fb267bffad408e8c9af6f4d6231fcd6e41d7e862",
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
 # repository's revision is pinned: the 31B's FP8 checkpoint saves quantizing Google's bf16 weights at every start
