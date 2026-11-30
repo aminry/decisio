@@ -13,6 +13,7 @@ Q3  served from a directory: the family is qwen3.5-4b, and the repository's temp
 Q4  the repository serves exactly the settings of the earlier start command, which gave each of them as a flag (the
     calculator format through a flag decisio does not have: the reason for the record)
 Q5  an older decisio refuses it by its base; the defaults digest follows the blend
+Q6  it can be a flavor (commit, calibrated) as a tuned 12B can
 
   uv run pytest -q tests/unit/test_hub_tuned_qwen.py
 """
@@ -298,3 +299,21 @@ def test_q5_the_digest_follows_the_blend_and_an_older_decisio_refuses_the_base(t
     monkeypatch.setattr(hub, "TUNED_BASES", ("gemma-4-31b", "gemma-4-12b", "gemma-4-12b-fp8"))
     with pytest.raises(ValueError, match="tuned repositories are made for"):
         hub.open_repository(str(d))
+
+
+# ---- Q6 -------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "commit"), [("commit", True), ("calibrated", False)])
+def test_q6_a_full_fine_tune_can_be_a_flavor(tmp_path, name, commit):
+    """A tuned qwen3.5-4b repository can carry a flavor block like a tuned 12B's: named and served by it, with the
+    calculator still on."""
+    served = f"Decisio-4b-tuned-{name}"
+    c = build_qwen(
+        noul_commit=commit,
+        noul_commit_basis=BASIS if commit else None,
+        flavor={"name": name, "served_name": served},
+    )
+    args, _, fmt = serve(tmp_path, config=c)
+    assert (args.served_name, args.noul_commit, fmt.layout) == (served, commit, "header")
+    assert args.flavor_report["name"] == name and args.calculator_version == FORMAT
