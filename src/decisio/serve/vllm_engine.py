@@ -2068,11 +2068,12 @@ def resolve_pad_policy(backend, pad_policy=None):
 
 
 def resolve_images(args) -> int | None:
-    """`--images` and `--image-budget`: the soft-token budget the engine reads images at (None with images off), or
-    ValueError for a server that cannot read images. Images are for the Gemma bases, read by the engine that reads
-    text: on the vLLM server, and on a Mac (`--backend mlx`, decisio.serve.mlx_images) for either Gemma base, from a
-    conversion that keeps the vision weights or with the base's vision add-on. The Qwen base keeps `--image-model`,
-    and a head-capable class of the 31B has no multimodal form yet on vLLM."""
+    """`--images` and `--image-budget`: the soft-token budget the engine reads images at (None with images off, and on
+    a base whose processor sizes a picture by its pixels), or ValueError for a server that cannot read images. Images
+    are read by the engine that reads text on the bases with an image route (`Family.image_route`): the Gemma bases
+    and Qwen3.5-4B, on the vLLM server and on a Mac (`--backend mlx`, decisio.serve.mlx_images and
+    decisio.serve.mlx_qwen_images), from a conversion that keeps the vision weights or with the base's vision add-on.
+    The Qwen MoE base keeps `--image-model`, and a head-capable class of the 31B has no multimodal form yet on vLLM."""
     from decisio.families import read_config
     from decisio.serve import image_marks
 
@@ -2087,9 +2088,11 @@ def resolve_images(args) -> int | None:
     fam = args.family
     if args.backend not in ("vllm", "mlx"):
         raise ValueError(f"--images on is for the vLLM server and --backend mlx, not --backend {args.backend}")
-    if not fam.key.startswith("gemma-4"):
+    route = getattr(fam, "image_route", "")
+    if not route:
         raise ValueError(
-            f"--images on is for the Gemma bases (this is {fam.key}); the Qwen base reads images with --image-model"
+            f"--images on is for the Gemma bases and Qwen3.5-4B (this is {fam.key}); the Qwen MoE base reads images "
+            "with --image-model"
         )
     for flag, given in (
         ("--image-model", args.image_model),
@@ -2098,6 +2101,13 @@ def resolve_images(args) -> int | None:
     ):
         if given:
             raise ValueError(f"--images on does not combine with {flag}: one engine reads text and images")
+    if route == "qwen":
+        if budget is not None:
+            raise ValueError(
+                f"--image-budget is for the Gemma bases: {fam.key} reads each picture at its processor's own pixel "
+                "bounds (its tokens follow the picture's size)"
+            )
+        return None
     if budget is None:
         budget = fam.image_budget or image_marks.DEFAULT_BUDGET
     if budget not in image_marks.BUDGETS:
@@ -2150,14 +2160,24 @@ def engine_kwargs(args) -> dict:
         # the base's reserved range, inherited by vLLM's engine processes (an explicit environment value wins)
         os.environ.setdefault(ENV_START, str(family.hidden_start))
         kw = {**kw, "max_logprobs": 1024}  # a head question reads up to 1,024 columns per request
-    arch = family.classes[args.model_class]
-    if getattr(args, "images", "off") == "on" and args.model_class == "text-only":
-        return kw  # images on: the checkpoint's own multimodal class, with its vision tower (the 31B), as one engine
-    if arch is None:  # the base's own class, unmodified (Gemma's text path)
+    arch = model_arch(family, args.model_class, getattr(args, "images", "off"))
+    if arch is None:  # the base's own class, unmodified (Gemma's text path; with images on, the multimodal class)
         return kw
     if tap_enabled(args, arch):
         kw = tap_engine_kwargs(kw)
     return {**kw, **plugin.engine_kwargs(arch)}
+
+
+def model_arch(family, model_class, images="off"):
+    """The architecture an engine of `family` is built under for `--model-class model_class`: the base's class, or with
+    `--images on` its multimodal form (`Family.image_classes`). None is the checkpoint's own class, unmodified: with
+    images on, a text-only class stands for the checkpoint's multimodal class (the 31B), as does a base without image
+    classes of its own."""
+    if images == "on" and getattr(family, "image_classes", None):
+        return family.image_classes.get(model_class)
+    if images == "on" and model_class == "text-only":
+        return None  # the checkpoint's own multimodal class, with its vision tower (the 31B), as one engine
+    return family.classes[model_class]
 
 
 def tap_enabled(args, arch=None) -> bool:
@@ -2168,12 +2188,15 @@ def tap_enabled(args, arch=None) -> bool:
     import decisio.vllm_plugin as plugin
 
     if arch is None:
-        arch = (getattr(getattr(args, "family", None), "classes", None) or {}).get(getattr(args, "model_class", None))
+        family, model_class = getattr(args, "family", None), getattr(args, "model_class", None)
+        if family is not None and model_class in (getattr(family, "classes", None) or {}):
+            arch = model_arch(family, model_class, getattr(args, "images", "off"))
     tapped = {
         plugin.GEMMA4_HIDDEN_READOUT,
         plugin.GEMMA4_MM_HIDDEN_READOUT,
         plugin.HIDDEN_READOUT,
         plugin.QWEN_DENSE_HIDDEN_READOUT,
+        plugin.QWEN_DENSE_IMAGE_HIDDEN_READOUT,
     }
     try:
         tp = int((json.loads(getattr(args, "engine", None) or "{}") or {}).get("tensor_parallel_size") or 1)
@@ -3042,7 +3065,8 @@ def build_parser():
         help="the most images one request may carry: on the --image-model engine (default 128: 128 images of 512 by "
         "512 pixels fill the context, so for photos the context ends a request; lower it to save the multimodal "
         "profiling memory at start-up, raise it for smaller images), and with --images on (default 16; vLLM sizes its "
-        "start-up profile of the image path from it and from --image-budget: on one 96 GB card, 128 images at 1120 "
+        "start-up profile of the image path from it and from --image-budget (on Qwen3.5-4B, from the processor's "
+        "largest picture): on one 96 GB card, 128 images at 1120 "
         "added at most 0.8 GB of GPU memory and 40 s of start-up against images off, EVAL_CARD.md 10.7; on a Mac it "
         "only bounds a request)",
     )
@@ -3050,12 +3074,12 @@ def build_parser():
         "--images",
         choices=("off", "on"),
         default="off",
-        help="images on a Gemma base (the vLLM server, or --backend mlx on a Mac): the engine that reads text "
-        "reads the pictures too, each at its place in the state or in one question's text (docs/api.md, "
+        help="images on a Gemma base or Qwen3.5-4B (the vLLM server, or --backend mlx on a Mac): the engine that "
+        "reads text reads the pictures too, each at its place in the state or in one question's text (docs/api.md, "
         "'Images on Gemma 4'); off (the default, as before) loads the text path alone. On vLLM the 12B raises "
-        "its image limit and the 31B loads its vision tower. On a Mac either base reads pictures from a "
-        "conversion that keeps the vision weights, or with the base's vision add-on for one that dropped them "
-        "(--vision-weights; docs/running.md, 'Images on a Mac')",
+        "its image limit, and the 31B and Qwen3.5-4B load their vision towers. On a Mac each base reads pictures "
+        "from a conversion that keeps the vision weights, or with the base's vision add-on for one that dropped "
+        "them (--vision-weights; docs/running.md, 'Images on a Mac')",
     )
     ap.add_argument(
         "--box-confidence",
@@ -3080,7 +3104,8 @@ def build_parser():
         "--image-budget",
         type=int,
         default=None,
-        help="with --images on, the soft tokens one image may take: 70, 140, 280, 560 or 1120 (default 560 on "
+        help="with --images on (Gemma bases; Qwen3.5-4B sizes a picture's tokens by its pixels and refuses the "
+        "flag), the soft tokens one image may take: 70, 140, 280, 560 or 1120 (default 560 on "
         "Gemma 4 12B, 280, the model's own, on Gemma 4 31B); an image is scaled to fill the budget, so a request "
         "pays about this many tokens per image (docs/api.md has the table); on a base without a vision encoder, a "
         "budget whose largest image block is longer than its sliding window is refused at start (1120 on Gemma 4 "
@@ -3924,7 +3949,16 @@ def main():
         from decisio.serve.mlx_engine import MLXLettersEngine
 
         make = MLXLettersEngine
-        if args.images == "on":
+        if args.images == "on" and args.family.image_route == "qwen":
+            from decisio.serve.mlx_qwen_images import MLXQwenImageLettersEngine
+            from decisio.serve.qwen_images import DEFAULT_MAX_IMAGES
+
+            make = functools.partial(
+                MLXQwenImageLettersEngine,
+                vision_weights=args.vision_weights,
+                max_images=args.max_images if args.max_images is not None else DEFAULT_MAX_IMAGES,
+            )
+        elif args.images == "on":
             from decisio.serve.gemma_images import DEFAULT_MAX_IMAGES
             from decisio.serve.mlx_images import MLXGemmaImageLettersEngine
 
@@ -3947,7 +3981,14 @@ def main():
             revision=args.revision,
         )
     else:
-        if args.images == "on":
+        if args.images == "on" and args.family.image_route == "qwen":
+            from decisio.serve.qwen_images import DEFAULT_MAX_IMAGES, QwenImageLettersEngine
+
+            make = functools.partial(
+                QwenImageLettersEngine,
+                max_images=args.max_images if args.max_images is not None else DEFAULT_MAX_IMAGES,
+            )
+        elif args.images == "on":
             from decisio.serve.gemma_images import DEFAULT_MAX_IMAGES, GemmaImageLettersEngine
 
             make = functools.partial(

@@ -161,12 +161,18 @@ class HFImageLettersEngine:
     """The CPU stand-in's image engine: a small checkpoint of the same family under its multimodal class
     (transformers AutoModelForImageTextToText), the same image request path as vLLM's (decisio.serve.image_engine,
     decisio.serve.placed_images).
-    The engine's own expansion of each `<|image_pad|>` is done here, before the forward pass. Not for measurement."""
+    The engine's own expansion of each `<|image_pad|>` is done here, before the forward pass. Not for measurement.
+    `same_engine=True` is the dense Qwen3.5 route of `--images on` (decisio.serve.qwen_images: the text route's own
+    format, one engine for text and pictures) instead of the `--image-model` route."""
 
-    def __new__(cls, *args, **kwargs):
+    def __new__(cls, *args, same_engine=False, **kwargs):
         from decisio.serve.image_engine import ImageRequests
 
-        class _Engine(ImageRequests, HFLettersEngine):
+        mixin = ImageRequests
+        if same_engine:
+            from decisio.serve.qwen_images import QwenImageRequests as mixin
+
+        class _Engine(mixin, HFLettersEngine):
             def __init__(
                 self,
                 model,
@@ -246,7 +252,11 @@ class HFImageLettersEngine:
                             mm_token_type_ids=types,
                             **kw,
                         )
-                        z = out.logits[0, -1].double()[list(lab)].numpy()
+                        logits = out.logits[0, -1].double()
+                        if is_grouped(lab):  # several forms per label (the same-engine route's served format)
+                            z = label_log_softmax(logits[allowed_ids(lab)].numpy(), lab)
+                        else:
+                            z = logits[list(lab)].numpy()
                         e = np.exp(z - z.max())
                         probs.append(e / e.sum())
                         lens.append(len(exp))

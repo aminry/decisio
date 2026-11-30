@@ -19,12 +19,24 @@ module is imported only inside vLLM, when it builds a model of one of these arch
                               the same two for the dense Qwen3.5 checkpoints (Qwen/Qwen3.5-4B): vLLM's
                               `Qwen3_5ForCausalLM`, the vision tower left out at load.
 
+  DecisioQwen3_5ImageHiddenReadout
+                              the head-capable class of a dense Qwen3.5 server that reads images (`--images on`):
+                              vLLM's own multimodal `Qwen3_5ForConditionalGeneration`, vision tower and M-RoPE
+                              included, returning the hidden state as the text class does (the reserved logit columns
+                              and the tap). A text prompt gets the same positions as under the text class (M-RoPE of
+                              text is the token index on all three axes), so the text route keeps its head; a request
+                              with images reads no registered task, so the head is never asked about a picture.
+
 A class is selected per engine with `hf_overrides={"architectures": ["<name>"]}` (`decisio.vllm_plugin.engine_kwargs`).
 """
 
 from __future__ import annotations
 
-from vllm.model_executor.models.qwen3_5 import Qwen3_5ForCausalLM, Qwen3_5MoeForCausalLM
+from vllm.model_executor.models.qwen3_5 import (
+    Qwen3_5ForCausalLM,
+    Qwen3_5ForConditionalGeneration,
+    Qwen3_5MoeForCausalLM,
+)
 
 from decisio.vllm_plugin import tap
 from decisio.vllm_plugin.hidden import write_hidden_columns
@@ -49,6 +61,13 @@ class DecisioQwen3_5TextOnly(Qwen3_5ForCausalLM):
 
 
 class DecisioQwen3_5HiddenReadout(tap.TapReadout, DecisioQwen3_5TextOnly):
+    # tensor-parallel sampling (vLLM's batch sharder) reorders the rows across ranks: the reserved columns only, no tap
+    # (vllm_engine.tap_enabled needs one rank)
+    def compute_logits_local(self, hidden_states):
+        return write_hidden_columns(super().compute_logits_local(hidden_states), hidden_states)
+
+
+class DecisioQwen3_5ImageHiddenReadout(tap.TapReadout, Qwen3_5ForConditionalGeneration):
     # tensor-parallel sampling (vLLM's batch sharder) reorders the rows across ranks: the reserved columns only, no tap
     # (vllm_engine.tap_enabled needs one rank)
     def compute_logits_local(self, hidden_states):

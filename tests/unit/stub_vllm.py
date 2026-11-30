@@ -70,9 +70,13 @@ def _qwen3_5_module(vocab=64, hidden=8, zero_head=False):
     class Qwen3_5ForCausalLM(Qwen3_5MoeForCausalLM):
         """The dense text class (Qwen/Qwen3.5-4B): the same slice."""
 
+    class Qwen3_5ForConditionalGeneration(Qwen3_5MoeForCausalLM):
+        """The dense multimodal class (the 4B with `--images on`): the same slice."""
+
     mod = types.ModuleType("vllm.model_executor.models.qwen3_5")
     mod.Qwen3_5MoeForCausalLM = Qwen3_5MoeForCausalLM
     mod.Qwen3_5ForCausalLM = Qwen3_5ForCausalLM
+    mod.Qwen3_5ForConditionalGeneration = Qwen3_5ForConditionalGeneration
     return mod
 
 
@@ -159,6 +163,7 @@ def stub_vllm(version="0.31.0", with_models=True, vocab=64, hidden=8, zero_head=
         else {
             "Qwen3_5MoeForCausalLM": "Qwen3_5ForCausalLMConfig",
             "Qwen3_5ForCausalLM": "Qwen3_5ForCausalLMConfig",
+            "Qwen3_5ForConditionalGeneration": "Qwen3_5ForConditionalGenerationConfig",
             "Qwen3ForCausalLM": "other",
             "Gemma4UnifiedForConditionalGeneration": "Gemma4Config",
             "Gemma4ForCausalLM": "Gemma4Config",
