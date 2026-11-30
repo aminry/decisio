@@ -76,5 +76,5 @@ The vLLM path fetches through `huggingface_hub`, whose own connection and timeou
 **What to do.**
 - Start the same command again: files that finished downloading are in the cache and are not fetched again.
 - Check the disk: the cache is `~/.cache/huggingface/hub`, or `$HF_HOME`, or `/data/hf` in the container (the named volume of `compose.yaml`), and needs room for the checkpoint plus the compile caches.
-- A decisio repository is pinned to a revision (`PINNED_REVISIONS` in `decisio/hub.py`); a mirror or a proxy has to serve that revision, not the branch head.
+- A decisio repository is pinned to a revision (`PINNED_REVISIONS` in `decisio/hub.py`, `TUNED_REVISIONS` for a published tuned model); a mirror or a proxy has to serve that revision, not the branch head.
 - Set `HF_HUB_OFFLINE=1` only once the files are in the cache; with it set and a file missing, the start fails with the message above.

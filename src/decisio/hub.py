@@ -159,8 +159,11 @@ PINNED_REVISIONS: dict[str, str] = {
     # uploaded private 2026-10-21 after the card checks (identity of the engine's FP8 tensors and a served read, on an
     # RTX 5090), every file read back by sha256; made for 0.24.0
     "tachara-ai/decisio-gemma-4-12b-fp8": "eed25b6fab0d4903392536230c8837b6a0dcfa77",
-    # the tuned Qwen3.5-4B (a full fine-tune at lambda 1, the commit flavor, the calculator on): its first upload,
-    # every file read back by sha256 against the local folder
+}
+# the revision of each published tuned repository that a decisio release serves when none is given, kept apart from
+# the bases' repositories above: the tuned Qwen3.5-4B (a full fine-tune at lambda 1, the commit flavor, the calculator
+# on), its first upload, every file read back by sha256 against the folder it was made from
+TUNED_REVISIONS: dict[str, str] = {
     TUNED_4B: "fb267bffad408e8c9af6f4d6231fcd6e41d7e862",
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
@@ -1154,7 +1157,7 @@ def open_repository(spec: str, revision: str | None = None) -> Repository:
     else:
         name, _, at = spec.partition("@")
         name = RENAMED.get(name, name)
-        rev = at or revision or PINNED_REVISIONS.get(name)
+        rev = at or revision or PINNED_REVISIONS.get(name) or TUNED_REVISIONS.get(name)
         if not rev:
             from huggingface_hub import HfApi
 
