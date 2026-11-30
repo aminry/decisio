@@ -246,7 +246,7 @@ uv run python -m decisio.hub check <merged dir>/decision_config.json --weights-d
 - **A full fine-tune of qwen3.5-4b can be a tuned repository** (`hub tuned-config --base qwen3.5-4b --trained-weights FILE.safetensors --blend-lambda X`, in place of the adapter and merge flags): at lambda 1 its weights are the trained tensors as stored, and below 1 the base plus lambda times the fine-tune's change, blended in fp32 and rounded once to bf16; `tuned.blend` records the trained file's sha256 and tensor count, lambda and that arithmetic.
   Its `defaults` are any tuned model's, so `--calculator`, the cascade reader's flags, `--layout` and the temperatures file record how it was trained, and `--base <directory>` serves it with the calculator block and those settings and no other flag.
   An older decisio refuses such a repository by its base.
-  `tachara-ai/Decisio-4b-tuned-v1-commit` is one, served at a pinned revision with `--base tachara-ai/Decisio-4b-tuned-v1-commit`.
+  `tachara-ai/Decisio-mini-4b-v1` is one, served at a pinned revision with `--base tachara-ai/Decisio-mini-4b-v1` (its first name, `tachara-ai/Decisio-4b-tuned-v1-commit`, still works).
 - **A tuned repository can be a flavor** (`calibrated`, `commit` or `read-enhanced`, [Flavors](#flavors)): the file gains a `flavor` block (`name`, and `served_name`, a name ending in `-<name>`, for example `Decisio-12b-tuned-commit`) and the `defaults` that flavor means: `calibrated` no commit rule and no read twice, `commit` the commit rule, `read-enhanced` read twice (`read_twice_under` and, optionally, `read_twice_max_questions`), all on the header layout and without thinking.
   `python -m decisio.hub tuned-config --flavor commit --served-name Decisio-12b-tuned-commit --noul-commit --noul-commit-basis ...` writes it, `check` refuses a flavor its defaults do not agree with, and several repositories of the same weights differ in this file only.
   A server started with such a repository (`--base owner/name`) is named by it, reads twice where its defaults say so, and reports the flavor like a base's: `systemone.flavor` in `/health`, `x-decisio-flavor`, the serving-stack fingerprint (so a certificate made under another flavor is suspended), and every flag that differs from the repository as an override.
@@ -634,6 +634,7 @@ The Qwen base:
 
 The tuned Qwen3.5-4B (`--base qwen3.5-4b`, a full fine-tune):
 - An MLX conversion of a tuned 4B is a tuned repository like the 12B's: `python -m decisio.hub tuned-config --base qwen3.5-4b --trained-weights FILE --blend-lambda X --mlx-conversion mlx-lm@0.32.2 --mlx-bits 8 --mlx-group-size 64 ...` writes its `decision_config.json`, which records the fine-tune (`tuned.blend`) and the conversion (`tuned.conversion`), and `--backend mlx --base <repository>` serves it with the repository's layout, temperatures, commit setting and calculator.
+- `tachara-ai/Decisio-mini-4b-v1-mlx8` is its 8-bit conversion, served at a pinned revision with `--backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8` (its first name, `tachara-ai/Decisio-4b-tuned-v1-mlx8-commit`, still works).
 - The calculator runs as on the vLLM build: its tagger on the CPU (`--calculator-device mps` puts it on the Mac's GPU).
 - Measured against the bf16 model on the vLLM server, calculator on, on 2,389 held-out questions (one Apple M5 Pro, 64 GB):
 

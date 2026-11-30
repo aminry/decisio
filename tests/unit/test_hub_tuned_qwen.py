@@ -343,12 +343,15 @@ def test_q6_a_full_fine_tune_can_be_a_flavor(tmp_path, name, commit):
 def test_q6_the_published_tuned_4b_is_pinned():
     rev = hub.TUNED_REVISIONS[hub.TUNED_4B]
     assert hub.TUNED_4B not in hub.PINNED_REVISIONS  # that table is the bases' repositories
-    assert hub.TUNED_4B == "tachara-ai/Decisio-4b-tuned-v1-commit" and len(rev) == 40 and int(rev, 16) >= 0
+    assert hub.TUNED_4B == "tachara-ai/Decisio-mini-4b-v1" and len(rev) == 40 and int(rev, 16) >= 0
     assert hub.is_repository(hub.TUNED_4B)
+    mlx8 = hub.TUNED_REVISIONS[hub.TUNED_4B_MLX8]
+    assert hub.TUNED_4B_MLX8 == "tachara-ai/Decisio-mini-4b-v1-mlx8" and len(mlx8) == 40 and int(mlx8, 16) >= 0
+    assert hub.TUNED_4B_MLX8 not in hub.PINNED_REVISIONS
 
 
 def test_q6_the_pinned_revision_is_what_a_bare_name_serves(monkeypatch, tmp_path):
-    """`--base tachara-ai/Decisio-4b-tuned-v1-commit` with no revision downloads the file at the pinned revision."""
+    """`--base tachara-ai/Decisio-mini-4b-v1` with no revision downloads the file at the pinned revision."""
     import huggingface_hub
 
     asked = {}
@@ -363,3 +366,31 @@ def test_q6_the_pinned_revision_is_what_a_bare_name_serves(monkeypatch, tmp_path
     repo = hub.open_repository(hub.TUNED_4B)
     assert asked == {"name": hub.TUNED_4B, "filename": hub.FILE, "revision": hub.TUNED_REVISIONS[hub.TUNED_4B]}
     assert repo.revision == hub.TUNED_REVISIONS[hub.TUNED_4B] and repo.base == "qwen3.5-4b"
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("tachara-ai/Decisio-4b-tuned-v1-commit", "tachara-ai/Decisio-mini-4b-v1"),
+        ("tachara-ai/Decisio-4b-tuned-v1-mlx8-commit", "tachara-ai/Decisio-mini-4b-v1-mlx8"),
+    ],
+)
+def test_q6_the_first_names_serve_the_renamed_repository(monkeypatch, tmp_path, old, new):
+    """A server given a first name (0.57.0's, 0.58.0's) reads the repository under its new name at the new pin; an
+    explicit revision is kept."""
+    import huggingface_hub
+
+    asked = []
+
+    def download(name, filename, revision=None):
+        asked.append((name, revision))
+        path = tmp_path / filename
+        path.write_text(json.dumps(build_qwen()))
+        return str(path)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    assert hub.RENAMED[old] == new
+    repo = hub.open_repository(old)
+    assert asked[-1] == (new, hub.TUNED_REVISIONS[new]) and repo.revision == hub.TUNED_REVISIONS[new]
+    hub.open_repository(f"{old}@fb267bffad408e8c9af6f4d6231fcd6e41d7e862")
+    assert asked[-1] == (new, "fb267bffad408e8c9af6f4d6231fcd6e41d7e862")

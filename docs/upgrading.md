@@ -8,6 +8,18 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## 0.58.1: the tuned 4B is Decisio-mini-4b-v1
+
+### What changed
+
+- **The tuned Qwen3.5-4B's repositories have new names:** `tachara-ai/Decisio-mini-4b-v1` (bf16, vLLM) and `tachara-ai/Decisio-mini-4b-v1-mlx8` (8-bit MLX, a Mac), each pinned at the commit that renamed it.
+  Their weights and settings are unchanged; the served names are `Decisio-mini-4b-v1-commit` and `Decisio-mini-4b-v1-mlx8-commit`.
+- **The first names still work:** `--base tachara-ai/Decisio-4b-tuned-v1-commit` and `--base tachara-ai/Decisio-4b-tuned-v1-mlx8-commit` serve the renamed repositories at the new pins, and 0.57.0 and 0.58.0 keep serving their own pins through the Hub's redirect.
+
+### What to do
+
+- Nothing: a server started with a first name keeps its answers; use the new names in new deployments.
+
 ## 0.58.0: the tuned Qwen3.5-4B on a Mac
 
 ### What changed
