@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.58.0](https://github.com/aminry/decisio/compare/v0.57.0...v0.58.0) (2026-11-30)
+
+
+### Features
+
+* **mlx:** serve the tuned Qwen3.5-4B from an MLX conversion ([#582](https://github.com/aminry/decisio/issues/582)) ([627fe47](https://github.com/aminry/decisio/commit/627fe4735220083a2081dbb10dff7b9ca4733be1))
+
 ## [0.57.0](https://github.com/aminry/decisio/compare/v0.56.0...v0.57.0) (2026-11-30)
 
 
