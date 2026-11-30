@@ -369,6 +369,12 @@ QWEN35_4B = Family(
     # form, so a server with images on keeps the intent head for its text requests
     image_route="qwen",
     image_classes={"text-only": None, "hidden-readout": "DecisioQwen3_5ImageHiddenReadout"},
+    # --backend mlx --images on: the vision tower for an MLX conversion made for text, kept beside the 8-bit
+    # conversion's weights in the tuned model's MLX repository (the add-on's two files; Qwen/Qwen3.5-4B at 851bf6e8:
+    # 297 tensors, 667,061,480 bytes, bf16, byte for byte the base's, shared by the base and every model tuned from it)
+    vision_addon_repo="tachara-ai/Decisio-mini-4b-v1-mlx8",
+    vision_addon_sha256="3e56d7dd6330b3ee325b7a593776d97bbe9398f194cf187ee31f9589a65a6075",
+    vision_addon_config_sha256="771662d7fb35ac3e3896c8198ef65d747cd7e2428377427833690b36690e3c95",
     # an MLX conversion of the tuned 4B peaks 5.0 GB above its weights at 33.7k tokens of state, at 8 and at 6 bits
     # (8-bit: 4.47 -> 9.47 GB; 6-bit: 3.42 -> 8.42 GB, one Apple M5 Pro, 64 GB), rounded up with a margin, as the others
     mlx_working_gb=6,
