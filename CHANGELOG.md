@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.0](https://github.com/aminry/decisio/compare/v0.58.1...v0.59.0) (2026-11-30)
+
+
+### Features
+
+* **images:** Qwen3.5-4B reads images with --images on, on vLLM and on a Mac ([#586](https://github.com/aminry/decisio/issues/586)) ([5851b39](https://github.com/aminry/decisio/commit/5851b39a155bbaca14899708938e1bbfd8084046))
+
 ## [0.58.1](https://github.com/aminry/decisio/compare/v0.58.0...v0.58.1) (2026-11-30)
 
 
