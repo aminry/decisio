@@ -17,7 +17,11 @@ The tolerance follows how the base takes its label log-probabilities (decisio.fa
   engine (Gemma)     the engine's own readout of the row, so the two reads are one computation: within 1e-6 (the
                      2026-10-04 cards measured 5.6e-17 on both bases)
 
-    VLLM_USE_DEEP_GEMM=0 python tests/gpu/same_forward.py --model $DECISIO_MODEL [--n 60]
+    VLLM_USE_DEEP_GEMM=0 python tests/gpu/same_forward.py --model $DECISIO_MODEL [--n 60] [--images on]
+
+`--images on` builds the engine under the class a server with `--images on` serves (decisio.families,
+`Family.image_classes`: on Qwen3.5-4B the multimodal head-capable class), with the image path enabled, and asks the
+same of its head on the same text questions.
 """
 
 import argparse
@@ -39,6 +43,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--n", type=int, default=60)
+    ap.add_argument("--images", choices=("off", "on"), default="off")
     a = ap.parse_args()
     from transformers import AutoTokenizer
 
@@ -46,8 +51,14 @@ def main():
     from decisio.serve.hidden_engine import SingleEngineHidden
     from decisio.serve.vllm_engine import SERVED_ENGINE, LettersEngine, engine_kwargs
 
-    args = argparse.Namespace(engine=json.dumps(SERVED_ENGINE), model_class="hidden-readout", model=a.model)
-    eng = LettersEngine(a.model, pad_to="block", pad_where="front", engine_kw=engine_kwargs(args))
+    args = argparse.Namespace(
+        engine=json.dumps(SERVED_ENGINE), model_class="hidden-readout", model=a.model, images=a.images
+    )
+    kw = engine_kwargs(args)
+    if a.images == "on":
+        kw = {**kw, "limit_mm_per_prompt": {"image": 1, "video": 0}}
+    print("SAME_FORWARD class", (kw.get("hf_overrides") or {}).get("architectures"), flush=True)
+    eng = LettersEngine(a.model, pad_to="block", pad_where="front", engine_kw=kw)
     hidden = SingleEngineHidden(eng, a.model)
     tok = AutoTokenizer.from_pretrained(a.model)
     labels = json.load(open(LABELS))["banking77"]
