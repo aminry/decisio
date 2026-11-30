@@ -149,8 +149,17 @@ REPOSITORIES = {
 # the repositories were made under aminry/ for 0.10.0 and moved to tachara-ai/ (Tachara AI Lab) for 0.11.0; the Hub
 # redirects the old names, and a server given one serves the repository under its new name, at the new pin
 RENAMED = {f"aminry/{REPOSITORIES[k].split('/')[1]}": REPOSITORIES[k] for k in ("gemma-4-31b", "gemma-4-12b", QWEN)}
-# the tuned Qwen3.5-4B's repository: `--base tachara-ai/Decisio-4b-tuned-v1-commit` serves it at the pinned revision
-TUNED_4B = "tachara-ai/Decisio-4b-tuned-v1-commit"
+# the tuned Qwen3.5-4B, Decisio-mini-4b-v1: `--base tachara-ai/Decisio-mini-4b-v1` serves it at the pinned revision on
+# vLLM, `--backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8` its 8-bit MLX conversion on a Mac
+TUNED_4B = "tachara-ai/Decisio-mini-4b-v1"
+TUNED_4B_MLX8 = "tachara-ai/Decisio-mini-4b-v1-mlx8"
+# their first names (0.57.0 and 0.58.0), moved on the Hub on 2026-11-30: the Hub redirects them, those releases keep
+# their pins (the earlier revisions are the same repositories' commits), and a server given an old name serves the
+# repository under its new name, at the new pin
+RENAMED |= {
+    "tachara-ai/Decisio-4b-tuned-v1-commit": TUNED_4B,
+    "tachara-ai/Decisio-4b-tuned-v1-mlx8-commit": TUNED_4B_MLX8,
+}
 # the revision of each repository that a decisio release serves when none is given (--base owner/name@revision wins)
 PINNED_REVISIONS: dict[str, str] = {
     "tachara-ai/decisio-gemma-4-31b": "eaf1e4fa30a351ab87d07803ca60f1fa5606f882",
@@ -162,9 +171,11 @@ PINNED_REVISIONS: dict[str, str] = {
 }
 # the revision of each published tuned repository that a decisio release serves when none is given, kept apart from
 # the bases' repositories above: the tuned Qwen3.5-4B (a full fine-tune at lambda 1, the commit flavor, the calculator
-# on), its first upload, every file read back by sha256 against the folder it was made from
+# on) and its 8-bit MLX conversion, at the commits that renamed them (the card and the served name; the weights and
+# every other file are those of the first uploads, fb267bff and acbd94b4), every file read back by sha256
 TUNED_REVISIONS: dict[str, str] = {
-    TUNED_4B: "fb267bffad408e8c9af6f4d6231fcd6e41d7e862",
+    TUNED_4B: "d3e06bf4b313a5248f1706ae3052f4f83a48a1da",
+    TUNED_4B_MLX8: "db96282d3cfd1e14a8731742ad8102c742edcf69",
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
 # repository's revision is pinned: the 31B's FP8 checkpoint saves quantizing Google's bf16 weights at every start
