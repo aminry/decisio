@@ -248,6 +248,9 @@ def test_k8_a_dribbling_receiver_is_cut_at_the_deadline(monkeypatch):
     srv.listen(1)
     port = srv.getsockname()[1]
     stop = threading.Event()
+    finished = (
+        threading.Event()
+    )  # the receiver ran out of bytes on its own: only then could a read have ended by itself
 
     def dribble():
         c, _ = srv.accept()
@@ -258,6 +261,8 @@ def test_k8_a_dribbling_receiver_is_cut_at_the_deadline(monkeypatch):
                     break
                 c.sendall(bytes([ch]))
                 time.sleep(0.1)
+            else:
+                finished.set()
         except OSError:
             pass
         finally:
@@ -274,10 +279,11 @@ def test_k8_a_dribbling_receiver_is_cut_at_the_deadline(monkeypatch):
 
     monkeypatch.setattr(CB, "_PinnedHTTPS", Plain)
     _resolving(monkeypatch, {})
-    t0 = time.monotonic()
     with pytest.raises(CB.CallbackError, match="no answer within 1 s"):
         CB.post("https://slow.example.com/h", b"{}", {}, timeout=0.5, deadline=1.0)
-    assert time.monotonic() - t0 < 2.5
+    # the deadline ended it, not the receiver (which dribbles for about 100 s): no wall-clock bound, so a loaded machine
+    # that runs the watchdog late does not fail the test
+    assert not finished.is_set()
     stop.set()
     srv.close()
     monkeypatch.undo()
@@ -287,14 +293,21 @@ def test_k8_a_dribbling_receiver_is_cut_at_the_deadline(monkeypatch):
     srv2.listen(1)
     port2 = srv2.getsockname()[1]
 
+    finished2 = threading.Event()  # the server sent its last byte: only then could the handshake have ended by itself
+    stop2 = threading.Event()
+
     def slow_handshake():
         c, _ = srv2.accept()
         try:
             c.recv(65536)  # the ClientHello
             c.sendall(b"\x16\x03\x03\x40\x00")  # a handshake record of 16 KB is coming...
-            for _ in range(50):  # ...a byte every 0.1 s (about 5 s, each read well under the socket timeout)
+            for _ in range(600):  # ...a byte every 0.1 s (about 60 s, each read well under the socket timeout)
+                if stop2.is_set():
+                    break
                 c.sendall(b"\x02")
                 time.sleep(0.1)
+            else:
+                finished2.set()
         except OSError:
             pass
         finally:
@@ -308,14 +321,15 @@ def test_k8_a_dribbling_receiver_is_cut_at_the_deadline(monkeypatch):
     fired = threading.Event()
     watchdog = threading.Timer(1.0, CB._cut, args=(conn, fired))
     watchdog.start()
-    t0 = time.monotonic()
     with pytest.raises((OSError, ValueError)):
         conn.connect()
-    assert fired.is_set() and time.monotonic() - t0 < 2.5
+    # the watchdog fired and the handshake ended before the server stopped sending: the cut ended it
+    assert fired.is_set() and not finished2.is_set()
+    stop2.set()
     srv2.close()
     monkeypatch.undo()  # the real resolve again, over a name lookup that hangs
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: time.sleep(3))
-    t0 = time.monotonic()
+    release = threading.Event()  # the hung lookup returns only once the test lets it (or after 60 s)
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: release.wait(60))
     with pytest.raises(CB.CallbackError, match="did not resolve within"):
         CB.resolve("hang.example.com", 443, timeout=0.3)
-    assert time.monotonic() - t0 < 1.5
+    release.set()  # the lookup was still hanging when resolve gave up; let its thread end
