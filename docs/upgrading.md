@@ -8,6 +8,20 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## 0.60.0: the tuned 4B on a Mac is served calibrated
+
+### What changed
+
+- **`tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated` is the Mac build of Decisio-mini-4b-v1:** the same 8-bit weights as `tachara-ai/Decisio-mini-4b-v1-mlx8`, with the calibrated flavor (the temperatures fitted for the weights, choice 1.337 and yes/no and score 1.861, and no yes/no commit rule), the calculator on, and the vision tower for `--images on`.
+  It is served as `Decisio-mini-4b-v1-mlx8-calibrated`.
+  Its answers have the same top option as the commit flavor's, and its probabilities differ only by the temperatures and the commit rule.
+- On a Mac the vision tower is downloaded from this repository, at the revision this release pins, instead of from `-mlx8`; the bytes are the same.
+
+### What to do
+
+- Start new Mac deployments with `--backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated`.
+- A deployment that serves `tachara-ai/Decisio-mini-4b-v1-mlx8` (or its first name) keeps working at its pin and gives the same answers as before.
+
 ## 0.59.0: Qwen3.5-4B reads images
 
 ### What changed

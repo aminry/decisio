@@ -348,6 +348,15 @@ def test_q6_the_published_tuned_4b_is_pinned():
     mlx8 = hub.TUNED_REVISIONS[hub.TUNED_4B_MLX8]
     assert hub.TUNED_4B_MLX8 == "tachara-ai/Decisio-mini-4b-v1-mlx8" and len(mlx8) == 40 and int(mlx8, 16) >= 0
     assert hub.TUNED_4B_MLX8 not in hub.PINNED_REVISIONS
+    cal = hub.TUNED_REVISIONS[hub.TUNED_4B_MLX8_CALIBRATED]
+    assert hub.TUNED_4B_MLX8_CALIBRATED == "tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated" and len(cal) == 40
+    assert int(cal, 16) >= 0 and cal != mlx8 and hub.TUNED_4B_MLX8_CALIBRATED not in hub.PINNED_REVISIONS
+    assert hub.is_repository(hub.TUNED_4B_MLX8_CALIBRATED)
+    # the commit build keeps its own pin, and the Mac's vision add-on is served from the calibrated repository
+    from decisio.families import BASES
+
+    fam = BASES["qwen3.5-4b"]
+    assert fam.vision_addon_repo == hub.TUNED_4B_MLX8_CALIBRATED and fam.vision_addon_revision == cal
 
 
 def test_q6_the_pinned_revision_is_what_a_bare_name_serves(monkeypatch, tmp_path):

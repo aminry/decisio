@@ -374,8 +374,8 @@ QWEN35_4B = Family(
     # --backend mlx --images on: the vision tower for an MLX conversion made for text, kept beside the 8-bit
     # conversion's weights in the tuned model's MLX repository (the add-on's two files; Qwen/Qwen3.5-4B at 851bf6e8:
     # 297 tensors, 667,061,480 bytes, bf16, byte for byte the base's, shared by the base and every model tuned from it)
-    vision_addon_repo="tachara-ai/Decisio-mini-4b-v1-mlx8",
-    vision_addon_revision="910cd2687db8f5c97a2e620d39709ba4a898e0b8",  # the commit that added the two files
+    vision_addon_repo="tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated",
+    vision_addon_revision="6f5443784ffb4d0d315761cffe6b5652523c58fb",  # the commit that added the files
     vision_addon_sha256="3e56d7dd6330b3ee325b7a593776d97bbe9398f194cf187ee31f9589a65a6075",
     vision_addon_config_sha256="771662d7fb35ac3e3896c8198ef65d747cd7e2428377427833690b36690e3c95",
     # an MLX conversion of the tuned 4B peaks 5.0 GB above its weights at 33.7k tokens of state, at 8 and at 6 bits

@@ -227,7 +227,7 @@ An adapter keeps its own temperatures.
 
 ### Images on Qwen3.5-4B (`--images on`)
 
-Qwen3.5-4B and the models tuned from it (`tachara-ai/Decisio-mini-4b-v1` on vLLM, its `-mlx8` conversion on a Mac) read the pictures of a request with the engine that reads its text, under the rules of [Images on Gemma 4](#images-on-gemma-4---images-on): every encoding works, an image stands where its reference stands, a state's image is in the shared prefix and a question's own image in that question alone, and the prompt is the text route's (system turn, header layout, answer slot, label forms) with the image tokens added.
+Qwen3.5-4B and the models tuned from it (`tachara-ai/Decisio-mini-4b-v1` on vLLM, its `-mlx8-calibrated` conversion on a Mac) read the pictures of a request with the engine that reads its text, under the rules of [Images on Gemma 4](#images-on-gemma-4---images-on): every encoding works, an image stands where its reference stands, a state's image is in the shared prefix and a question's own image in that question alone, and the prompt is the text route's (system turn, header layout, answer slot, label forms) with the image tokens added.
 What differs:
 
 - **What an image costs.** There is no budget: Qwen's processor resizes a picture, keeping its proportions, to sides that are multiples of 32 pixels and an area between 65,536 and 16,777,216 pixels, and each 32 by 32 block is one token; a start and an end token wrap them.
