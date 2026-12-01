@@ -1,0 +1,29 @@
+{
+ "near_target": {
+  "status": 200,
+  "ms": 346.8659999780357,
+  "tokens": 32578,
+  "words": 18753
+ },
+ "memory_after": {
+  "machine_bytes": 68719476736,
+  "weights_bytes": 5136694013,
+  "working_bytes": 6000000000,
+  "cache_limit_bytes": 2147483648,
+  "memory_limit_bytes": 18253611008,
+  "prefix_cache_mb": 2048,
+  "prefix_cache_requested_mb": 2048,
+  "memory_limit_source": "default",
+  "cache_limit_source": "default",
+  "mlx_active_bytes": 5594781708,
+  "mlx_cache_bytes": 2118616664,
+  "mlx_peak_bytes": 7120607292,
+  "physical_footprint_bytes": 9082607064,
+  "resident_bytes": 5857951744
+ },
+ "over": {
+  "status": 422,
+  "detail": "{\"detail\":\"the longest row of the request is 33,674 tokens (the state 33,566, the longest question 32, the template and system turn 75) against the 32,767 the server answers; send \\\"over_limit\\\": \\\"truncate\\\" to cut the state to its start, shorten the state or the question, or start the server with ",
+  "words": 19341
+ }
+}

@@ -1,0 +1,6 @@
+:407] Model loading took 7.94 GiB memory and 33.680891 seconds
+92] Available KV cache memory: 73.78 GiB
+py:2464] GPU KV cache size: 2,174,560 tokens, Maximum concurrency for 32,768 tokens per request: 66.36x
+y:407] Model loading took 8.61 GiB memory and 2.711205 seconds
+692] Available KV cache memory: 72.78 GiB
+.py:2464] GPU KV cache size: 2,144,641 tokens, Maximum concurrency for 32,768 tokens per request: 65.45x

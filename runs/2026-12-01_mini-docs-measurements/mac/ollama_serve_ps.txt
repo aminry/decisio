@@ -1,0 +1,4 @@
+  PID    RSS COMM
+ 6590  36176 /Applications/Ollama.app/Contents/Resources/ollama
+  PID    RSS COMM
+80551 6618800 /Applications/Ollama.app/Contents/Resources/llama-server

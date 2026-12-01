@@ -1,0 +1,1 @@
+install_s 30 start_with_download_s 67 total_s 97

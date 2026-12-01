@@ -1,0 +1,4 @@
+name, memory.total [MiB], power.limit [W]
+NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, 600.00 W
+name, memory.used [MiB]
+NVIDIA RTX PRO 6000 Blackwell Server Edition, 0 MiB

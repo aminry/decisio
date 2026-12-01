@@ -1,0 +1,5 @@
+install_s 124
+text first_start_s 345
+restart first_start_s 180
+images first_start_s 245
+total_s 1021

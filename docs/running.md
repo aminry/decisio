@@ -494,6 +494,11 @@ Measured on one RTX PRO 6000 (96 GB) with vLLM 0.31.0, bf16, on 257 image questi
 - The interval is a paired bootstrap 90% interval (10,000 draws) of the tuned model's accuracy minus the base's on the same questions; the tuned model was trained on text only, and its vision tower is the base's, byte for byte.
 - The intent head under the image class: the head's label probabilities recomputed from the hidden state equal the engine's to 2.5e-8 on 60 questions (`tests/gpu/same_forward.py --images on`).
 - The same questions through the other builds of the tuned model, against the vLLM reads above: the Mac's 8-bit conversion ([Images on a Mac](#images-on-a-mac)) and the Ollama listing `aminroudaki/decisio-mini-4b-v1` (`q8_0` with its vision projector) each gave the same top answer on 99.2% (mean |dp| 0.014 and 0.021), at 90.27% and 89.49%.
+- Text and new pictures on the vLLM server, `tachara-ai/Decisio-mini-4b-v1-calibrated` in bf16, one RTX PRO 6000 at 600 W, vLLM 0.31.0, decisio 0.59.0 installed with pip (`runs/2026-12-01_mini-docs-measurements/`):
+  - Three questions per request, one request at a time over 500 texts of mixed length (a median of 341 words, up to 4,421): a median of 99.6 ms and 238.8 ms at the 95th percentile.
+  - The longest text is the base's ceiling, 32,768 tokens, which `/health` reports as `max_model_len`; the weights take 7.94 GiB and the KV cache 73.78 GiB at the default share (2,174,560 tokens).
+  - The first start, with the download: 124 s to install and 345 s to a ready server with empty compile caches; a second start with the weights cached took 180 s, and 245 s with `--images on`.
+  - A new 512 by 512 picture (256 tokens) costs a median of 59 ms for one picture, 107 ms for four and 333 ms for sixteen in one request (medians of 10).
 
 ## Flavors
 
@@ -773,6 +778,14 @@ uv run python -m decisio.serve.vllm_engine --backend mlx --base tachara-ai/Decis
 
 - Large pictures are slow on a Mac: one picture of 1,920 by 1,080 (2,042 tokens) took 2.7 s and MLX peaked at 7.0 GB; 4,000 by 3,000 (11,752 tokens) 31 s and 12.1 GB; 5,000 by 4,000 (16,304, the processor's largest) 54 s and 15.0 GB. Shrink pictures before sending when their detail is not needed. The memory planner sizes the limit for the largest picture (`mlx_working_images_gb`, 11 GB above the weights).
 - A prefix-cache entry of an image state is about 65 MB (mostly the linear-attention layers' state), so the default 2,048 MiB keeps about 30 states.
+- **The calibrated build** `tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated` has the same weights as the commit build, with the temperatures fitted for them (choice 1.337, yes/no and score 1.861) and no commit rule.
+  On the same 28 answers (6 texts, 5 pictures) its top answer is the commit build's on every one, and its probabilities are the commit build's raised to the ratio of the two temperatures and renormalised (`runs/2026-12-01_mini-docs-measurements/`).
+- **The longest state:** the server answers up to 32,767 tokens, `--max-model-len` (32,768 unless set) less one; a state of 32,578 tokens was answered (MLX peaked at 7.1 GB, the process held 9.1 GB), and one of 33,674 tokens was refused with a 422 that names the limit.
+- **A 512 by 512 picture** (256 tokens) with a short state: a median of 0.39 s over 10 requests, and 0.90 s with four pictures and 3.1 s with sixteen (medians of 10); the process then held 8.6 GB (MLX's peak 7.2 GB).
+  Measured on one Apple M5 Pro (64 GB) with other jobs running, the 5-minute load about 10.
+- **First start with the download,** in a fresh Python 3.12 environment and an empty Hugging Face cache, `pip install "decisio[mlx]==0.59.0"` and the calibrated repository: 30 s to install and 67 s from the start to a ready server, 97 s in all.
+- **The Ollama listing** `aminroudaki/decisio-mini-4b-v1` (`q8_0`), read on the same Mac: on 100 texts of mixed length with three questions each (300 answers) it gave the same top answer as the MLX build on 93.3%, the largest probability difference of an answer 0.069 on average.
+  Its context is 16,384 tokens (a request of 16,779 tokens is refused); `ollama ps` shows 7.6 GB, and its runner held 6.6 GB resident, after the 100 texts.
 
 The Gemma 31B base (`--base gemma-4-31b`):
 - The 6-bit conversion `mlx-community/gemma-4-31b-it-6bit` (26.1 GB to download, 24.9 GB of weights in memory) is the default, on a 64 GB Mac. The 4-bit conversion `tachara-ai/decisio-gemma-4-31b-mlx-4bit` (group size 32, 19.2 GB of weights) is for Macs with 48 GB of memory; its figures are below. `--revision v0.15.0` names the repository's tag of the build that was measured, so a later change to its main does not change what you serve (decisio 0.15.1 or later; before it, `--revision` was ignored for the download). The 8-bit one is not measured.
@@ -1164,6 +1177,7 @@ uv run python -m decisio.serve.vllm_engine --backend hf --model Qwen/Qwen3-0.6B-
 - `uv run pytest` runs the unit tests on any machine; the GPU tests (`pytest -m gpu`) need a card, and run by hand until a nightly GPU runner is registered.
 - Time to a first answer: measured on Apple silicon on 2026-10-14, the stand-in's process takes 4 to 8 seconds from start to `/health` answering with `Qwen/Qwen3-0.6B-Base` already in the Hugging Face cache, and a first question about 0.3 seconds on top. The download of that model (about 1.2 GB, once) and `uv sync` were not timed, and no time to a first answer is recorded for the Ollama path.
 - `--backend hf` serves every route from a small Hugging Face model on the CPU, for developing and testing the routes; it is not the measured system and its answers are not for measurement.
+- It reads text only: `--images on` is for the vLLM server and `--backend mlx`, and the stand-in refuses it.
 - CI runs the stand-in on `Qwen/Qwen3-0.6B-Base` at a pinned revision (`STAND_IN_REVISION` in `.github/workflows/ci.yml`).
 - `examples/tasks/` walks through task registration against it.
 

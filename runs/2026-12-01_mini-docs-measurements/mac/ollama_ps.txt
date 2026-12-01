@@ -1,0 +1,2 @@
+NAME                                     ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+aminroudaki/decisio-mini-4b-v1:latest    79064fbde8fe    7.6 GB    100% GPU     16384      llamacpp    4 minutes from now    
