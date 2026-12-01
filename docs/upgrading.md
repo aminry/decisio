@@ -13,6 +13,7 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 ### What changed
 
 - **`tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated` is the Mac build of Decisio-mini-4b-v1:** the same 8-bit weights as `tachara-ai/Decisio-mini-4b-v1-mlx8`, with the calibrated flavor (the temperatures fitted for the weights, choice 1.337 and yes/no and score 1.861, and no yes/no commit rule), the calculator on, and the vision tower for `--images on`.
+  It is served as `Decisio-mini-4b-v1-mlx8-calibrated`.
   Its answers have the same top option as the commit flavor's, and its probabilities differ only by the temperatures and the commit rule.
 - On a Mac the vision tower is downloaded from this repository, at the revision this release pins, instead of from `-mlx8`; the bytes are the same.
 
