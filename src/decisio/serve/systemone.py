@@ -1567,15 +1567,18 @@ class SystemOne:
         """The rules of a request with a Box question; each is a 400 `api_usage_error` that says what to change."""
         if self.image_engine is not None:
             raise BoxRequestError(
-                "Box questions are not answered on the --image-model route; serve a Gemma 4 base or Qwen3.5-4B with --images on"
+                "Box questions are not answered on the --image-model route; serve a Gemma 4 base or Qwen3.5-4B "
+                "with --images on"
             )
         if not getattr(self.engine, "images_enabled", False):
             raise BoxRequestError(
-                "this server does not answer Box questions: start a server on a Gemma 4 base or Qwen3.5-4B with --images on"
+                "this server does not answer Box questions: start a server on a Gemma 4 base or Qwen3.5-4B with "
+                "--images on"
             )
         if not hasattr(self.engine, "box"):
             raise BoxRequestError(
-                "this server's engine does not answer Box questions (the image engines of a Gemma 4 base on vLLM and of Qwen3.5-4B do)"
+                "this server's engine does not answer Box questions (the image engines of a Gemma 4 base on vLLM and "
+                "of Qwen3.5-4B do)"
             )
         extra = req.model_extra or {}
         if int(extra.get("orders") or self.orders) != 1:

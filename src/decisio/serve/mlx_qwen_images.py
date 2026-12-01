@@ -333,6 +333,7 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
         if adapter:
             raise ValueError("the MLX engine serves no adapters")
         t0 = time.perf_counter()
+        rows = [(list(ids), ()) for ids in rows]  # (ids, labels) as the scoring path has them; no labels here
         row_images = [list((m or {}).get("image") or []) for m in (row_mm or [None] * len(rows))]
         prefix = prefix or 0
         state_n = rows[0][0][:prefix].count(self.image_token_id)

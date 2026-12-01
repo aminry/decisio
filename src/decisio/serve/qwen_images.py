@@ -85,7 +85,10 @@ class QwenImageRequests(BoxImageRequests, ImageRequests):
             self._processor_min = int(ip.size["shortest_edge"])
         lo, hi = budget_bounds(int(budget), self._processor_min)
         self.image_budget = int(budget)
-        ip.size = {"shortest_edge": lo, "longest_edge": hi}
+        try:
+            ip.size = {"shortest_edge": lo, "longest_edge": hi}  # transformers' image processor
+        except AttributeError:  # mlx-vlm's own: `size` is read from its two attributes
+            ip.min_pixels, ip.max_pixels = lo, hi
 
     def image_fmt(self):
         """The text route's own format: a request with images differs from the same request without them by the image
