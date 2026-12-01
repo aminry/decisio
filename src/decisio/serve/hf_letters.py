@@ -201,8 +201,8 @@ class HFImageLettersEngine:
                 self._lock = FairLock()
                 self.scored_rows = []
                 self._image_setup(model, revision)
-                if same_engine and image_budget is not None:
-                    self._apply_budget(image_budget)
+                if same_engine:  # the dense Qwen3.5 route reads at a budget
+                    self._apply_budget(image_budget or marks.DEFAULT_BUDGET)
                 self._warm_up()
 
             def facts(self):

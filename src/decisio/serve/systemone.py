@@ -1575,7 +1575,7 @@ class SystemOne:
             )
         if not hasattr(self.engine, "box"):
             raise BoxRequestError(
-                "this server's engine does not answer Box questions (the vLLM and MLX engines on Gemma 4 and Qwen3.5-4B with --images on do)"
+                "this server's engine does not answer Box questions (the image engines of a Gemma 4 base on vLLM and of Qwen3.5-4B do)"
             )
         extra = req.model_extra or {}
         if int(extra.get("orders") or self.orders) != 1:

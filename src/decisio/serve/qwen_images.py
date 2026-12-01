@@ -43,12 +43,16 @@ TOKEN_PIXELS = 32 * 32
 
 
 def budget_bounds(budget: int, min_pixels: int) -> tuple[int, int]:
-    """The processor's pixel bounds that read a picture at no more than `budget` tokens: the processor's own lower
-    bound and `budget` blocks of 32 by 32 pixels as the upper. The processor scales a larger picture down, keeping
-    its proportions, to sides that are multiples of 32 within the upper bound, so a picture takes at most `budget`."""
+    """The processor's pixel bounds that read a picture at no more than `budget` tokens: `budget` blocks of 32 by 32
+    pixels as the upper, and the processor's own lower bound, kept under three quarters of the upper so that its
+    rounding up of a small picture cannot pass it (at 70 tokens, 65,536 pixels is 64 tokens, and a 33 by 17 picture
+    scaled up to it rounds to 72). The processor scales a larger picture down, keeping its proportions, to sides that
+    are multiples of 32 within the upper bound. A side is never read under 32 pixels, so a picture of an extreme shape
+    (over 100 to 1; the processor refuses 200 to 1) can take a few tokens more."""
     if budget not in marks.BUDGETS:
         raise ValueError(f"--image-budget: one of {', '.join(map(str, marks.BUDGETS))}, not {budget}")
-    return min(int(min_pixels), budget * TOKEN_PIXELS), budget * TOKEN_PIXELS
+    hi = budget * TOKEN_PIXELS
+    return min(int(min_pixels), hi * 3 // 4), hi
 
 
 class QwenImageRequests(BoxImageRequests, ImageRequests):
@@ -77,7 +81,9 @@ class QwenImageRequests(BoxImageRequests, ImageRequests):
         """Set the budget and, with it, the processor's pixel bounds (what the engine's expansion, the usage figures and
         the Mac's own processing all read)."""
         ip = self.processor.image_processor
-        lo, hi = budget_bounds(int(budget), int(ip.size["shortest_edge"]))
+        if getattr(self, "_processor_min", None) is None:  # the checkpoint's own lower bound, whatever a budget set
+            self._processor_min = int(ip.size["shortest_edge"])
+        lo, hi = budget_bounds(int(budget), self._processor_min)
         self.image_budget = int(budget)
         ip.size = {"shortest_edge": lo, "longest_edge": hi}
 
