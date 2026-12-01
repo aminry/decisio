@@ -666,7 +666,7 @@ The Qwen base:
 
 The tuned Qwen3.5-4B (`--base qwen3.5-4b`, a full fine-tune):
 - An MLX conversion of a tuned 4B is a tuned repository like the 12B's: `python -m decisio.hub tuned-config --base qwen3.5-4b --trained-weights FILE --blend-lambda X --mlx-conversion mlx-lm@0.32.2 --mlx-bits 8 --mlx-group-size 64 ...` writes its `decision_config.json`, which records the fine-tune (`tuned.blend`) and the conversion (`tuned.conversion`), and `--backend mlx --base <repository>` serves it with the repository's layout, temperatures, commit setting and calculator.
-- `tachara-ai/Decisio-mini-4b-v1-mlx8` is its 8-bit conversion, served at a pinned revision with `--backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8` (its first name, `tachara-ai/Decisio-4b-tuned-v1-mlx8-commit`, still works).
+- `tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated` is its 8-bit conversion in the calibrated flavor (the temperatures fitted for the weights, no yes/no commit rule), served at a pinned revision with `--backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated`.
 - The calculator runs as on the vLLM build: its tagger on the CPU (`--calculator-device mps` puts it on the Mac's GPU).
 - Measured against the bf16 model on the vLLM server, calculator on, on 2,389 held-out questions (one Apple M5 Pro, 64 GB):
 
@@ -754,7 +754,7 @@ Measured through the Mac server on one Apple silicon Mac with 64 GB, at budget 2
 
 ```bash
 uv sync --extra mlx-images
-uv run python -m decisio.serve.vllm_engine --backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8 --images on
+uv run python -m decisio.serve.vllm_engine --backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated --images on
 ```
 
 - The 8-bit conversion holds the language model only; its vision tower, the base's 297 vision tensors in bf16 (0.67 GB, byte for byte the base's), is a vision add-on kept beside the weights in the same repository (`vision.safetensors` and `vision_config.json`), downloaded once at the revision decisio pins and checked by sha256; a text server downloads neither file. `--vision-weights` takes a local copy of the two files.

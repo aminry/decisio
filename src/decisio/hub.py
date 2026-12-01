@@ -150,9 +150,11 @@ REPOSITORIES = {
 # redirects the old names, and a server given one serves the repository under its new name, at the new pin
 RENAMED = {f"aminry/{REPOSITORIES[k].split('/')[1]}": REPOSITORIES[k] for k in ("gemma-4-31b", "gemma-4-12b", QWEN)}
 # the tuned Qwen3.5-4B, Decisio-mini-4b-v1: `--base tachara-ai/Decisio-mini-4b-v1` serves it at the pinned revision on
-# vLLM, `--backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8` its 8-bit MLX conversion on a Mac
+# vLLM, `--backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated` its 8-bit MLX conversion on a Mac, in the
+# calibrated flavor; the commit flavor of that conversion, `-mlx8`, keeps its pin for deployments that serve it
 TUNED_4B = "tachara-ai/Decisio-mini-4b-v1"
 TUNED_4B_MLX8 = "tachara-ai/Decisio-mini-4b-v1-mlx8"
+TUNED_4B_MLX8_CALIBRATED = "tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated"
 # their first names (0.57.0 and 0.58.0), moved on the Hub on 2026-11-30: the Hub redirects them, those releases keep
 # their pins (the earlier revisions are the same repositories' commits), and a server given an old name serves the
 # repository under its new name, at the new pin
@@ -176,6 +178,8 @@ PINNED_REVISIONS: dict[str, str] = {
 TUNED_REVISIONS: dict[str, str] = {
     TUNED_4B: "d3e06bf4b313a5248f1706ae3052f4f83a48a1da",
     TUNED_4B_MLX8: "db96282d3cfd1e14a8731742ad8102c742edcf69",
+    # the same weights as TUNED_4B_MLX8, the calibrated flavor (no commit rule, the temperatures fitted for the weights)
+    TUNED_4B_MLX8_CALIBRATED: "6f5443784ffb4d0d315761cffe6b5652523c58fb",
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
 # repository's revision is pinned: the 31B's FP8 checkpoint saves quantizing Google's bf16 weights at every start
