@@ -182,6 +182,7 @@ class HFImageLettersEngine:
                 block_size=64,
                 revision=None,
                 image_prompt="placed",
+                image_budget=None,
             ):
                 import torch
                 from transformers import AutoModelForImageTextToText, AutoTokenizer
@@ -200,6 +201,8 @@ class HFImageLettersEngine:
                 self._lock = FairLock()
                 self.scored_rows = []
                 self._image_setup(model, revision)
+                if same_engine and image_budget is not None:
+                    self._apply_budget(image_budget)
                 self._warm_up()
 
             def facts(self):

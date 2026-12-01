@@ -6,22 +6,31 @@ The placement, scope and cache-boundary rules are shared with every base that re
 (`decisio.serve.placed_images`); the placeholder and the token arithmetic are the Qwen route's
 (`decisio.serve.image_engine.ImageRequests`): each picture is written as the chat template writes one,
 `<|vision_start|><|image_pad|><|vision_end|>`, and the engine expands the pad token to the picture's tokens, which the
-processor sets from the picture's own size (16-pixel patches merged 2x2, within the processor's pixel bounds). There is
-no soft-token budget: a larger picture costs more tokens, as the model reads it everywhere else.
+processor sets from the picture's own size (16-pixel patches merged 2x2, within the processor's pixel bounds).
+
+The budget (`--image-budget`, as on the Gemma bases: 70, 140, 280, 560 or 1120) is the most tokens one picture may take.
+It sets the processor's upper pixel bound, `budget * 32 * 32` pixels (a token is one 32 by 32 block), and the processor
+scales a larger picture down, keeping its proportions, to sides that are multiples of 32 within it; the lower bound
+stays the processor's own (a picture is read at 64 tokens at the least). Unlike Gemma's, Qwen's processor does not
+enlarge a small picture to fill the budget.
 
 What differs from the Qwen MoE's `--image-model` route: one engine reads text and pictures, so a request with pictures
 is the text route's request (its system turn, layout, tail, answer slot and label forms) with the image tokens added,
 read at the text temperatures (times the base's `image_temperature_scale` where it has one), and a text request is
 answered by the same engine. The engine is the checkpoint's multimodal class, Qwen3_5ForConditionalGeneration, whose
 M-RoPE gives a text prompt the token's own position on all three axes; the head-capable form of it
-(`DecisioQwen3_5ImageHiddenReadout`) keeps the intent head for text requests. Box is a Gemma reader and is refused.
+(`DecisioQwen3_5ImageHiddenReadout`) keeps the intent head for text requests. Box is read by the same engine
+(`decisio.serve.box_images`, the Qwen dialect: `bbox_2d`, x first, a 0-1000 grid).
 
-    eng = QwenImageLettersEngine(os.environ["DECISIO_MODEL"], max_images=16)
+    eng = QwenImageLettersEngine(os.environ["DECISIO_MODEL"], image_budget=560, max_images=16)
     probs, info = eng.answer(f"{mark(1, tag)} The photo.", [question], images=[img], tag=tag)
 """
 
 from __future__ import annotations
 
+from decisio.readout import box as boxmod
+from decisio.serve import image_marks as marks
+from decisio.serve.box_images import BoxImageRequests
 from decisio.serve.image_engine import ImageRequests
 from decisio.serve.placed_images import PlacedImageRequests
 from decisio.serve.vllm_engine import LettersEngine
@@ -29,21 +38,48 @@ from decisio.serve.vllm_engine import LettersEngine
 # the most images one request may carry unless `--max-images` says otherwise, as on the Gemma bases: vLLM sizes its
 # start-up profile of the image path from it and from the processor's largest picture
 DEFAULT_MAX_IMAGES = 16
-BOX_REFUSED = (
-    "Box is served on the Gemma bases only (a Gemma 4 base with --images on, on the vLLM server); this server reads "
-    "images on Qwen3.5-4B for noul, choice and score questions"
-)
+# a token is one 32 by 32 block of the resized picture (16-pixel patches merged 2 by 2)
+TOKEN_PIXELS = 32 * 32
 
 
-class QwenImageRequests(ImageRequests):
+def budget_bounds(budget: int, min_pixels: int) -> tuple[int, int]:
+    """The processor's pixel bounds that read a picture at no more than `budget` tokens: the processor's own lower
+    bound and `budget` blocks of 32 by 32 pixels as the upper. The processor scales a larger picture down, keeping
+    its proportions, to sides that are multiples of 32 within the upper bound, so a picture takes at most `budget`."""
+    if budget not in marks.BUDGETS:
+        raise ValueError(f"--image-budget: one of {', '.join(map(str, marks.BUDGETS))}, not {budget}")
+    return min(int(min_pixels), budget * TOKEN_PIXELS), budget * TOKEN_PIXELS
+
+
+class QwenImageRequests(BoxImageRequests, ImageRequests):
     """Mixin for a LettersEngine of a dense Qwen3.5 base with `--images on`: `answer(..., images=[...], tag=...)` for a
     text that carries marks, in the text route's own format. Needs `self.tok`, `self.processor` (`_image_setup`) and
     the LettersEngine request-building attributes."""
 
     images_enabled = True
-    box_enabled = False
     image_prompt = "placed"
     max_images = DEFAULT_MAX_IMAGES
+    image_budget = marks.DEFAULT_BUDGET
+    box_dialect = boxmod.QWEN
+
+    def box_blocked(self) -> str | None:
+        """Why this engine cannot write a box, or None: the head-capable class puts its hidden state in reserved
+        logit columns that greedy writing must switch off, which needs the engine in the server's process."""
+        if getattr(self, "hidden_class", False) and getattr(self, "engine_process", "in") != "in":
+            return (
+                "Box with decisio's hidden-readout class needs the engine in the server's process (--engine-process "
+                "in): the reserved logit columns cannot be switched off in another process; or serve the text-only "
+                "class without a head (--model-class text-only)"
+            )
+        return None
+
+    def _apply_budget(self, budget):
+        """Set the budget and, with it, the processor's pixel bounds (what the engine's expansion, the usage figures and
+        the Mac's own processing all read)."""
+        ip = self.processor.image_processor
+        lo, hi = budget_bounds(int(budget), int(ip.size["shortest_edge"]))
+        self.image_budget = int(budget)
+        ip.size = {"shortest_edge": lo, "longest_edge": hi}
 
     def image_fmt(self):
         """The text route's own format: a request with images differs from the same request without them by the image
@@ -63,31 +99,42 @@ class QwenImageRequests(ImageRequests):
         unit = self.processor.image_processor.patch_size * self.merge
         return {
             "enabled": True,
-            "route": "same engine",
+            "budget": self.image_budget,
             "max_images": self.max_images,
-            # a picture's tokens follow its size: one per `unit` x `unit` pixels after the processor's resize
+            "route": "same engine",
+            # a picture's tokens follow its size: one per `unit` x `unit` pixels after the processor's resize, within
+            # the bounds the budget sets
             "pixels": {"min": lo, "max": hi, "per_token": unit * unit},
         }
-
-    def box_blocked(self) -> str | None:
-        return BOX_REFUSED
 
 
 class QwenImageLettersEngine(QwenImageRequests, LettersEngine):
     """The vLLM letters engine of Qwen3.5-4B with image input on: the multimodal class (its head-capable form unless
     `--model-class text-only`), `max_images` images per prompt; every text-path setting as the served default."""
 
-    def __init__(self, model, max_images=DEFAULT_MAX_IMAGES, engine_kw=None, **kw):
+    def __init__(self, model, max_images=DEFAULT_MAX_IMAGES, image_budget=marks.DEFAULT_BUDGET, engine_kw=None, **kw):
+        from transformers import AutoProcessor
+
         from decisio.families import family_of
 
         if int(max_images) < 1:
             raise ValueError("--max-images must be at least 1")
         family = kw.get("family") or family_of(model, kw.get("revision"))
         self.max_images = int(max_images)
+        # the budget's pixel bounds, from the checkpoint's own processor, for vLLM's processor too
+        lo, hi = budget_bounds(
+            image_budget,
+            AutoProcessor.from_pretrained(model, revision=kw.get("revision")).image_processor.size["shortest_edge"],
+        )
         # video and audio stay off; the image limit is the one place a request's pictures are bounded in memory
-        engine_kw = {"limit_mm_per_prompt": {**family.limit_mm, "image": self.max_images}, **(engine_kw or {})}
+        engine_kw = {
+            "limit_mm_per_prompt": {**family.limit_mm, "image": self.max_images},
+            "mm_processor_kwargs": {"size": {"shortest_edge": lo, "longest_edge": hi}},
+            **(engine_kw or {}),
+        }
         LettersEngine.__init__(self, model, engine_kw=engine_kw, **kw)
         self._image_setup(model, kw.get("revision"))
+        self._apply_budget(image_budget)
         # the multimodal path compiles on its first picture: warm it as the text path is
         self.warm_images()
 

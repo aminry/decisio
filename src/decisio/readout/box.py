@@ -20,6 +20,11 @@ The expected value of each edge is the box edge; the probability that an edge li
 value comes from the same distribution, and the raw confidence is the geometric mean of that over the four edges.
 `ConfidenceMap` turns the raw confidence into a rate of IoU >= 0.5 on a calibration split.
 
+Qwen3.5 writes the same kind of reply in its own words (QWEN: `{"bbox_2d": [x_min, y_min, x_max, y_max], ...}`, x first,
+in a json fence, on a 0-1000 grid); the dialect (`BoxDialect`) carries the instruction, the forced reply prefix and the
+coordinate order, and the estimators read the digits the same way. Qwen's tokenizer is byte-level: a space is the token
+"Ġ" (Gemma's writes "▁"), digits are single tokens in both.
+
 Nothing here invents a box: a generation without four numbers inside a `box_2d` list raises BoxParseError.
 The one reply that is not an error is the model saying there is no box: `null` where the list, or its first
 coordinate, would be. `parse_coordinates` raises `BoxAbsentSignal` for it and `read_box` returns a `BoxAbsent`.
@@ -45,6 +50,33 @@ BOX_INSTRUCTION = (
     '"label": "..."}} with coordinates normalised to a 0-1000 grid. Output only the JSON.'
 )
 BOX_DEFAULT_TARGET = "the main subject of the image"
+
+
+@dataclass(frozen=True)
+class BoxDialect:
+    """How a model is asked for a box and writes it: the instruction (`{target}`), the reply prefix the server forces
+    (the model's own first tokens up to the first digit), the order of the four numbers (`yx`: y_min, x_min, y_max,
+    x_max; `xy`: x_min, y_min, x_max, y_max) and the key the model writes them under."""
+
+    name: str
+    instruction: str
+    reply_prefix: str
+    order: str
+    key: str
+
+
+GEMMA = BoxDialect("gemma", BOX_INSTRUCTION, BOX_REPLY_PREFIX, "yx", "box_2d")
+# Qwen3.5's own grounding format, as it writes it unprompted: a json fence, a list of one object, `bbox_2d` with x
+# first on a 0-1000 grid (measured on Qwen3.5-4B and Decisio-mini-4b-v1); the fence, the list and the key are forced,
+# the numbers are the model's
+QWEN = BoxDialect(
+    "qwen",
+    "Locate {target}, output its bbox coordinates using JSON format.",
+    '```json\n[\n\t{"bbox_2d": [',
+    "xy",
+    "bbox_2d",
+)
+DIALECTS = {d.name: d for d in (GEMMA, QWEN)}
 BOX_CONFIDENCE_FILE = "box_confidence.json"
 
 _WS = " \n\t\r"
@@ -99,13 +131,13 @@ def box_target(instructions) -> str:
     return json.dumps(instructions, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
 
-def render_box_prompt(instructions) -> str:
+def render_box_prompt(instructions, dialect: BoxDialect = GEMMA) -> str:
     """The Box instruction text for one question. The image itself is placed by the image path, not here.
 
     `instructions` is what the question carries: a string (used as the target), an object or an array
     (written out as compact JSON), or None (the main subject).
     """
-    return BOX_INSTRUCTION.format(target=box_target(instructions))
+    return dialect.instruction.format(target=box_target(instructions))
 
 
 def presence_instructions(instructions) -> str:
@@ -117,9 +149,14 @@ def presence_instructions(instructions) -> str:
 # token classes
 
 
+def _plain(token: str) -> str:
+    """A token as text: Gemma's "▁" and Qwen's byte-level "Ġ" are a space, and "Ċ" a newline."""
+    return token.replace("▁", " ").replace("Ġ", " ").replace("Ċ", "\n")
+
+
 def _kind(token: str) -> str:
     """'digit', 'term' (ends a number), 'ws' or 'other'."""
-    s = token.replace("▁", " ").strip(_WS)
+    s = _plain(token).strip(_WS)
     if s == "":
         return "ws"
     if len(s) == 1 and s in _DIGITS:
@@ -130,7 +167,7 @@ def _kind(token: str) -> str:
 
 
 def _digit_value(token: str) -> int:
-    return int(token.replace("▁", " ").strip(_WS))
+    return int(_plain(token).strip(_WS))
 
 
 @dataclass(frozen=True)
@@ -304,7 +341,7 @@ def parse_coordinates(
     `steps` up to a branch's own position, then the branch's digit instead of the greedy one.
     """
     text = "".join(c for c, _ in steps)
-    flat = text.replace("▁", " ")
+    flat = _plain(text)
     start = 0
     if prefix_in_steps:
         at = flat.find("box_2d")
@@ -331,7 +368,7 @@ def parse_coordinates(
     i = start
     while i < len(steps) and len(pairs) < 4:
         step = steps[i]
-        if not pairs and not cur and _starts_null("".join(c for c, _ in steps[i:]).replace("▁", " ")):
+        if not pairs and not cur and _starts_null(_plain("".join(c for c, _ in steps[i:]))):
             raise BoxAbsentSignal(flat)  # `[null`: no coordinate before it
         k = _kind(step[0])
         if k == "ws":
@@ -397,12 +434,24 @@ class BoxReadout:
 
 
 EDGE_NAMES = ("y_min", "x_min", "y_max", "x_max")
+ORDERS = ("yx", "xy")
 
 
-def assemble_box(est: Sequence[EdgeEstimate]) -> BoxReadout:
-    """The box, its flags and its raw confidence from four already-estimated edges (y_min, x_min, y_max, x_max):
-    what `read_box` and a branch-expanded read (`expand_branches`) both finish with. `diagnostics` is empty; the
-    caller fills in what it has (the generation's text and token counts)."""
+def canonical_edges(values: Sequence, order: str = "yx") -> list:
+    """Four per-edge values in the order the model wrote them, as y_min, x_min, y_max, x_max."""
+    if order == "yx":
+        return list(values)
+    if order == "xy":
+        return [values[1], values[0], values[3], values[2]]
+    raise ValueError(f"the box order is one of {', '.join(ORDERS)}, not {order}")
+
+
+def assemble_box(est: Sequence[EdgeEstimate], order: str = "yx") -> BoxReadout:
+    """The box, its flags and its raw confidence from four already-estimated edges, in the order the model wrote them
+    (`order`: "yx", y_min, x_min, y_max, x_max, or "xy", x_min, y_min, x_max, y_max): what `read_box` and a
+    branch-expanded read (`expand_branches`) both finish with. The readout's edges are always y_min, x_min, y_max,
+    x_max. `diagnostics` is empty; the caller fills in what it has (the generation's text and token counts)."""
+    est = canonical_edges(est, order)
     edges = dict(zip(EDGE_NAMES, est, strict=True))
     flags: list[str] = []
 
@@ -454,7 +503,7 @@ def read_box(steps: Iterable, prefix_in_steps: bool = True) -> BoxReadout | BoxA
         steps=len(steps),
         steps_used=used,
         digits=[e.n_digits for e in est],
-        text="".join(c for c, _ in steps).replace("▁", " "),
+        text=_plain("".join(c for c, _ in steps)),
     )
     return rd
 
