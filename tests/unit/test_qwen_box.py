@@ -191,12 +191,30 @@ def test_y2_rows_carry_the_qwen_instruction_and_the_forced_reply(engine):
     assert row.count(engine.image_token_id) == 2  # the state's image and the question's own
     assert call["max_tokens"] == 32 and call["top"] == 20
     assert [m["image"] and len(m["image"]) for m in call["row_mm"]] == [2]
+    assert [ids for ids, _ in engine.scored_rows if "Is this in the picture: the mug in" in text_of(engine, ids)]
+    # the dialect's layout: no system turn, the state's picture first in the turn and its text after it
+    assert "<|im_start|>system" not in text
+    first = row.index(engine.image_token_id)
+    assert text_of(engine, row[:first]).endswith("<|im_start|>user\n<|vision_start|>")
+    assert "listing: [image 1]\ntitle: Blue ceramic mug, 350 ml" in text
+    # the presence read is the decision route's own prompt, with its system turn
     yn = [ids for ids, _ in engine.scored_rows if "Is this in the picture: the mug in" in text_of(engine, ids)]
-    assert len(yn) == 1
-    n = 0
-    while row[n] == yn[0][n]:
-        n += 1
-    assert 50 <= n < len(row)  # the state is shared, the question's own text differs
+    assert "<|im_start|>system" in text_of(engine, yn[0])
+
+
+def test_y2_the_state_layout_puts_every_picture_first_in_reading_order(engine):
+    tag = "0123456789abcdef"
+    state = f"scene_a: {marks.mark(2, tag)}\nscene_b: {marks.mark(1, tag)}\nnote: no mark here"
+    out = engine._state_for_box(state, tag)
+    assert (
+        out == f"{marks.mark(2, tag)}{marks.mark(1, tag)}\nscene_a: [image 2]\nscene_b: [image 1]\nnote: no mark here"
+    )
+    assert engine._state_for_box("only text", tag) == "only text"
+    # the Gemma dialect leaves the state where it stands
+    from decisio.serve.box_images import BoxImageRequests
+
+    gemma = object.__new__(type("G", (BoxImageRequests,), {}))
+    assert gemma._state_for_box(state, tag) == state
 
 
 def test_y2_the_forced_prefix_tokenizes_as_the_model_writes_it(engine):

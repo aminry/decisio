@@ -21,9 +21,9 @@ value comes from the same distribution, and the raw confidence is the geometric 
 `ConfidenceMap` turns the raw confidence into a rate of IoU >= 0.5 on a calibration split.
 
 Qwen3.5 writes the same kind of reply in its own words (QWEN: `{"bbox_2d": [x_min, y_min, x_max, y_max], ...}`, x first,
-in a json fence, on a 0-1000 grid); the dialect (`BoxDialect`) carries the instruction, the forced reply prefix and the
-coordinate order, and the estimators read the digits the same way. Qwen's tokenizer is byte-level: a space is the token
-"Ġ" (Gemma's writes "▁"), digits are single tokens in both.
+in a json fence, on a 0-1000 grid); the dialect (`BoxDialect`) carries the instruction, the forced reply prefix, the
+coordinate order and how the turn is laid out, and the estimators read the digits the same way. Qwen's tokenizer is
+byte-level: a space is the token "Ġ" (Gemma's writes "▁"), digits are single tokens in both.
 
 Nothing here invents a box: a generation without four numbers inside a `box_2d` list raises BoxParseError.
 The one reply that is not an error is the model saying there is no box: `null` where the list, or its first
@@ -63,6 +63,11 @@ class BoxDialect:
     reply_prefix: str
     order: str
     key: str
+    # the pictures of the state come first in the turn, before its text, which names them "[image N]" (a base that
+    # grounds best when the picture opens the turn: Qwen3.5-4B read 0.80 mean IoU so, against 0.52 after a label)
+    images_first: bool = False
+    # a system turn for the Box read: None as the server's own format, False without one
+    system_prompt: bool | None = None
 
 
 GEMMA = BoxDialect("gemma", BOX_INSTRUCTION, BOX_REPLY_PREFIX, "yx", "box_2d")
@@ -75,6 +80,8 @@ QWEN = BoxDialect(
     '```json\n[\n\t{"bbox_2d": [',
     "xy",
     "bbox_2d",
+    images_first=True,
+    system_prompt=False,
 )
 DIALECTS = {d.name: d for d in (GEMMA, QWEN)}
 BOX_CONFIDENCE_FILE = "box_confidence.json"

@@ -15,10 +15,13 @@ per row the chosen token and its `top` highest log-probabilities at every step, 
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import time
 
 from decisio.readout import box as boxmod
-from decisio.readout.letters import check_thinking_closed
+from decisio.readout.letters import check_thinking_closed, fmt_state
+from decisio.serve import image_marks as marks
 from decisio.serve import layout as lay
 from decisio.serve.placed_images import image_id
 
@@ -48,7 +51,7 @@ class BoxImageRequests:
         """The chat template's text after a user turn's content, with the model turn opened and thinking closed (the
         empty thought channel), and no answer slot: the reply that follows is the dialect's forced reply prefix."""
         cache = self.__dict__.setdefault("_box_tails", {})
-        sysp = bool(self.fmt.system_prompt)
+        sysp = bool(self.image_fmt().system_prompt)
         if sysp not in cache:
             mark = "\ue000"
             cache[sysp] = self._box_turn(mark).split(mark)[1]
@@ -56,13 +59,37 @@ class BoxImageRequests:
 
     def _box_turn(self, content):
         messages = [{"role": "user", "content": content}]
-        if self.fmt.system_prompt:
+        if self.image_fmt().system_prompt:
             from decisio.readout.system_prompt import SYSTEM_PROMPT
 
             messages.insert(0, {"role": "system", "content": SYSTEM_PROMPT})
         out = self.tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False, enable_thinking=False)
         check_thinking_closed(out, content)
         return out
+
+    @contextlib.contextmanager
+    def _box_format(self):
+        """The prompt format of the Box read: the engine's own, but for what the dialect sets (a system turn or none).
+        The request path of the image engine builds the rows under it (`image_fmt`)."""
+        fmt = self.image_fmt()
+        if self.box_dialect.system_prompt is not None:
+            fmt = dataclasses.replace(fmt, system_prompt=self.box_dialect.system_prompt)
+        self.__dict__["image_fmt"] = lambda: fmt
+        try:
+            yield
+        finally:
+            del self.__dict__["image_fmt"]
+
+    def _state_for_box(self, state, tag):
+        """The state as the dialect's turn lays it out: with `images_first`, the state's pictures first, in the order
+        they appear, and the text after them with each mark written "[image N]"."""
+        if not self.box_dialect.images_first:
+            return state
+        text = fmt_state(state)
+        nums = list(dict.fromkeys(marks.marks_in(text, tag)))
+        if not nums:
+            return state
+        return "".join(marks.mark(n, tag) for n in nums) + "\n" + marks.marks_as_text(text, tag)
 
     def box_blocked(self) -> str | None:
         """Why this engine cannot answer a Box question, or None. The layout is not one of the reasons: a Box is read
@@ -142,8 +169,9 @@ class BoxImageRequests:
         if reason:
             raise ValueError(reason)
         dialect = self.box_dialect
-        with self._lock, lay.using("plain"):
+        with self._lock, lay.using("plain"), self._box_format():
             t0 = time.perf_counter()
+            state = self._state_for_box(state, tag)
             probe = presence or [{"kind": "noul", "instructions": "Is this a picture?"}]
             rows, p_sent, p_exp, state_found, row_found, counts, end = self._prepare_images(state, images, probe, tag)
             prefix = rows[0][0][:p_sent]
