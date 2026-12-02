@@ -15,20 +15,30 @@ from __future__ import annotations
 import statistics
 import sys
 
-# Seconds per file on a hosted ubuntu-latest runner: the first run of this job, 2026-10-14 (pytest's own time per file).
+# Seconds per file on a hosted ubuntu-latest runner: the job summaries of the run of 2026-12-01 (pytest's own time per
+# file). A file not listed counts as the median. Before this refresh test_label_review (382 s), test_qwen_box (189 s) and
+# test_qwen_images (88 s) were not listed, and the three shards ran 16, 12 and 5 minutes.
 SECONDS = {
-    "tests/unit/test_abstention.py": 38,
+    "tests/unit/test_abstention.py": 27,
     "tests/unit/test_boundary_after_response.py": 42,
-    "tests/unit/test_head_modes.py": 97,
-    "tests/unit/test_hidden_readout.py": 150,
-    "tests/unit/test_image_route.py": 52,
-    "tests/unit/test_names.py": 5,
-    "tests/unit/test_reference.py": 110,
+    "tests/unit/test_calculator_cascade.py": 3,
+    "tests/unit/test_calculator_cascade_serving.py": 3,
+    "tests/unit/test_concurrency_batched.py": 85,
+    "tests/unit/test_head_modes.py": 108,
+    "tests/unit/test_hidden_readout.py": 111,
+    "tests/unit/test_image_route.py": 150,
+    "tests/unit/test_label_review.py": 382,
+    "tests/unit/test_labels.py": 1,
+    "tests/unit/test_names.py": 4,
+    "tests/unit/test_qwen_box.py": 189,
+    "tests/unit/test_qwen_images.py": 88,
+    "tests/unit/test_reference.py": 67,
+    "tests/unit/test_request_layout.py": 15,
     "tests/unit/test_second_engines.py": 150,  # its own estimate (the three starts in the fast tier took about 2 min)
-    "tests/unit/test_tasks.py": 160,
-    "tests/unit/test_tasks_walkthrough.py": 246,
-    "tests/unit/test_temperature.py": 52,
-    "tests/unit/test_ties.py": 8,
+    "tests/unit/test_tasks.py": 76,
+    "tests/unit/test_tasks_walkthrough.py": 320,
+    "tests/unit/test_temperature.py": 33,
+    "tests/unit/test_ties.py": 4,
 }
 
 
