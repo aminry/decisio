@@ -17,6 +17,10 @@ the prompt, the scoping, the token counts and the wire format, not about any num
   Q5  usage.input_tokens counts the text and every image against the processor (its tokens and the two vision tokens)
   Q6  a request with images is served at the text temperatures (times the base's scale where it has one)
   Q7  /health reports the image settings, with box true: Box is read by the same engine (tests/unit/test_qwen_box.py)
+  Q9  the budget: the processor's upper pixel bound, at most the budget's tokens per picture, the arithmetic the
+      processor's, and /health and usage follow it
+  Q10 every encoding reaches the engine; the limits (20 megapixels, a shape over 200 to 1, formats, animation,
+      --max-images) and what a request with images does not take are refused with their reasons
   Q8  the plugin: the multimodal head-capable class is registered with the multimodal class's config hook and carries
       the tap; a state-span read takes the token positions from M-RoPE's first row
 
@@ -409,3 +413,79 @@ def test_q9_health_and_usage_follow_the_budget(engine):
         assert usage[1120] - usage[70] > 900  # the 1,080 by 1,920 picture: 66 against 1,100 tokens
     finally:
         engine._apply_budget(old)
+
+
+# ---- Q10: every encoding, the limits and the refusals of the image route, on this base ---------------------------
+
+
+def url_of(w=96, h=96, seed=0):
+    return "data:image/png;base64," + base64.b64encode(png(w, h, seed)).decode()
+
+
+NOUL = {"q": {"type": "noul", "instructions": "Is it a mug?"}}
+
+
+def test_q10_every_encoding_reaches_the_engine(engine):
+    client, _ = make_client(engine)
+    engine.scored_rows.clear()
+    r1 = client.post("/v1/systemone", json={"state": {"photo": url_of(), "title": "mug"}, "questions": NOUL})
+    r2 = client.post("/v1/systemone", json={"state": "mug", "questions": NOUL, "images": [url_of()]})
+    r3 = client.post(
+        "/v1/systemone",
+        data={"request": json.dumps({"state": "mug", "questions": NOUL})},
+        files={"image": ("p.png", png(96, 96), "image/png")},
+    )
+    r4 = client.post("/v1/systemone", json={"state": "photo: MUG", "questions": NOUL, "assets": {"MUG": asset(96, 96)}})
+    for r in (r1, r2, r3, r4):
+        assert r.status_code == 200, r.text
+    assert len([ids for ids, _ in engine.scored_rows if engine.image_token_id in ids]) == 4
+    assert r2.json()["answers"] == r3.json()["answers"]  # the list and the multipart part are the same request
+
+
+def test_q10_the_limits_are_refused_with_their_reason(engine):
+    client, _ = make_client(engine)
+
+    def asset_of(img):
+        b = io.BytesIO()
+        img.save(b, "PNG")
+        return {"type": "image", "format": "png", "data_base64": base64.b64encode(b.getvalue()).decode()}
+
+    def post(a, state="x IMG"):
+        return client.post("/v1/systemone", json={"state": state, "questions": NOUL, "assets": {"IMG": a}})
+
+    r = post(asset_of(Image.new("RGB", (6000, 3500))))
+    assert r.status_code == 400 and "20 megapixels" in r.json()["detail"]["message"]
+    r = post(asset_of(Image.new("RGB", (4000, 10))))  # 400 to 1: the processor refuses a shape over 200 to 1
+    assert r.status_code == 400 and r.json()["detail"]["error_type"] == "api_usage_error"
+    assert "over 200 times" in r.json()["detail"]["message"] and "4000 by 10" in r.json()["detail"]["message"]
+    assert post(asset_of(Image.new("RGB", (2000, 10)))).status_code == 200  # 200 to 1 is read
+    r = post({"type": "image", "format": "png", "data_base64": base64.b64encode(b"nope").decode()})
+    assert r.status_code == 400 and "unsupported image format" in r.json()["detail"]["message"]
+    frames = [Image.new("RGB", (32, 32), c) for c in ("red", "blue")]
+    b = io.BytesIO()
+    frames[0].save(b, "PNG", save_all=True, append_images=frames[1:])
+    r = post({"type": "image", "format": "png", "data_base64": base64.b64encode(b.getvalue()).decode()})
+    assert r.status_code == 400 and "animated" in r.json()["detail"]["message"]
+    old = engine.max_images
+    engine.max_images = 2
+    try:
+        three = {f"I{i}": asset(32, 32, i) for i in range(3)}
+        r = client.post("/v1/systemone", json={"state": " ".join(three), "questions": NOUL, "assets": three})
+        assert r.status_code == 400 and "at most 2 images" in r.json()["detail"]["message"]
+    finally:
+        engine.max_images = old
+
+
+def test_q10_what_a_request_with_images_does_not_take(engine):
+    client, _ = make_client(engine)
+    b = {"state": "x IMG", "questions": NOUL, "assets": {"IMG": asset(64, 64)}}
+    r = client.post("/v1/systemone", json={**b, "task": "t1"})
+    assert r.status_code == 422 and "no registered task" in r.text
+    r = client.post("/v1/systemone", json={**b, "adapter": "nope"})
+    assert r.status_code == 404 and "unknown adapter" in r.text
+    for extra in ({"layout": "plain"}, {"layout": "header"}, {"over_limit": "truncate"}, {"orders": 2}):
+        r = client.post("/v1/systemone", json={**b, **extra})
+        assert r.status_code == 200, (extra, r.text)  # the layout applies to images here; the others are read as one
+        assert r.json()["usage"]["output_tokens"] == 1
+    r = client.post("/v1/systemone", json={**b, "layout": "plain"})
+    assert r.headers["x-decisio-route"] == "image" and "layout=plain" in r.headers["x-decisio-prompt"]

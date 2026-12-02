@@ -5179,6 +5179,11 @@ def add_routes(app, systemone: SystemOne):
             raise HTTPException(422, f"at most {limit} images per request; got {len(blobs)}")
         try:
             images = [load_image(b) for b in blobs]
+            check = getattr(
+                systemone.engine if systemone.reads_images_itself() else systemone.image_engine, "check_image", None
+            )
+            for img in images if check else ():
+                check(img)
         except (ValueError, OSError) as e:
             if from_assets:
                 raise ImageRequestError(f"Invalid image: {e}")
