@@ -28,6 +28,7 @@ from decisio.serve.temperature import apply_temperature
 
 READOUTS = Path(__file__).resolve().parents[1] / "data" / "intent_readouts"
 T = 3.592
+INTENTS = 20
 
 
 def _reference(lp, h, y, keys, served, g):
@@ -61,8 +62,12 @@ def _reference(lp, h, y, keys, served, g):
 def test_l1_parity_with_the_reference_procedure():
     d = np.load(READOUTS / "banking77_examples.npz")
     rng = np.random.default_rng(7)
-    pick = rng.permutation(len(d["y"]))  # all 770 (10 per intent): every fold fits a head
-    lp, h, y = d["lp"][pick], d["h"][pick], d["y"][pick].copy()
+    # the first 20 of the 77 intents, 10 examples each (200): every fold still fits a head (10 or more options, 2 or more
+    # of each in the training folds), at about a tenth of the cost of all 770 (the test took 382 s on a hosted runner)
+    keep = np.flatnonzero(d["y"] < INTENTS)
+    pick = keep[rng.permutation(len(keep))]
+    lp, h, y = d["lp"][pick][:, :INTENTS], d["h"][pick], d["y"][pick].copy()
+    lp = lp - np.log(np.exp(lp).sum(1, keepdims=True))  # the 20 options' own distribution
     K = lp.shape[1]
     keys = [f"i{k:02d}" for k in range(K)]
     planted = rng.random(len(y)) < 0.10
