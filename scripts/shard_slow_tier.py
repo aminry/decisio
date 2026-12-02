@@ -16,8 +16,9 @@ import statistics
 import sys
 
 # Seconds per file on a hosted ubuntu-latest runner: the job summaries of the run of 2026-12-01 (pytest's own time per
-# file). A file not listed counts as the median. Before this refresh test_label_review (382 s), test_qwen_box
-# (189 s) and test_qwen_images (88 s) were not listed, and the shards ran 16, 12 and 5 minutes.
+# file). A file not listed counts as the median. Before this refresh test_qwen_box (189 s) and
+# test_qwen_images (88 s) were not listed and test_label_review (then 382 s, now 38 s) was not either: the shards ran
+# 16, 12 and 5 minutes.
 SECONDS = {
     "tests/unit/test_abstention.py": 27,
     "tests/unit/test_boundary_after_response.py": 42,
@@ -27,7 +28,7 @@ SECONDS = {
     "tests/unit/test_head_modes.py": 108,
     "tests/unit/test_hidden_readout.py": 111,
     "tests/unit/test_image_route.py": 150,
-    "tests/unit/test_label_review.py": 382,
+    "tests/unit/test_label_review.py": 38,
     "tests/unit/test_labels.py": 1,
     "tests/unit/test_names.py": 4,
     "tests/unit/test_qwen_box.py": 189,
