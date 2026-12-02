@@ -1,0 +1,10 @@
+{
+ "items": 358,
+ "agree_iou_ge_05": 0.939,
+ "mean_iou_between": 0.887,
+ "mean_edge_diff": 0.0085,
+ "present": 326,
+ "mac_right": 241,
+ "vllm_right": 242,
+ "mean_conf_diff": 0.044
+}

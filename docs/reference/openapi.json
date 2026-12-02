@@ -1392,7 +1392,7 @@
         "type": "object"
       },
       "BoxQuestion": {
-        "description": "Where one target is in an image. No criteria; extra fields are ignored like the other question types.\n\nServed on the Gemma image route only (`--images on`); a request with a Box and no image is refused.",
+        "description": "Where one target is in an image. No criteria; extra fields are ignored like the other question types.\n\nServed on the `--images on` route of the Gemma bases and Qwen3.5-4B; a request with a Box and no image is refused.",
         "properties": {
           "type": {
             "const": "box",

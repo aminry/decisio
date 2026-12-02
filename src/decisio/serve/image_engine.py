@@ -113,6 +113,19 @@ class ImageRequests(PlacedImageRequests):
         )
         return (h // unit) * (w // unit)
 
+    def check_image(self, img) -> None:
+        """Refuse a picture the processor cannot read, before any engine work: Qwen's processor refuses a shape over 200
+        to 1 (`smart_resize`). A ValueError the server answers as an invalid image, with the shape in it."""
+        try:
+            self.pad_tokens(img)
+        except ValueError as e:
+            if "aspect ratio" in str(e):
+                raise ValueError(
+                    f"the picture is {img.width} by {img.height} pixels: its longer side is over 200 times its "
+                    "shorter, which the model's processor refuses"
+                ) from None
+            raise
+
     def image_tokens(self, img) -> int:
         """What one image adds to `usage.input_tokens`: its pad tokens and the two vision delimiter tokens around them,
         what the engine receives (the Gemma bases count their begin and end tokens the same way)."""

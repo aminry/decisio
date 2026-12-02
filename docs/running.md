@@ -41,7 +41,7 @@ uv run python -m decisio.serve.vllm_engine
   `legacy` is the earlier layout, every image at the start of the turn and visible to every question; it is deprecated and removed in a later release.
   With it every image response carries `Deprecation` and `Warning` headers and the server logs a warning at start and once for every 1,000 such requests.
   The Qwen route's measured figures were taken on the legacy layout and are not yet measured on the placed one.
-  Box questions need a Gemma base: on the Qwen base they are refused with 400.
+  Box questions need a Gemma base or Qwen3.5-4B with `--images on`: on the Qwen MoE base they are refused with 400.
 - `--image-model` adds a second engine on the same card for requests that carry images. The two engines default to the shares they were measured with, 0.47 for the text engine and 0.49 for the image engine (`EVAL_CARD.md` section 1); a pair that cannot fit, such as the text engine given at 0.90 beside the image engine's default, is refused at start, before either is loaded; the start prints the shares it uses (`ENGINE SHARES`). `--one-engine` serves both routes from the image engine alone, at `--gpu-memory-utilization`.
 - The image engine loads its checkpoint at a pinned revision, as the text engine does.
   `--image-model-revision` gives it; without it, an image model that is a base's own checkpoint (such as `Qwen/Qwen3.6-35B-A3B-FP8`) takes that base's pinned revision, and any other checkpoint is read at its hub head.
@@ -474,8 +474,8 @@ python -m decisio.serve.vllm_engine --base qwen3.5-4b --images on --max-images 8
 
 - The engine is the checkpoint's own multimodal class, Qwen3_5ForConditionalGeneration, with its vision tower (0.67 GB at bf16), in a head-capable form: text requests keep the intent head.
 - A request is placed, scoped and rendered as on the Gemma bases ([api.md](api.md#images-on-qwen35-4b---images-on)): the text route's prompt with each picture's tokens at its place.
-- A picture costs one token per 32 by 32 pixels after the processor's resize, from 64 to 16,384 tokens; there is no `--image-budget` on this base.
-- `--max-images` is 16 unless set; Box is refused (it is a Gemma reader).
+- A picture costs one token per 32 by 32 pixels after the processor's resize, at most the `--image-budget` (70, 140, 280, 560 or 1120; default 1120 on this base): the budget is the processor's upper pixel bound, so a larger picture is scaled down to fit and a small one is not enlarged (64 tokens at the least). The default is the one that read the DecisionIndex photographs and charts best: on 200 rows of its public vision suite the index was 45.0 at 70, 57.5 at 140, 62.3 at 280, 64.7 at 560 and 67.7 at 1,120, at a cost of 80 ms per question against 63 to 74 on the card ([EVAL_CARD.md](../EVAL_CARD.md) section 10.12). A deployment that wants cheaper pictures sets the flag.
+- `--max-images` is 16 unless set. Box is answered by the same engine ([box.md](box.md#box-on-qwen35-4b)); the accuracy is below Gemma 4 12B's on generated scenes and close to it on photographs.
 - A request with pictures is served at the text temperatures: a scale fitted on the pictures below (0.88) lowered the log loss on the questions it was fitted on and raised it on the other half, both ways, so the base has none.
 - Text requests are unchanged: 300 held-out text questions read by `tachara-ai/Decisio-mini-4b-v1` with and without `--images on` gave identical probabilities, all 300.
 
@@ -737,7 +737,7 @@ uv run python -m decisio.serve.vllm_engine --backend mlx --base tachara-ai/Decis
 - The prefix cache keeps a state together with its pictures, so a later request with the same state and pictures reads from it.
 - The server sizes MLX's memory limit from the weights, the base's working set with images, the cache limit and the prefix cache, and refuses to start, with the numbers, when they do not fit.
   The engine clears MLX's buffer cache after every request with pictures.
-- Box is not served on a Mac yet: a request for it is refused with a 400 that says so, and `/health` reports `images.box` as false.
+- Box is not served on a Mac with a Gemma base yet: a request for it is refused with a 400 that says so, and `/health` reports `images.box` as false (Qwen3.5-4B answers it on a Mac, [below](#qwen35-4b-on-a-mac)).
 - The figures below are from one Apple silicon Mac with 64 GB, measured through the Mac server; no other Mac has been tried.
 
 Measured through the Mac server on one Apple silicon Mac with 64 GB, at budget 280 unless said:
@@ -784,7 +784,8 @@ uv run python -m decisio.serve.vllm_engine --backend mlx --base tachara-ai/Decis
   | The same state and picture again, from the prefix cache | 73 to 133 ms (three questions) |
   | Process memory after the 257 questions (peak) | 8.4 GB (11.8 GB) |
 
-- Large pictures are slow on a Mac: one picture of 1,920 by 1,080 (2,042 tokens) took 2.7 s and MLX peaked at 7.0 GB; 4,000 by 3,000 (11,752 tokens) 31 s and 12.1 GB; 5,000 by 4,000 (16,304, the processor's largest) 54 s and 15.0 GB. Shrink pictures before sending when their detail is not needed. The memory planner sizes the limit for the largest picture (`mlx_working_images_gb`, 11 GB above the weights).
+- With `--image-budget` (1,120 unless set) a picture is read at no more than that many tokens, so a large one is not slow any more: on 257 image questions a question took 208 ms at 70, 262 at 140, 343 at 280, 530 at 560 and 677 at 1,120 (median, one picture each; the card: 63 to 80 ms), and the same top answer as the card on 96.1% to 99.6% ([EVAL_CARD.md](../EVAL_CARD.md) section 10.12). The figures before the budget, with no cap, were 1,920 by 1,080 (2,042 tokens) 2.7 s and MLX at 7.0 GB; 4,000 by 3,000 (11,752 tokens) 31 s and 12.1 GB; 5,000 by 4,000 (16,304 tokens) 54 s and 15.0 GB. The memory planner still sizes the limit for a request of 16 pictures at the largest budget, 17,600 tokens (`mlx_working_images_gb`, 11 GB above the weights).
+- Box on a Mac: the same questions and boxes as the card's (at budget 560, 93.9% of 358 boxes agree at IoU 0.5 or more, mean edge difference 0.0085); a Box question took 6.9 s (95th percentile 9.4 s) on the Mac and 0.43 s on the card at budget 560, one question per request: it writes up to 32 tokens and, as on the card, a few short decodes of the likeliest alternatives, each a step of the whole prompt on a Mac.
 - A prefix-cache entry of an image state is about 65 MB (mostly the linear-attention layers' state), so the default 2,048 MiB keeps about 30 states.
 - **The calibrated build** `tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated` has the same weights as the commit build, with the temperatures fitted for them (choice 1.337, yes/no and score 1.861) and no commit rule.
   On the same 28 answers (6 texts, 5 pictures) its top answer is the commit build's on every one, and its probabilities are the commit build's raised to the ratio of the two temperatures and renormalised (`runs/2026-12-01_mini-docs-measurements/`).
@@ -1143,7 +1144,7 @@ curl http://localhost:11434/v1/systemone -H 'Content-Type: application/json' -d 
   On 40 requests of three questions, the base's `q8_0` chose decisio's answer for 87.5% of the measured question.
 - **More than 68 options:** the option letters past the 68th are llama.cpp's codes, not decisio's; the readout stays consistent with what the prompt shows (30 questions of 77 options: the same answer as decisio for all of them at `q8_0`).
 - **Label forms:** decisio adds the probability of " A" to that of "A"; Ollama reads "A".
-- **Images:** a request's images go before the state, not at their places in it; an image is not limited to one question; there is no Box question.
+- **Images:** a request's images go before the state, not at their places in it; an image is not limited to one question; there is no Box question and no image budget.
   Ollama reads an image near its own resolution, from about 80 tokens (a small image) to 487 (1,200 pixels and larger), where decisio's 12B reads every image at its budget of 560.
 - **What decisio does that Ollama does not:** the commit flavor, thinking, read twice, tasks, abstention and the fast table.
 

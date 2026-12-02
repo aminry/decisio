@@ -68,7 +68,7 @@ def script(nums, tail=True):
 
 
 def make_engine(fmt=PLAIN, scripted=True):
-    from decisio.serve.gemma_images import BOX_TOP_LOGPROBS
+    from decisio.serve.box_images import BOX_TOP_LOGPROBS
     from decisio.serve.hf_letters import HFGemmaImageLettersEngine
 
     class Scripted(HFGemmaImageLettersEngine):
@@ -410,7 +410,7 @@ def test_x5_servers_that_cannot_answer_a_box(engine):
 
 
 def test_x5_an_engine_without_box_generation(engine, monkeypatch):
-    from decisio.serve.gemma_images import GemmaImageRequests
+    from decisio.serve.box_images import BoxImageRequests as GemmaImageRequests
 
     monkeypatch.delattr(GemmaImageRequests, "box")
     client, _ = make_client(engine)
@@ -617,7 +617,7 @@ def test_x9_usage_counts_the_branch_tokens_and_the_cap_is_flagged(engine):
     assert out["usage"]["output_tokens"] == 2 + (len(script_branch_main()) - 1) + 2
 
     # a tiny cap forces the fallback and flags it
-    import decisio.serve.gemma_images as gi
+    import decisio.serve.box_images as gi
 
     old = gi.BOX_MAX_BRANCHES
     gi.BOX_MAX_BRANCHES = 0

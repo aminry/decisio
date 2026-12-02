@@ -12,6 +12,8 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 ### What changed
 
+- **`--image-budget` on Qwen3.5-4B** (the base, `tachara-ai/Decisio-mini-4b-v1` and its Mac conversions): 70, 140, 280, 560 or 1120 tokens at most per picture, default 1120. Before, a picture was read at up to 16,384 tokens: a 1,920 by 1,080 picture is now read at 1,100 tokens instead of 2,040, and `usage.input_tokens` and `/health` `images.pixels` follow. A picture over 200 to 1 in shape is refused as an invalid image.
+- **Box questions on Qwen3.5-4B**, on vLLM and on a Mac (`docs/box.md`); `/health` `images.box` is true there. The accuracy is measured and below Gemma 4 12B's on generated scenes (`EVAL_CARD.md` 10.12); on a Mac a Box question takes about 7 s.
 - **`tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated` is the Mac build of Decisio-mini-4b-v1:** the same 8-bit weights as `tachara-ai/Decisio-mini-4b-v1-mlx8`, with the calibrated flavor (the temperatures fitted for the weights, choice 1.337 and yes/no and score 1.861, and no yes/no commit rule), the calculator on, and the vision tower for `--images on`.
   It is served as `Decisio-mini-4b-v1-mlx8-calibrated`.
   Its answers have the same top option as the commit flavor's, and its probabilities differ only by the temperatures and the commit rule.
@@ -20,6 +22,7 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 ### What to do
 
 - Start new Mac deployments with `--backend mlx --base tachara-ai/Decisio-mini-4b-v1-mlx8-calibrated`.
+- A server that reads many large pictures on the 4B and wants the old, uncapped reading has no flag for it; the largest budget, `--image-budget 1120`, is the default and the nearest.
 - A deployment that serves `tachara-ai/Decisio-mini-4b-v1-mlx8` (or its first name) keeps working at its pin and gives the same answers as before.
 
 ## 0.59.0: Qwen3.5-4B reads images

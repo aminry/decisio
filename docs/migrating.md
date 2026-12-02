@@ -67,7 +67,7 @@ Up to 255 options per question (a request with more gets 422, as on System One),
 With an image engine (`--image-model`), the SDK's `Image(...)` values work as they do against TypeSafe: the SDK uploads them as a `multipart/form-data` request with an `X-TypeSafe-SDK` header, which decisio accepts (tested on the bytes of the SDK 0.7.5's own request).
 The rules that differ are listed in [`api.md`](api.md#where-this-route-differs-from-system-one): decisio also reads WebP, has no side-length window, and does not need the `TypeSafe-Danger-Zone-Images` header (it accepts it).
 A body over 32 MiB, an image part of another content type than PNG or JPEG, a placeholder name over 1,024 bytes (65,536 in all) and an animated image are refused as TypeSafe refuses them.
-Box questions are answered on a Gemma server started with `--images on` ([box.md](box.md)), not with `--image-model`; the section on images and Box below says what moves unchanged.
+Box questions are answered on a Gemma or a Qwen3.5-4B server started with `--images on` ([box.md](box.md)), not with `--image-model`; the section on images and Box below says what moves unchanged.
 
 **Images and Box, moving a TypeSafe image client.**
 A client that sends pictures to TypeSafe's `POST /v1/systemone` can send the same requests here and get answers to the same questions: where in a picture is the mug, does this photo match that one, which of these options does the picture show.
@@ -80,7 +80,7 @@ What works unchanged:
 
 What differs:
 - Start the server with `--images on` (and `--image-budget`, which sets how many tokens each picture costs: [api.md](api.md#images-on-gemma-4---images-on)); a server without it answers 400 and says how to start one; the 12B refuses budget 1,120 and the 31B takes every budget (`EVAL_CARD.md` section 10.5).
-- Box needs a Gemma base on vLLM; it is not served with `--image-model`, on the MLX backend or with a task (`docs/box.md`); a Box question is read under the plain layout on any server.
+- Box needs a Gemma base on vLLM or Qwen3.5-4B (on vLLM or on a Mac); it is not served with `--image-model`, on the MLX backend with a Gemma base or with a task (`docs/box.md`); a Box question is read under the plain layout on any server.
 - A Box question needs an image in the request: without one the answer is 400.
 - `confidence` is calibrated to the observed rate of IoU >= 0.5 once a calibration is loaded, and a repeated Box gives the same answer.
 - The limits are decisio's own: WebP is read, there is no side-length window, and a picture costs a fixed number of tokens per budget instead of growing with its area ([comparison.md](comparison.md#31-images-and-box-set-beside-typesafes)).

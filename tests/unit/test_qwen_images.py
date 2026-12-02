@@ -6,16 +6,21 @@ The engine is the CPU stand-in (decisio.serve.hf_letters.HFImageLettersEngine wi
 checkpoint of the same family, Qwen/Qwen3.5-0.8B-Base, under the 4B's served format, so the checks are about the flags,
 the prompt, the scoping, the token counts and the wire format, not about any number:
 
-  Q1  the flags: `--images on` serves qwen3.5-4b with no budget (the processor sizes a picture by its pixels), refuses
-      `--image-budget` there and `--images on` on the Qwen MoE; the engine's class is the multimodal head-capable class
-      (the head stays on for text), or the checkpoint's own multimodal class with `--model-class text-only`
+  Q1  the flags: `--images on` serves qwen3.5-4b at the family's budget (the most tokens a picture may take, the
+      processor's upper pixel bound), takes `--image-budget` of 70 to 1120 and refuses any other and `--images on` on
+      the Qwen MoE; the engine's class is the multimodal head-capable class (the head stays on for text), or the
+      checkpoint's own multimodal class with `--model-class text-only`
   Q2  an image stands where its reference stands, and a request with images differs from the same request without
       them by the image tokens only, in the text route's own format (system turn, header layout, tail, answer slot)
   Q3  scope: a question's own image is in its row alone; the cached prefix ends after the state's last image
   Q4  a text request answers bit for bit the same with images on as without, through the server too
   Q5  usage.input_tokens counts the text and every image against the processor (its tokens and the two vision tokens)
   Q6  a request with images is served at the text temperatures (times the base's scale where it has one)
-  Q7  Box is refused with a 400 that says where it is served; /health reports the image settings and box false
+  Q7  /health reports the image settings, with box true: Box is read by the same engine (tests/unit/test_qwen_box.py)
+  Q9  the budget: the processor's upper pixel bound, at most the budget's tokens per picture, the arithmetic the
+      processor's, and /health and usage follow it
+  Q10 every encoding reaches the engine; the limits (20 megapixels, a shape over 200 to 1, formats, animation,
+      --max-images) and what a request with images does not take are refused with their reasons
   Q8  the plugin: the multimodal head-capable class is registered with the multimodal class's config hook and carries
       the tap; a state-span read takes the token positions from M-RoPE's first row
 
@@ -135,11 +140,15 @@ def test_q1_the_flags_resolve():
     assert QWEN35_4B.image_route == "qwen" and QWEN.image_route == ""
     assert sv.resolve_images(parsed()) is None
     on = parsed("--images", "on")
-    assert sv.resolve_images(on) is None  # no budget: the processor sizes a picture by its pixels
+    assert sv.resolve_images(on) == QWEN35_4B.image_budget  # the family's budget unless the flag says otherwise
     assert on.model_class is None  # the default class stays the head-capable one
     assert sv.resolve_head_mode(on.model_class, None) == ("hidden-readout", "single-engine")
-    with pytest.raises(ValueError, match="--image-budget is for the Gemma bases"):
-        sv.resolve_images(parsed("--images", "on", "--image-budget", "280"))
+    for budget in marks.BUDGETS:  # every budget the Gemma bases take, none refused by a window (no sliding window)
+        assert sv.resolve_images(parsed("--images", "on", "--image-budget", str(budget))) == budget
+    with pytest.raises(ValueError, match="--image-budget 300: one of"):
+        sv.resolve_images(parsed("--images", "on", "--image-budget", "300"))
+    with pytest.raises(ValueError, match="--image-budget needs --images on"):
+        sv.resolve_images(parsed("--image-budget", "280"))
     for flags, why in [
         (["--images", "on", "--image-model", "q"], "--image-model"),
         (["--images", "on", "--one-engine"], "--one-engine"),
@@ -149,7 +158,7 @@ def test_q1_the_flags_resolve():
             sv.resolve_images(parsed(*flags))
     with pytest.raises(ValueError, match="Gemma bases and Qwen3.5-4B"):
         sv.resolve_images(parsed("--images", "on", family=QWEN))
-    assert sv.resolve_images(parsed("--images", "on", "--backend", "mlx")) is None
+    assert sv.resolve_images(parsed("--images", "on", "--backend", "mlx")) == QWEN35_4B.image_budget
 
 
 def test_q1_the_engine_class_with_images_on():
@@ -271,21 +280,19 @@ def test_q6_a_request_with_images_is_served_at_the_text_temperatures(engine):
 # ---- Q7 --------------------------------------------------------------------------------------------------------------
 
 
-def test_q7_box_is_refused_and_health_reports_the_settings(engine):
+def test_q7_health_reports_the_settings(engine):
     client, _ = make_client(engine)
-    body = request_body()
-    body["questions"] = {"where": {"type": "box", "instructions": "Where is the mug in QPIC?"}}
-    r = client.post("/v1/systemone", json=body)
-    assert r.status_code == 400 and "does not answer Box questions" in r.text, r.text
-    assert engine.box_blocked() and "Gemma bases" in engine.box_blocked()
+    assert engine.box_blocked() is None
     h = client.get("/health").json()["images"]
     lo, hi = engine.pixel_bounds()
+    assert hi == engine.image_budget * 32 * 32
     assert h == {
         "enabled": True,
+        "budget": engine.image_budget,
         "route": "same engine",
         "max_images": engine.max_images,
         "pixels": {"min": lo, "max": hi, "per_token": 32 * 32},
-        "box": False,
+        "box": True,
     }
 
 
@@ -333,3 +340,152 @@ def test_q8_the_family_profile_is_checked():
 
     check_profile_temperatures(QWEN35_4B)
     check_profile_temperatures(replace(QWEN35_4B, image_temperature_scale=0.94))
+
+
+# ---- Q9: the budget ----------------------------------------------------------------------------------------------
+
+SIZES = [(64, 64), (200, 150), (512, 512), (768, 1024), (1080, 1920), (3000, 4000), (4000, 3000), (33, 17), (100, 1900)]
+
+
+def test_q9_the_budget_is_the_processors_upper_pixel_bound():
+    from decisio.serve.qwen_images import budget_bounds
+
+    for b in marks.BUDGETS:
+        assert budget_bounds(b, 65_536) == (min(65_536, b * 768), b * 1024)  # 53,760 at 70, the processor's own above
+    with pytest.raises(ValueError, match="one of 70, 140, 280, 560, 1120"):
+        budget_bounds(100, 65_536)
+
+
+@pytest.mark.parametrize("budget", marks.BUDGETS)
+def test_q9_a_picture_takes_at_most_the_budget_and_the_arithmetic_is_the_processors(engine, budget):
+    from decisio.serve.qwen_images import budget_bounds
+
+    old = engine.image_budget
+    try:
+        engine._apply_budget(budget)
+        lo, hi = engine.pixel_bounds()
+        assert (lo, hi) == budget_bounds(budget, 65_536) and hi == budget * 32 * 32 and lo <= 65_536
+        ip = engine.processor.image_processor
+        for w, h in SIZES:
+            img = picture(w, h)
+            g = ip(images=[img], return_tensors="pt")["image_grid_thw"][0].tolist()
+            tokens = g[0] * g[1] * g[2] // engine.merge**2
+            assert tokens == engine.pad_tokens(img), (budget, w, h)
+            assert tokens <= budget, (budget, w, h, tokens)
+            assert g[1] % 2 == 0 and g[2] % 2 == 0  # sides are multiples of 32 pixels (16-pixel patches, merged 2 by 2)
+            assert engine.image_tokens(img) == tokens + 2
+            if w * h >= hi and max(w, h) / min(w, h) < 4:  # a large picture is scaled down to fill the budget
+                assert tokens > budget * 0.8, (budget, w, h, tokens)
+            # the proportions are kept to within a block of rounding (a picture only a few blocks wide excepted)
+            if min(g[1], g[2]) >= 8:
+                assert abs((g[2] / g[1]) / (w / h) - 1) < 2 / min(g[1], g[2]), (budget, w, h, g)
+    finally:
+        engine._apply_budget(old)
+
+
+def test_q9_a_small_picture_is_not_enlarged_past_the_processors_lower_bound(engine):
+    old = engine.image_budget
+    try:
+        for b in marks.BUDGETS:
+            engine._apply_budget(b)
+            lo = engine.pixel_bounds()[0]
+            # no enlarging past the processor's lower bound: 256 by 256 pixels, 64 tokens, at every budget
+            assert engine.pad_tokens(picture(10, 10)) == 64, b
+            assert lo <= 65_536 and engine.pad_tokens(picture(2000, 2000)) <= b
+    finally:
+        engine._apply_budget(old)
+
+
+def test_q9_health_and_usage_follow_the_budget(engine):
+    old = engine.image_budget
+    try:
+        client, _ = make_client(engine)
+        usage = {}
+        for b in (70, 1120):
+            engine._apply_budget(b)
+            h = client.get("/health").json()["images"]
+            assert h["budget"] == b and h["pixels"] == {"min": min(65_536, b * 768), "max": b * 1024, "per_token": 1024}
+            body = request_body()
+            body["assets"] = {"ITEM": asset(1920, 1080, 1), "QPIC": asset(120, 120, 2)}
+            r = client.post("/v1/systemone", json=body)
+            assert r.status_code == 200, r.text
+            usage[b] = r.json()["usage"]["input_tokens"]
+        assert usage[1120] - usage[70] > 900  # the 1,080 by 1,920 picture: 66 against 1,100 tokens
+    finally:
+        engine._apply_budget(old)
+
+
+# ---- Q10: every encoding, the limits and the refusals of the image route, on this base ---------------------------
+
+
+def url_of(w=96, h=96, seed=0):
+    return "data:image/png;base64," + base64.b64encode(png(w, h, seed)).decode()
+
+
+NOUL = {"q": {"type": "noul", "instructions": "Is it a mug?"}}
+
+
+def test_q10_every_encoding_reaches_the_engine(engine):
+    client, _ = make_client(engine)
+    engine.scored_rows.clear()
+    r1 = client.post("/v1/systemone", json={"state": {"photo": url_of(), "title": "mug"}, "questions": NOUL})
+    r2 = client.post("/v1/systemone", json={"state": "mug", "questions": NOUL, "images": [url_of()]})
+    r3 = client.post(
+        "/v1/systemone",
+        data={"request": json.dumps({"state": "mug", "questions": NOUL})},
+        files={"image": ("p.png", png(96, 96), "image/png")},
+    )
+    r4 = client.post("/v1/systemone", json={"state": "photo: MUG", "questions": NOUL, "assets": {"MUG": asset(96, 96)}})
+    for r in (r1, r2, r3, r4):
+        assert r.status_code == 200, r.text
+    assert len([ids for ids, _ in engine.scored_rows if engine.image_token_id in ids]) == 4
+    assert r2.json()["answers"] == r3.json()["answers"]  # the list and the multipart part are the same request
+
+
+def test_q10_the_limits_are_refused_with_their_reason(engine):
+    client, _ = make_client(engine)
+
+    def asset_of(img):
+        b = io.BytesIO()
+        img.save(b, "PNG")
+        return {"type": "image", "format": "png", "data_base64": base64.b64encode(b.getvalue()).decode()}
+
+    def post(a, state="x IMG"):
+        return client.post("/v1/systemone", json={"state": state, "questions": NOUL, "assets": {"IMG": a}})
+
+    r = post(asset_of(Image.new("RGB", (6000, 3500))))
+    assert r.status_code == 400 and "20 megapixels" in r.json()["detail"]["message"]
+    r = post(asset_of(Image.new("RGB", (4000, 10))))  # 400 to 1: the processor refuses a shape over 200 to 1
+    assert r.status_code == 400 and r.json()["detail"]["error_type"] == "api_usage_error"
+    assert "over 200 times" in r.json()["detail"]["message"] and "4000 by 10" in r.json()["detail"]["message"]
+    assert post(asset_of(Image.new("RGB", (2000, 10)))).status_code == 200  # 200 to 1 is read
+    r = post({"type": "image", "format": "png", "data_base64": base64.b64encode(b"nope").decode()})
+    assert r.status_code == 400 and "unsupported image format" in r.json()["detail"]["message"]
+    frames = [Image.new("RGB", (32, 32), c) for c in ("red", "blue")]
+    b = io.BytesIO()
+    frames[0].save(b, "PNG", save_all=True, append_images=frames[1:])
+    r = post({"type": "image", "format": "png", "data_base64": base64.b64encode(b.getvalue()).decode()})
+    assert r.status_code == 400 and "animated" in r.json()["detail"]["message"]
+    old = engine.max_images
+    engine.max_images = 2
+    try:
+        three = {f"I{i}": asset(32, 32, i) for i in range(3)}
+        r = client.post("/v1/systemone", json={"state": " ".join(three), "questions": NOUL, "assets": three})
+        assert r.status_code == 400 and "at most 2 images" in r.json()["detail"]["message"]
+    finally:
+        engine.max_images = old
+
+
+def test_q10_what_a_request_with_images_does_not_take(engine):
+    client, _ = make_client(engine)
+    b = {"state": "x IMG", "questions": NOUL, "assets": {"IMG": asset(64, 64)}}
+    r = client.post("/v1/systemone", json={**b, "task": "t1"})
+    assert r.status_code == 422 and "no registered task" in r.text
+    r = client.post("/v1/systemone", json={**b, "adapter": "nope"})
+    assert r.status_code == 404 and "unknown adapter" in r.text
+    for extra in ({"layout": "plain"}, {"layout": "header"}, {"over_limit": "truncate"}, {"orders": 2}):
+        r = client.post("/v1/systemone", json={**b, **extra})
+        assert r.status_code == 200, (extra, r.text)  # the layout applies to images here; the others are read as one
+        assert r.json()["usage"]["output_tokens"] == 1
+    r = client.post("/v1/systemone", json={**b, "layout": "plain"})
+    assert r.headers["x-decisio-route"] == "image" and "layout=plain" in r.headers["x-decisio-prompt"]

@@ -143,7 +143,7 @@ class ScoreQuestion(BaseModel):
 class BoxQuestion(BaseModel):
     """Where one target is in an image. No criteria; extra fields are ignored like the other question types.
 
-    Served on the Gemma image route only (`--images on`); a request with a Box and no image is refused.
+    Served on the `--images on` route of the Gemma bases and Qwen3.5-4B; a request with a Box and no image is refused.
     """
 
     type: Literal["box"]
@@ -1567,15 +1567,18 @@ class SystemOne:
         """The rules of a request with a Box question; each is a 400 `api_usage_error` that says what to change."""
         if self.image_engine is not None:
             raise BoxRequestError(
-                "Box questions are not answered on the --image-model route; serve a Gemma 4 base with --images on"
+                "Box questions are not answered on the --image-model route; serve a Gemma 4 base or Qwen3.5-4B "
+                "with --images on"
             )
         if not getattr(self.engine, "images_enabled", False):
             raise BoxRequestError(
-                "this server does not answer Box questions: start the vLLM server on a Gemma 4 base with --images on"
+                "this server does not answer Box questions: start a server on a Gemma 4 base or Qwen3.5-4B with "
+                "--images on"
             )
         if not hasattr(self.engine, "box"):
             raise BoxRequestError(
-                "this server's engine does not answer Box questions (the vLLM engine on Gemma 4 does)"
+                "this server's engine does not answer Box questions (the image engines of a Gemma 4 base on vLLM and "
+                "of Qwen3.5-4B do)"
             )
         extra = req.model_extra or {}
         if int(extra.get("orders") or self.orders) != 1:
@@ -5176,6 +5179,11 @@ def add_routes(app, systemone: SystemOne):
             raise HTTPException(422, f"at most {limit} images per request; got {len(blobs)}")
         try:
             images = [load_image(b) for b in blobs]
+            check = getattr(
+                systemone.engine if systemone.reads_images_itself() else systemone.image_engine, "check_image", None
+            )
+            for img in images if check else ():
+                check(img)
         except (ValueError, OSError) as e:
             if from_assets:
                 raise ImageRequestError(f"Invalid image: {e}")

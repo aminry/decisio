@@ -93,8 +93,8 @@ class Family:
     # 280, the model's own)
     image_budget: int | None = None
     # which image path `--images on` serves for this base: "gemma" (decisio.serve.gemma_images: the soft-token budget,
-    # Box), "qwen" (decisio.serve.qwen_images: the processor's pixel bounds, no budget, no Box) or "" (no `--images on`;
-    # the Qwen MoE reads images with `--image-model`)
+    # Box), "qwen" (decisio.serve.qwen_images: the budget as the processor's upper pixel bound, Box) or "" (no
+    # `--images on`; the Qwen MoE reads images with `--image-model`)
     image_route: str = ""
     # with `--images on`: the architecture each `--model-class` is built under instead of `classes` (None: the
     # checkpoint's own multimodal class). Empty: `classes`, and a text-only class falls back to the checkpoint's own
@@ -368,7 +368,9 @@ QWEN35_4B = Family(
     hidden_size=2560,
     # images (`--images on`): the checkpoint's multimodal class (Qwen3_5ForConditionalGeneration) reads text and
     # pictures as one engine, each picture at the processor's own pixel bounds; the head-capable class has a multimodal
-    # form, so a server with images on keeps the intent head for its text requests
+    # form, so a server with images on keeps the intent head for its text requests. A picture is read at no more than
+    # `image_budget` tokens (the processor's upper pixel bound, budget x 32 x 32), unless --image-budget says otherwise
+    image_budget=1120,
     image_route="qwen",
     image_classes={"text-only": None, "hidden-readout": "DecisioQwen3_5ImageHiddenReadout"},
     # --backend mlx --images on: the vision tower for an MLX conversion made for text, kept beside the 8-bit

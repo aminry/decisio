@@ -15,6 +15,10 @@ where mlx-vlm is not installed; the position rule and the refusals that need no 
   X4  the prefix cache keeps a state with its pictures: a second read is a hit with the same answer
   X5  M-RoPE matters: the same prompt at plain positions (the cache's length) answers differently
   X6  the vision weights: the add-on in the conversion's own folder is found and checked; refusals
+  X7  the budget: the engine's pixel bounds follow it, and its tokens are the processor's at every budget
+  X8  Box's greedy decode (`generate_rows`): every step equals a cold one-piece forward of the prompt and the tokens
+      generated so far at mlx-vlm's positions; a state's picture read once and continued from the prefix cache gives
+      the same steps as a cold read; a question's own picture; a stop token ends the row
 
   uv run pytest -q tests/unit/test_mlx_qwen_images.py
 """
@@ -286,3 +290,128 @@ def test_x6_another_architecture_is_refused(tmp_path):
     d.mkdir()
     (d / "config.json").write_text(json.dumps({"model_type": "qwen3_5_moe"}))
     assert "reads pictures as 'qwen3_5'" in mlx_vision.architecture_refusal(d, QWEN35_4B)
+
+
+# ---- X7 --------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("budget", marks.BUDGETS)
+def test_x7_the_budget_sets_the_processors_bounds_and_tokens(engine, budget):
+    from decisio.serve.qwen_images import budget_bounds
+
+    old = engine.image_budget
+    try:
+        engine._apply_budget(budget)
+        assert engine.pixel_bounds() == budget_bounds(budget, 65_536) and engine.image_facts()["budget"] == budget
+        for w, h in [(64, 64), (1536, 1024), (1920, 1080), (4000, 5000)]:
+            img = picture(w, h)
+            _, grid, n = engine._processed(img)  # the processor's own run, with the engine's bounds
+            assert engine._planned(img)[1:] == (grid, n) and n == engine.pad_tokens(img) <= budget, (budget, w, h)
+    finally:
+        engine._apply_budget(old)
+
+
+# ---- X8 --------------------------------------------------------------------------------------------------------------
+
+
+def naive_steps(e, ids_exp, images, n, top):
+    """Greedy decoding by a cold one-piece forward of the whole sequence at every step (mlx-vlm's own positions)."""
+    mx = e._mx
+    lm = e.model.language_model
+    seq, out = list(ids_exp), []
+    for _ in range(n):
+        emb = lm.model.embed_tokens(mx.array([seq]))
+        pieces, at, k, i, grids = [], 0, 0, 0, []
+        while i < len(seq):
+            if seq[i] == e.image_token_id:
+                j = i
+                while j < len(seq) and seq[j] == e.image_token_id:
+                    j += 1
+                px, grid, _ = e._processed(images[k])
+                grids.append(grid)
+                pieces += [emb[:, at:i], e._features(px, grid).astype(emb.dtype)[None]]
+                at, i, k = j, j, k + 1
+            else:
+                i += 1
+        pieces.append(emb[:, at:])
+        x = mx.concatenate(pieces, axis=1)
+        pos, _ = lm.get_rope_index(mx.array([seq]), mx.array(grids) if grids else None)
+        h = lm.model(mx.array([seq]), inputs_embeds=x, cache=e.model.make_cache(), position_ids=pos)[0, -1]
+        z = e._head(h[None])[0].astype(mx.float32)
+        lp = np.array(z - mx.logsumexp(z), dtype=np.float64)
+        best = np.argsort(-lp, kind="stable")[:top]
+        out.append([(int(i), float(lp[i])) for i in best])
+        seq.append(int(best[0]))
+    return out
+
+
+def generated(e, rows, row_images, prefix, n=4, top=5):
+    row_mm = [{"image": list(im)} for im in row_images]
+    row_ids = [{"image": [marks_id(i) for i in im]} for im in row_images]
+    gens, info = e.generate_rows(
+        [r for r, _ in rows], row_mm=row_mm, row_mm_uuids=row_ids, max_tokens=n, top=top, prefix=prefix
+    )
+    return [[[(e.tok.convert_tokens_to_ids(t), lp) for t, lp in top_] for _, top_ in g] for g in gens], info
+
+
+def marks_id(img):
+    from decisio.serve.placed_images import image_id
+
+    return image_id(img)
+
+
+def box_rows(e, state, images, questions):
+    rows, p_sent, _, state_found, row_found, _, _ = e._prepare_images(state, images, questions, TAG)
+    return [(ids, lab) for ids, lab in rows], p_sent, [[images[i - 1] for i in f] for f in row_found]
+
+
+def test_x8_greedy_steps_equal_a_cold_forward_of_the_whole_sequence(tmp_path_factory, mlx_stack):
+    e = make(tmp_path_factory, seed=7)
+    imgs = [picture(64, 96, 0), picture(96, 32, 1)]
+    q = [QS[0], {"kind": "noul", "instructions": f"Does {marks.mark(2, TAG)} show the same mug?"}]
+    rows, p_sent, row_images = box_rows(e, STATE, imgs, q)
+    got, info = generated(e, rows, row_images, p_sent)
+    assert info["generated_tokens"] == [4, 4] and info["engine_prompt_tokens"][0] < info["engine_prompt_tokens"][1]
+    exp_rows, _ = expanded_rows(e, STATE, imgs, q)
+    for g, (ids_exp, pics, _) in zip(got, exp_rows):
+        want = naive_steps(e, ids_exp, pics, 4, 5)
+        for a, b in zip(g, want):
+            assert [t for t, _ in a] == [t for t, _ in b]
+            assert np.allclose([lp for _, lp in a], [lp for _, lp in b], atol=1e-3), (a, b)
+
+
+def test_x8_a_cached_prefix_gives_the_cold_steps(tmp_path_factory, mlx_stack):
+    e = make(tmp_path_factory, seed=8)
+    img = picture(64, 64, 3)
+    rows, p_sent, row_images = box_rows(e, STATE, [img], QS)
+    cold, a = generated(e, rows, row_images, p_sent)
+    assert a["cached_tokens"][0] > 0
+    warm, _ = generated(e, rows, row_images, p_sent)  # the second read takes the prefix from the cache
+    assert cold == warm
+    fresh = make(tmp_path_factory, seed=8)  # and a server that never cached it
+    again, _ = generated(fresh, rows, row_images, p_sent)
+    assert again == cold
+    # one row alone (no sharing to speak of): the same steps as inside the pair
+    solo, _ = generated(e, rows[:1], row_images[:1], p_sent)
+    assert solo[0] == cold[0]
+
+
+def test_x8_a_stop_token_ends_a_row(tmp_path_factory, mlx_stack):
+    e = make(tmp_path_factory, seed=9)
+    img = picture(64, 64, 4)
+    rows, p_sent, row_images = box_rows(e, STATE, [img], QS)
+    first, _ = generated(e, rows[:1], row_images[:1], p_sent, n=1)
+    stop = first[0][0][0][0]  # the model's own first token, made the stop token
+    e.tok.__class__  # the tokenizer's eos is the engine's stop; patch it for the row
+    old = e.tok.eos_token_id
+    e.tok.eos_token_id = stop
+    try:
+        steps, info = generated(e, rows[:1], row_images[:1], p_sent, n=6)
+    finally:
+        e.tok.eos_token_id = old
+    assert len(steps[0]) == 1 and info["generated_tokens"] == [1]
+
+
+def test_x8_an_adapter_is_refused(engine):
+    with pytest.raises(ValueError, match="no adapters"):
+        engine.generate_rows([[1, 2]], adapter="x")

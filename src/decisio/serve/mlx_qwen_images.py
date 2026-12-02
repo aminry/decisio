@@ -33,7 +33,9 @@ model tuned from it (tuning leaves the tower as it is). The tower stays bf16; th
 Memory. MLX's cache limit bounds the buffers it keeps for reuse, and the engine clears them after every request that
 carried images; the family's `mlx_working_images_gb` sizes the memory limit.
 
-Box is a Gemma reader and is refused (`box_blocked`).
+Box (`decisio.serve.box_images`): `generate_rows` is a greedy decode on the same prompt, the shared prefix read once or
+taken from the prefix cache, each generated token at the next text position (the largest position of the prompt plus
+one, as `get_rope_index` continues text), with the top log-probabilities at every step.
 """
 
 from __future__ import annotations
@@ -95,13 +97,14 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
 
     score_takes_prefix = True
 
-    def __init__(self, model, max_images=DEFAULT_MAX_IMAGES, random=None, vision_weights=None, **kw):
+    def __init__(self, model, max_images=DEFAULT_MAX_IMAGES, image_budget=None, random=None, vision_weights=None, **kw):
         if int(max_images) < 1:
             raise ValueError("--max-images must be at least 1")
         self._random, self._vision_weights, self.vision = random, vision_weights, {"source": "random"}
         self.max_images = int(max_images)
         MLXLettersEngine.__init__(self, model, **kw)
         self._image_setup(self.tokenizer_name, self.tokenizer_revision)
+        self._apply_budget(image_budget if image_budget is not None else self.family.image_budget)
         # the match unit is the vLLM cache's block; this cache hits at any token, so the block rule (a prefix that
         # ends inside an image is padded to a block boundary) has nothing to do here
         self.match_unit = 1
@@ -229,13 +232,8 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
             raise ValueError("a row's placeholders and its images differ")
         return out
 
-    def _score_images(self, rows, prefix, row_images, state_n, state_ids=None):
-        """[(label log-probabilities float64, hidden state float32)] per row, the prompts' expanded lengths, the
-        prefix's time, whether it came from the cache, the expanded prefix's length. `row_images[i]`: row i's pictures,
-        the state's first."""
-        mx = self._mx
-        if any(ids[:prefix] != rows[0][0][:prefix] for ids, _ in rows):
-            raise ValueError("the rows do not share their first `prefix` tokens")
+    def _plan_rows(self, rows, row_images):
+        """Per row: its expanded ids, its pictures (picture, grid, count) and the M-RoPE positions of the whole row."""
         prepared = {}
 
         def prep(img):
@@ -244,14 +242,20 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
                 prepared[key] = self._planned(img)
             return prepared[key]
 
-        expanded, lens, plans = [], [], []
+        expanded, plans = [], []
         for (ids, _), imgs in zip(rows, row_images):
             pp = [prep(i) for i in imgs]
             e = self._expand(ids, [p[2] for p in pp])
             expanded.append(e)
-            lens.append(len(e))
             plans.append((pp, mrope_positions(e, self.image_token_id, [p[1] for p in pp], self.merge)))
         self.refuse_over_window([(e, lab) for e, (_, lab) in zip(expanded, rows)])
+        return expanded, plans
+
+    def _prefix_state(self, rows, prefix, row_images, plans, state_n, state_ids=None):
+        """(the shared prefix's cache, its expanded ids, whether it came from the prefix cache, the time it took): the
+        state's pictures and text, read once or taken from the cache by the expanded ids and the pictures' content."""
+        if any(ids[:prefix] != rows[0][0][:prefix] for ids, _ in rows):
+            raise ValueError("the rows do not share their first `prefix` tokens")
         t0 = time.perf_counter()
         state_pp = plans[0][0][:state_n] if rows else []
         pre = self._expand(rows[0][0][:prefix], [p[2] for p in state_pp])
@@ -265,7 +269,16 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
                 self._feed_images(pre, base, state_pp, plans[0][1][:, : len(pre)])
                 if cache is not None:
                     cache.put(pre, base, 0, salt=salt)
-        prefix_ms = (time.perf_counter() - t0) * 1000
+        return base, pre, hit, (time.perf_counter() - t0) * 1000
+
+    def _score_images(self, rows, prefix, row_images, state_n, state_ids=None):
+        """[(label log-probabilities float64, hidden state float32)] per row, the prompts' expanded lengths, the
+        prefix's time, whether it came from the cache, the expanded prefix's length. `row_images[i]`: row i's pictures,
+        the state's first."""
+        mx = self._mx
+        expanded, plans = self._plan_rows(rows, row_images)
+        lens = [len(e) for e in expanded]
+        base, pre, hit, prefix_ms = self._prefix_state(rows, prefix, row_images, plans, state_n, state_ids)
         out = []
         for e, (ids, lab), (pp, pos) in zip(expanded, rows, plans):
             if e[: len(pre)] != pre:
@@ -280,6 +293,61 @@ class MLXQwenImageLettersEngine(QwenImageRequests, MLXLettersEngine):
                 lp -= np.log(np.exp(lp).sum())
             out.append((lp, np.array(h.astype(mx.float32))))
         return out, lens, prefix_ms, hit, len(pre)
+
+    def _generate_images(self, rows, prefix, row_images, state_n, state_ids, max_tokens, top):
+        """Greedy text for each row: [(chosen token, [(token, log-probability), ...]), ...] per row, the tokens as the
+        tokenizer names them and `top` candidates at every step (the log-softmax over the whole vocabulary). Each row
+        continues from the shared prefix's cache; its generated tokens are text, at the position after the largest of
+        the prompt's (M-RoPE), one more at every step. Stops at the end-of-turn token."""
+        mx = self._mx
+        expanded, plans = self._plan_rows(rows, row_images)
+        base, pre, hit, _ = self._prefix_state(rows, prefix, row_images, plans, state_n, state_ids)
+        stops = {i for i in (self.tok.eos_token_id, self.tok.convert_tokens_to_ids("<|im_end|>")) if i is not None}
+        name = self.tok.convert_ids_to_tokens
+        gens = []
+        for e, (pp, pos) in zip(expanded, plans):
+            if e[: len(pre)] != pre:
+                raise ValueError("a row's expanded prefix differs from the shared one")
+            cache = copy_cache(base)
+            h = self._feed_images(e[len(pre) :], cache, pp[state_n:], pos[:, len(pre) :])
+            at = int(pos[:, -1].max()) + 1
+            steps = []
+            for k in range(max_tokens):
+                z = self._head(h[None])[0].astype(mx.float32)
+                lp = np.array(z - mx.logsumexp(z), dtype=np.float64)
+                best = np.argsort(-lp, kind="stable")[:top]
+                steps.append((name(int(best[0])), [(name(int(i)), float(lp[i])) for i in best]))
+                if int(best[0]) in stops or k == max_tokens - 1:
+                    break
+                h = self._feed_images([int(best[0])], cache, [], np.full((3, 1), at, dtype=np.int32))
+                at += 1
+            gens.append(steps)
+        return gens, [len(e) for e in expanded], [len(pre)] * len(rows)
+
+    def generate_rows(
+        self, rows, adapter=None, row_mm=None, row_mm_uuids=None, max_tokens=32, top=20, prefix=None, **_
+    ):
+        """Greedy text for each token row (the vLLM engine's `generate_rows`, for Box): at most `max_tokens` new tokens
+        with the `top` highest log-probabilities at every step. `row_mm`: per row {"image": [PIL images]} (the state's
+        first); `prefix`: the sent length of the prefix the rows share, whose cache entry is kept and reused."""
+        if adapter:
+            raise ValueError("the MLX engine serves no adapters")
+        t0 = time.perf_counter()
+        rows = [(list(ids), ()) for ids in rows]  # (ids, labels) as the scoring path has them; no labels here
+        row_images = [list((m or {}).get("image") or []) for m in (row_mm or [None] * len(rows))]
+        prefix = prefix or 0
+        state_n = rows[0][0][:prefix].count(self.image_token_id)
+        state_ids = list((row_mm_uuids[0] or {}).get("image") or [])[:state_n] if row_mm_uuids else None
+        gens, lens, cached = guarded(
+            self, self._generate_images, rows, prefix, row_images, state_n, state_ids, max_tokens, top
+        )
+        self._mx.clear_cache()
+        return gens, {
+            "generate_ms": (time.perf_counter() - t0) * 1000,
+            "generated_tokens": [len(g) for g in gens],
+            "cached_tokens": cached,
+            "engine_prompt_tokens": lens,
+        }
 
     # ---- the engine interface ---------------------------------------------------------------------
 

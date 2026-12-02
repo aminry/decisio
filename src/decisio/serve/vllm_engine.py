@@ -2068,11 +2068,12 @@ def resolve_pad_policy(backend, pad_policy=None):
 
 
 def resolve_images(args) -> int | None:
-    """`--images` and `--image-budget`: the soft-token budget the engine reads images at (None with images off, and on
-    a base whose processor sizes a picture by its pixels), or ValueError for a server that cannot read images. Images
-    are read by the engine that reads text on the bases with an image route (`Family.image_route`): the Gemma bases
-    and Qwen3.5-4B, on the vLLM server and on a Mac (`--backend mlx`, decisio.serve.mlx_images and
-    decisio.serve.mlx_qwen_images), from a conversion that keeps the vision weights or with the base's vision add-on.
+    """`--images` and `--image-budget`: the soft-token budget the engine reads images at (None with images off; on
+    Qwen3.5-4B the most tokens a picture may take, the processor's upper pixel bound), or ValueError for a server that
+    cannot read images. Images are read by the engine that reads text on the bases with an image route
+    (`Family.image_route`): the Gemma bases and Qwen3.5-4B, on the vLLM server and on a Mac (`--backend mlx`,
+    decisio.serve.mlx_images and decisio.serve.mlx_qwen_images), from a conversion that keeps the vision weights or
+    with the base's vision add-on.
     The Qwen MoE base keeps `--image-model`, and a head-capable class of the 31B has no multimodal form yet on vLLM."""
     from decisio.families import read_config
     from decisio.serve import image_marks
@@ -2101,13 +2102,8 @@ def resolve_images(args) -> int | None:
     ):
         if given:
             raise ValueError(f"--images on does not combine with {flag}: one engine reads text and images")
-    if route == "qwen":
-        if budget is not None:
-            raise ValueError(
-                f"--image-budget is for the Gemma bases: {fam.key} reads each picture at its processor's own pixel "
-                "bounds (its tokens follow the picture's size)"
-            )
-        return None
+    if budget is None and route == "qwen":
+        budget = fam.image_budget  # Qwen's processor sizes a picture by its pixels: the budget is its upper bound
     if budget is None:
         budget = fam.image_budget or image_marks.DEFAULT_BUDGET
     if budget not in image_marks.BUDGETS:
@@ -3104,12 +3100,13 @@ def build_parser():
         "--image-budget",
         type=int,
         default=None,
-        help="with --images on (Gemma bases; Qwen3.5-4B sizes a picture's tokens by its pixels and refuses the "
-        "flag), the soft tokens one image may take: 70, 140, 280, 560 or 1120 (default 560 on "
-        "Gemma 4 12B, 280, the model's own, on Gemma 4 31B); an image is scaled to fill the budget, so a request "
-        "pays about this many tokens per image (docs/api.md has the table); on a base without a vision encoder, a "
-        "budget whose largest image block is longer than its sliding window is refused at start (1120 on Gemma 4 "
-        "12B, whose window is 1,024 tokens)",
+        help="with --images on, the soft tokens one image may take: 70, 140, 280, 560 or 1120 (default 560 on "
+        "Gemma 4 12B, 280, the model's own, on Gemma 4 31B, and the base's own on Qwen3.5-4B). On a Gemma base an "
+        "image is scaled to fill the budget, so a request pays about this many tokens per image; on Qwen3.5-4B the "
+        "budget is the most a picture may take (budget x 32 x 32 pixels, the processor's upper bound; a small "
+        "picture is not enlarged; docs/api.md has the tables). On a Gemma base without a vision encoder, a budget "
+        "whose largest image block is longer than its sliding window is refused at start (1120 on Gemma 4 12B, "
+        "whose window is 1,024 tokens)",
     )
     ap.add_argument(
         "--hide-index-keys",
@@ -3956,6 +3953,7 @@ def main():
             make = functools.partial(
                 MLXQwenImageLettersEngine,
                 vision_weights=args.vision_weights,
+                image_budget=args.image_budget,
                 max_images=args.max_images if args.max_images is not None else DEFAULT_MAX_IMAGES,
             )
         elif args.images == "on":
@@ -3986,6 +3984,7 @@ def main():
 
             make = functools.partial(
                 QwenImageLettersEngine,
+                image_budget=args.image_budget,
                 max_images=args.max_images if args.max_images is not None else DEFAULT_MAX_IMAGES,
             )
         elif args.images == "on":
