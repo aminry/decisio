@@ -62,8 +62,8 @@ def _reference(lp, h, y, keys, served, g):
 def test_l1_parity_with_the_reference_procedure():
     d = np.load(READOUTS / "banking77_examples.npz")
     rng = np.random.default_rng(7)
-    # the first 20 of the 77 intents, 10 examples each (200): every fold still fits a head (10 or more options, 2 or more
-    # of each in the training folds), at about a tenth of the cost of all 770 (the test took 382 s on a hosted runner)
+    # the first 20 of the 77 intents, 10 examples each (200): every fold still fits a head (10 or more options, 2 or
+    # more of each in the training folds), at about a tenth of the cost of all 770 (382 s on a hosted runner)
     keep = np.flatnonzero(d["y"] < INTENTS)
     pick = keep[rng.permutation(len(keep))]
     lp, h, y = d["lp"][pick][:, :INTENTS], d["h"][pick], d["y"][pick].copy()
