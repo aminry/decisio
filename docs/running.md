@@ -499,6 +499,14 @@ Measured on one RTX PRO 6000 (96 GB) with vLLM 0.31.0, bf16, on 257 image questi
   - The longest text is the base's ceiling, 32,768 tokens, which `/health` reports as `max_model_len`; the weights take 7.94 GiB and the KV cache 73.78 GiB at the default share (2,174,560 tokens).
   - The first start, with the download: 124 s to install and 345 s to a ready server with empty compile caches; a second start with the weights cached took 180 s, and 245 s with `--images on`.
   - A new 512 by 512 picture (256 tokens) costs a median of 59 ms for one picture, 107 ms for four and 333 ms for sixteen in one request (medians of 10).
+- Accuracy by question type on 800 held-out questions of the training distribution (386 yes/no, 299 choice and 115 score), the tuned weights against `Qwen/Qwen3.5-4B`, read in bf16 on 2026-11-26 (`runs/2026-12-01_mini-docs-measurements/accuracy/`); the tuned model at the calibrated flavor's temperatures (choice 1.337, yes/no and score 1.861) and the base at its own, 1.0; ECE over 15 bins:
+
+  | | All | Choice | Yes/no | Score |
+  | --- | ---: | ---: | ---: | ---: |
+  | Decisio-mini-4b-v1, accuracy | 80.9% | 75.3% | 88.6% | 69.6% |
+  | Qwen3.5-4B, accuracy | 54.0% | 52.2% | 62.2% | 31.3% |
+  | Decisio-mini-4b-v1, calibration error | 3.0 | 4.9 | 5.3 | 11.9 |
+  | Qwen3.5-4B, calibration error | 12.0 | 8.1 | 16.3 | 17.6 |
 
 ## Flavors
 

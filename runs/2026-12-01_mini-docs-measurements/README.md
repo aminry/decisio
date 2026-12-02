@@ -21,3 +21,7 @@ The first start was timed in a fresh Python 3.12 environment with an empty Huggi
 ## The calibrated build against the commit build
 
 28 answers (6 texts, 5 pictures; 3 and 2 questions each) read by the commit build and the calibrated build one after the other under `--backend mlx --images on`: the same top answer on all 28; the calibrated choice and score probabilities equal the commit build's raised to the ratio of the temperatures (1.623/1.337 and 2.216/1.861) and renormalised, with no difference above 1e-4, and the yes/no answers are the same except where the commit rule moved a probability to 0.20 or 0.80.
+
+## Accuracy by question type (`accuracy/`)
+
+`scripts/per_type.py` reads the per-item option log-probabilities of the tuned weights and of `Qwen/Qwen3.5-4B` on the 800 held-out questions (types from the set's key file), applies the flavor's temperatures and computes accuracy and ECE (15 bins) by type; `accuracy/per_type.json` holds the output, the set's hashes and the reads' date.
