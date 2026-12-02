@@ -1,0 +1,29 @@
+{
+ "calib_items": 342,
+ "report_items": 358,
+ "knots": 74,
+ "S": {
+  "n": 207,
+  "ece_uncalibrated": 0.1489,
+  "ece_calibrated": 0.1413,
+  "present_ece_uncalibrated": 0.1823,
+  "present_ece_calibrated": 0.104,
+  "hit_rate": 0.4541
+ },
+ "R": {
+  "n": 151,
+  "ece_uncalibrated": 0.3683,
+  "ece_calibrated": 0.169,
+  "present_ece_uncalibrated": 0.3683,
+  "present_ece_calibrated": 0.169,
+  "hit_rate": 0.8675
+ },
+ "all": {
+  "n": 358,
+  "ece_uncalibrated": 0.2383,
+  "ece_calibrated": 0.0323,
+  "present_ece_uncalibrated": 0.265,
+  "present_ece_calibrated": 0.0521,
+  "hit_rate": 0.6285
+ }
+}

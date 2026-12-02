@@ -623,3 +623,49 @@ The image temperature fitted on the calibration half is 0.801 for the placed lay
 - A tuned model other than the tuned 12B has not been measured on images.
 - Images are not served with registered tasks, intent heads or thinking when unsure (`docs/api.md`).
 - The text figures of sections 3 to 9 were measured without pictures; 10.6 says how far a text request moves on a server started with `--images on`.
+
+### 10.12 Qwen3.5-4B: the image budget and Box
+
+`tachara-ai/Decisio-mini-4b-v1` (revision `d3e06bf4`, bf16) and its base `Qwen/Qwen3.5-4B` started with `--images on --image-budget B --max-images 4` (the models of 10.1 to 10.11 are the Gemma ones).
+The budget is the most tokens one picture may take, as the processor's upper pixel bound (B x 1,024 pixels, `docs/api.md`).
+One RTX PRO 6000 (96 GB), vLLM 0.31.0, one request at a time, compile caches cleared at each start; the same reads on one Apple M5 Pro (64 GB) through the 8-bit conversion with its bf16 tower.
+The sets are the 257 image decision questions of `runs/2026-11-30_qwen35-4b-images`, the reporting half of the Box items of 10.1 (S 207, R 151), and the first 200 rows of the DecisionIndex public vision suite (kit 25c6ec7b, edition 0.3, 11 sets, 18 or 19 rows each; the kit's own scorer, one request at a time through `/v1/systemone`), whose pictures the kit caps at 1.6 megapixels.
+
+**What the budget does** (Decisio-mini-4b-v1, vLLM; the last column is the Mac). The run record is `runs/2026-12-01_qwen35-4b-budget-box`.
+
+| Budget | Accuracy, 257 questions | Log loss | ECE | Tokens per question, median / largest | DI rows, accuracy | DI index (200 rows) | DI rows, tokens median / largest | Time per question, median (Mac) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 70 | 89.88% | 0.331 | 0.046 | 137 / 160 | 58.5% | 45.0 | 158 / 644 | 63 ms (208 ms) |
+| 140 | 90.66% | 0.302 | 0.035 | 202 / 226 | 67.5% | 57.5 | 220 / 712 | 65 ms (262 ms) |
+| 280 | 90.66% | 0.295 | 0.039 | 332 / 362 | 72.0% | 62.3 | 352 / 950 | 66 ms (343 ms) |
+| 560 | 89.49% | 0.308 | 0.045 | 602 / 636 | 73.5% | 64.7 | 612 / 1,504 | 74 ms (530 ms) |
+| 1,120 | 89.88% | 0.309 | 0.033 | 796 / 1,185 | 76.0% | 67.7 | 903 / 2,583 | 80 ms (677 ms) |
+
+- The 257 questions are small pictures, mostly 512 by 512: they are read at 256 tokens from 560 up, and the differences between the rows are inside the noise (intervals of about 3 points). The DecisionIndex rows are photographs, charts and screenshots, where the budget matters: the index of these 200 rows rises from 45.0 at 70 to 67.7 at 1,120. The default for the 4B is 1,120.
+- Server start: 235 to 245 s at 70 to 280 and 395 to 401 s at 560 and 1,120 (the vision profile of the largest picture); GPU memory after the start is 87.2 to 87.3 GB at every budget (the KV cache takes what is left of the card).
+- First-read latency on the card with generated 512 by 512 pictures: at 1,120, 65, 111 and 386 ms for 1, 4 and 16 pictures.
+- The Mac against the card, same budget and questions: the same top answer on 99.6% (1,120), 98.8% (560), 98.1% (280), 96.1% (140) and 98.8% (70), mean absolute probability difference 0.011 to 0.015 (the largest single difference 0.60, a near-tie).
+- Before the budget the 4B read a picture at up to 16,384 tokens; 1,120 caps it at 1,146,880 pixels, so a 1,920 by 1,080 picture is read at 1,100 tokens instead of 2,040.
+
+**Box.**
+
+| measure | n | 4B at 1,120 | 4B at 560 | 4B at 280 | Qwen3.5-4B base, 560 | 12B base, 560 | 12B base, 280 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| S mean IoU | 175 | 0.632 | 0.595 | 0.542 | 0.615 | 0.925 | 0.862 |
+| S IoU >= 0.5 | 175 | 0.674 | 0.634 | 0.537 | 0.640 | 0.989 | 0.920 |
+| S IoU >= 0.75 | 175 | 0.446 | 0.400 | 0.343 | 0.423 | 0.954 | 0.863 |
+| S edge MAE | 175 | 0.042 | 0.045 | 0.051 | 0.044 | 0.007 | 0.014 |
+| S absent-target AUROC, Box `confidence` | 32 absent | 0.832 | 0.825 | 0.776 | 0.802 | 0.973 | 0.972 |
+| R mean IoU | 151 | 0.786 | 0.781 | 0.775 | 0.803 | 0.828 | 0.818 |
+| R IoU >= 0.5 | 151 | 0.868 | 0.868 | 0.868 | 0.874 | 0.868 | 0.861 |
+| R IoU >= 0.75 | 151 | 0.722 | 0.728 | 0.715 | 0.748 | 0.801 | 0.815 |
+| R edge MAE | 151 | 0.031 | 0.031 | 0.032 | 0.029 | 0.027 | 0.031 |
+
+- On photographs the 4B is where the 12B is at IoU 0.5 (0.868 against 0.868), and a little below it on tight boxes (IoU 0.75: 0.72 against 0.80). On generated scenes it is far below, 0.63 mean IoU against 0.93: there a shape has to be told from distractors of its colour or form, or found by its position, its size or a picture of it.
+- The base model reads the same as the tuned one (within 0.02 on S and R, in both directions): the tuning on text neither helped nor hurt grounding. The calibrated repository (the same weights) gives the same boxes.
+- The budget helps on scenes (0.54 at 280, 0.60 at 560, 0.63 at 1,120) and not on photographs.
+- `confidence` is the uncalibrated product of 10.3. Its ECE on all 358 reporting items is 0.253 at 1,120 and 0.039 through a map fitted on the 342 calibration items (isotonic, `decisio.readout.box.fit_confidence_map`; 0.235 to 0.045 at 560 and 0.238 to 0.032 at 280). On the generated scenes alone the calibrated ECE is 0.12 and on the photographs 0.15: the map is right on average and not in each part. No map ships with the model yet.
+- Estimator: the exact digit tree covered a third of the probability mass at its 64-decode cap (mean 0.34), because this model's first digits are spread, so the check of 10.9 does not hold for it; the served estimator's mean difference from the tree is 0.045 and the greedy value's 0.040. On the 50 items the greedy value's mean IoU was 0.60, the served estimator's 0.59 and the partial tree's 0.50: the expectation over digits is no better than the greedy read on this model.
+- The Mac writes the same boxes: 93.9% of its 358 boxes (4B, 560) agree with the card's at IoU 0.5 or more, the mean edge difference is 0.0085, and the two are right on 241 and 242 of the 326 items whose target is present.
+
+**How the Box is asked.** The instruction is Qwen's own, "Locate X, output its bbox coordinates using JSON format.", with the reply forced to start inside its `bbox_2d` list, x first on a 0-1000 grid. The turn puts the pictures first and has no system turn: on 24 calibration items the mean IoU was 0.78 to 0.80 so, 0.75 with the system turn and 0.51 to 0.53 with a label ("photo:") before the picture, whether the fence and list were forced or written by the model.

@@ -1,0 +1,121 @@
+{
+ "tuned_b1120": {
+  "images": {
+   "answered": 257,
+   "acc": 90.27,
+   "acc_S": 92.86,
+   "acc_R": 88.68,
+   "acc_noul": 96.46,
+   "acc_choice": 87.07,
+   "acc_score": 78.57,
+   "log_loss": 0.3053,
+   "ece15": 0.0311,
+   "image_tokens_median": null,
+   "image_tokens_max": null,
+   "wall_ms_median": 677.1,
+   "input_tokens_median": 796.0,
+   "input_tokens_max": 1185
+  },
+  "startup_s": "15",
+  "footprint": "Physical footprint:         8.4G\nPhysical footprint (peak):  10.9G"
+ },
+ "tuned_b140": {
+  "images": {
+   "answered": 257,
+   "acc": 92.22,
+   "acc_S": 96.94,
+   "acc_R": 89.31,
+   "acc_noul": 96.46,
+   "acc_choice": 87.93,
+   "acc_score": 92.86,
+   "log_loss": 0.2898,
+   "ece15": 0.0543,
+   "image_tokens_median": null,
+   "image_tokens_max": null,
+   "wall_ms_median": 261.7,
+   "input_tokens_median": 202.0,
+   "input_tokens_max": 226
+  },
+  "startup_s": "16",
+  "footprint": "Physical footprint:         8.2G\nPhysical footprint (peak):  9.5G"
+ },
+ "tuned_b280": {
+  "images": {
+   "answered": 257,
+   "acc": 91.05,
+   "acc_S": 95.92,
+   "acc_R": 88.05,
+   "acc_noul": 97.35,
+   "acc_choice": 85.34,
+   "acc_score": 89.29,
+   "log_loss": 0.2849,
+   "ece15": 0.0525,
+   "image_tokens_median": null,
+   "image_tokens_max": null,
+   "wall_ms_median": 342.7,
+   "input_tokens_median": 332.0,
+   "input_tokens_max": 362
+  },
+  "startup_s": "15",
+  "footprint": "Physical footprint:         8.2G\nPhysical footprint (peak):  10.2G"
+ },
+ "tuned_b560": {
+  "images": {
+   "answered": 257,
+   "acc": 89.88,
+   "acc_S": 92.86,
+   "acc_R": 88.05,
+   "acc_noul": 96.46,
+   "acc_choice": 86.21,
+   "acc_score": 78.57,
+   "log_loss": 0.3024,
+   "ece15": 0.0359,
+   "image_tokens_median": null,
+   "image_tokens_max": null,
+   "wall_ms_median": 530.5,
+   "input_tokens_median": 602.0,
+   "input_tokens_max": 636
+  },
+  "startup_s": "15",
+  "footprint": "Physical footprint:         8.3G\nPhysical footprint (peak):  10.6G"
+ },
+ "tuned_b560_nas_partial": {
+  "images": {
+   "answered": 257,
+   "acc": 89.88,
+   "acc_S": 92.86,
+   "acc_R": 88.05,
+   "acc_noul": 96.46,
+   "acc_choice": 86.21,
+   "acc_score": 78.57,
+   "log_loss": 0.3024,
+   "ece15": 0.0359,
+   "image_tokens_median": null,
+   "image_tokens_max": null,
+   "wall_ms_median": 509.4,
+   "input_tokens_median": 602.0,
+   "input_tokens_max": 636
+  },
+  "startup_s": "53"
+ },
+ "tuned_b70": {
+  "images": {
+   "answered": 257,
+   "acc": 90.27,
+   "acc_S": 96.94,
+   "acc_R": 86.16,
+   "acc_noul": 91.15,
+   "acc_choice": 87.07,
+   "acc_score": 100.0,
+   "log_loss": 0.3352,
+   "ece15": 0.0477,
+   "image_tokens_median": null,
+   "image_tokens_max": null,
+   "wall_ms_median": 207.9,
+   "input_tokens_median": 137.0,
+   "input_tokens_max": 160
+  },
+  "startup_s": "16",
+  "footprint": "Physical footprint:         8.2G\nPhysical footprint (peak):  9.1G"
+ }
+}

@@ -82,7 +82,11 @@ What differs:
 - **The picture comes first.** The Box turn puts the state's pictures at the start of the turn and the state's text after them (each picture named "[image N]" there), with no system turn: this model finds an object about 0.28 mean IoU better so than with the state's words before the picture, which is how a request with a label such as `photo: PHOTO` would otherwise read.
   The presence read beside it is the decision route's own prompt.
 - **No "absent" reply.** The model never writes `null` for a box, because its reply starts inside the list the server wrote; an absent target gets a box and a low `confidence` (the presence read), never the whole image at 0.0.
-  Pair a Box with a noul question for "is it there" ({ABSENT_NOTE}).
-- **Accuracy.** {QWEN_BOX_NOTE}
-- **Large pictures.** `--image-budget` is the most tokens a picture may take, so a small object in a large picture is read at what the budget allows: 1120 reads about twice the detail of 280 per side.
+  Pair a Box with a noul question for "is it there"; the Box's own `confidence` separates present from absent targets with an AUROC of 0.83 on the generated scenes (Gemma 4 12B: 0.97).
+- **Accuracy: clearly below Gemma 4 12B on generated scenes, close on photographs.** Decisio-mini-4b-v1 at `--image-budget` 1120, vLLM: on generated scenes, mean IoU 0.63 and 67% of boxes at IoU 0.5 or more (Gemma 4 12B at 560: 0.93 and 99%); on real photographs, 0.79 and 87% (12B: 0.83 and 87%).
+  Decide by the picture: a photograph of an everyday object is found about as well as by the 12B, a small shape among distractors or on a form is found much less well.
+  The base model, Qwen3.5-4B, reads the same (0.62 and 64% on scenes, 0.80 and 87% on photographs at 560), so the tuning did not move it.
+  The numbers, the other budgets, the confidence's calibration and the comparison are in `EVAL_CARD.md` section 10.12.
+- **Time.** A Box question on the 4B took 0.43 s on a card (budget 560) and 6.9 s on a Mac, one per request.
+- **Large pictures.** `--image-budget` is the most tokens a picture may take (1120 unless set), so a small object in a large picture is read at what the budget allows: 1120 reads about twice the detail of 280 per side.
 

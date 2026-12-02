@@ -1,0 +1,19 @@
+{
+ "items": 50,
+ "answered": 50,
+ "coordinates": 200,
+ "fast_vs_exact": {
+  "mean": 0.045115499999999996,
+  "p99": 0.4085,
+  "max": 0.4639
+ },
+ "greedy_vs_exact": {
+  "mean": 0.040473499999999996,
+  "p99": 0.47840000000000005,
+  "max": 0.5284
+ },
+ "tree_mass_mean": 0.339069,
+ "decodes_mean": 62.64,
+ "errors": [],
+ "rule_fast": "FAIL"
+}

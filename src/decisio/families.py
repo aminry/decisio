@@ -370,7 +370,7 @@ QWEN35_4B = Family(
     # pictures as one engine, each picture at the processor's own pixel bounds; the head-capable class has a multimodal
     # form, so a server with images on keeps the intent head for its text requests. A picture is read at no more than
     # `image_budget` tokens (the processor's upper pixel bound, budget x 32 x 32), unless --image-budget says otherwise
-    image_budget=560,
+    image_budget=1120,
     image_route="qwen",
     image_classes={"text-only": None, "hidden-readout": "DecisioQwen3_5ImageHiddenReadout"},
     # --backend mlx --images on: the vision tower for an MLX conversion made for text, kept beside the 8-bit

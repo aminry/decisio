@@ -230,7 +230,7 @@ An adapter keeps its own temperatures.
 Qwen3.5-4B and the models tuned from it (`tachara-ai/Decisio-mini-4b-v1` on vLLM, its `-mlx8-calibrated` conversion on a Mac) read the pictures of a request with the engine that reads its text, under the rules of [Images on Gemma 4](#images-on-gemma-4---images-on): every encoding works, an image stands where its reference stands, a state's image is in the shared prefix and a question's own image in that question alone, and the prompt is the text route's (system turn, header layout, answer slot, label forms) with the image tokens added.
 What differs:
 
-- **What an image costs.** `--image-budget` sets the most tokens one picture may take: 70, 140, 280, 560 or 1120, as on the Gemma bases (default {DEFAULT}, [running.md](running.md#images-on-qwen35-4b---images-on) has the measurement).
+- **What an image costs.** `--image-budget` sets the most tokens one picture may take: 70, 140, 280, 560 or 1120, as on the Gemma bases (default 1120, [running.md](running.md#images-on-qwen35-4b---images-on) has the measurement).
   Qwen's processor resizes a picture, keeping its proportions, to sides that are multiples of 32 pixels, and each 32 by 32 block is one token; a start and an end token wrap them.
   The budget sets the processor's upper bound, the budget times 1,024 pixels, so a larger picture is scaled down to fit it; unlike Gemma's, this processor does not enlarge a small picture to fill the budget (a picture is read at 64 tokens at the least, 256 by 256 pixels).
   `/health` reports the budget (`images.budget`) and the bounds in pixels (`images.pixels`: `min`, `max` and `per_token`, 1,024).
