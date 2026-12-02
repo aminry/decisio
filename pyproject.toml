@@ -42,7 +42,7 @@ dependencies = [
 serve = ["vllm==0.31.0; sys_platform == 'linux'"]
 # the benchmark stage (benchmarks/): the conformance client and the HTTP drivers; the JevBench harness and the
 # Decision Index kit are fetched at pinned commits by benchmarks/fetch_harnesses.sh
-bench = ["httpx>=0.28", "typesafe-sdk==0.7.5"]
+bench = ["httpx>=0.28", "typesafe-sdk==0.7.6"]
 # the shared task store (--task-store): object storage through obstore (S3-compatible stores, GCS, Azure)
 task-store = ["obstore>=0.12"]
 # the opt-in fast table for a fixed-option task (`"fast_table": true`): a sentence encoder (the model's published ONNX
@@ -58,16 +58,16 @@ dev = ["gguf>=0.19", "httpx>=0.28", "httpx2>=2.13", "obstore>=0.12", "pytest==9.
 gguf = ["gguf>=0.19"]
 # Apple silicon: the MLX engine (decisio.serve.mlx_engine, `--backend mlx`), the text route on a Mac
 mlx = [
-    "mlx==0.32.4; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx==0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "mlx-lm==0.32.2; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 # Apple silicon with images (`--backend mlx --images on`, Gemma 4): the MLX extra and mlx-vlm, which holds the Gemma 4
 # vision embedder; decisio.serve.mlx_images calls its language model itself (mlx-vlm's own call does not pass the image
 # token types on, docs/design/mlx-backend.md)
 mlx-images = [
-    "mlx==0.32.4; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx==0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "mlx-lm==0.32.2; sys_platform == 'darwin' and platform_machine == 'arm64'",
-    "mlx-vlm==0.8.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-vlm==0.8.1; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 
 [project.urls]
