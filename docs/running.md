@@ -41,7 +41,7 @@ uv run python -m decisio.serve.vllm_engine
   `legacy` is the earlier layout, every image at the start of the turn and visible to every question; it is deprecated and removed in a later release.
   With it every image response carries `Deprecation` and `Warning` headers and the server logs a warning at start and once for every 1,000 such requests.
   The Qwen route's measured figures were taken on the legacy layout and are not yet measured on the placed one.
-  Box questions need a Gemma base: on the Qwen base they are refused with 400.
+  Box questions need a Gemma base or Qwen3.5-4B with `--images on`: on the Qwen MoE base they are refused with 400.
 - `--image-model` adds a second engine on the same card for requests that carry images. The two engines default to the shares they were measured with, 0.47 for the text engine and 0.49 for the image engine (`EVAL_CARD.md` section 1); a pair that cannot fit, such as the text engine given at 0.90 beside the image engine's default, is refused at start, before either is loaded; the start prints the shares it uses (`ENGINE SHARES`). `--one-engine` serves both routes from the image engine alone, at `--gpu-memory-utilization`.
 - The image engine loads its checkpoint at a pinned revision, as the text engine does.
   `--image-model-revision` gives it; without it, an image model that is a base's own checkpoint (such as `Qwen/Qwen3.6-35B-A3B-FP8`) takes that base's pinned revision, and any other checkpoint is read at its hub head.
@@ -737,7 +737,7 @@ uv run python -m decisio.serve.vllm_engine --backend mlx --base tachara-ai/Decis
 - The prefix cache keeps a state together with its pictures, so a later request with the same state and pictures reads from it.
 - The server sizes MLX's memory limit from the weights, the base's working set with images, the cache limit and the prefix cache, and refuses to start, with the numbers, when they do not fit.
   The engine clears MLX's buffer cache after every request with pictures.
-- Box is not served on a Mac yet: a request for it is refused with a 400 that says so, and `/health` reports `images.box` as false.
+- Box is not served on a Mac with a Gemma base yet: a request for it is refused with a 400 that says so, and `/health` reports `images.box` as false (Qwen3.5-4B answers it on a Mac, [below](#qwen35-4b-on-a-mac)).
 - The figures below are from one Apple silicon Mac with 64 GB, measured through the Mac server; no other Mac has been tried.
 
 Measured through the Mac server on one Apple silicon Mac with 64 GB, at budget 280 unless said:
@@ -1143,7 +1143,7 @@ curl http://localhost:11434/v1/systemone -H 'Content-Type: application/json' -d 
   On 40 requests of three questions, the base's `q8_0` chose decisio's answer for 87.5% of the measured question.
 - **More than 68 options:** the option letters past the 68th are llama.cpp's codes, not decisio's; the readout stays consistent with what the prompt shows (30 questions of 77 options: the same answer as decisio for all of them at `q8_0`).
 - **Label forms:** decisio adds the probability of " A" to that of "A"; Ollama reads "A".
-- **Images:** a request's images go before the state, not at their places in it; an image is not limited to one question; there is no Box question.
+- **Images:** a request's images go before the state, not at their places in it; an image is not limited to one question; there is no Box question and no image budget.
   Ollama reads an image near its own resolution, from about 80 tokens (a small image) to 487 (1,200 pixels and larger), where decisio's 12B reads every image at its budget of 560.
 - **What decisio does that Ollama does not:** the commit flavor, thinking, read twice, tasks, abstention and the fast table.
 

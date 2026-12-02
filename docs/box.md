@@ -5,7 +5,7 @@
 
 A Box question finds where something is in an image and answers with one box.
 Use it to crop the part of a photo that matters, to point a person at it, or to check that a thing sits where the state says it does.
-It runs on a Gemma server started with `--images on`; the wire is in [api.md](api.md#box-questions).
+It runs on a Gemma server or a Qwen3.5-4B server (`tachara-ai/Decisio-mini-4b-v1` included) started with `--images on`; the wire is in [api.md](api.md#box-questions), and what is different on Qwen3.5-4B is [below](#box-on-qwen35-4b).
 
 ## Asking
 
@@ -60,14 +60,29 @@ Until a calibration for the served model is loaded (`--box-confidence FILE`, or 
 
 An image is read at a fixed number of pieces (`--image-budget`), so a large image gives each object fewer.
 A small object in a large image is found better when you crop the image to the region first and ask again in the crop; the fractions then refer to the crop.
-A higher `--image-budget` (560) spends more tokens per image and helps in the same way.
+A higher `--image-budget` (560 on a Gemma base, 1120 on Qwen3.5-4B) spends more tokens per image and helps in the same way.
 
 ## Limits
 
 - One box per question, never none: a target the model calls absent is answered by the whole image at confidence 0.
-- Not served with two orders, abstention, a task, or a request that asks for `"layout": "header"`; the server needs `--images on` on a Gemma base (not `--image-model`, not the MLX backend).
+- Not served with two orders, abstention, a task, or a request that asks for `"layout": "header"`; the server needs `--images on` on a Gemma base on vLLM, or on Qwen3.5-4B on vLLM or on a Mac (not `--image-model`, and not the MLX backend with a Gemma base).
 - A Box question is always read under the plain layout, whatever the server's default, so a request without `"layout"` is answered on a Gemma base too.
 - A request that mixes a Box with other questions on a server whose layout is the header one reads the state twice: once for the other questions under the header layout, and once for the Box questions and their presence reads under the plain layout.
   The `x-decisio-prompt` header reports the layout of the other questions, and `timing.box.layout` says `plain`.
 - A Box question writes up to 32 tokens, so it costs more than a noul or choice question; several Box questions of one request run as one batch on the cached prefix of the state.
-- How accurate the boxes are, how well the confidence tracks them and what a Box costs in time are measured in `EVAL_CARD.md` section 10 (10.3 and 10.7); the confidence is uncalibrated until a calibration is loaded, as above.
+- How accurate the boxes are, how well the confidence tracks them and what a Box costs in time are measured in `EVAL_CARD.md` section 10 (10.3 and 10.7; Qwen3.5-4B's is 10.12); the confidence is uncalibrated until a calibration is loaded, as above.
+
+## Box on Qwen3.5-4B
+
+Qwen3.5-4B and the models tuned from it (`tachara-ai/Decisio-mini-4b-v1`) answer Box questions on vLLM and on a Mac, with the same wire, headers, confidence and refusals as on the Gemma bases.
+What differs:
+
+- **The model's own words.** It is asked in Qwen's grounding format, `{"bbox_2d": [x_min, y_min, x_max, y_max], "label": ...}` in a json fence, x first, on a 0-1000 grid (Gemma's is y first); the server writes the fence, the list and the key and the model writes the four numbers, one greedy generation of at most 32 tokens.
+  The numbers are fractions of the picture you sent: the processor's resize, to sides that are multiples of 32 pixels, stretches the picture and the grid with it, so a box in the model's grid is the same box in yours, whatever the size; a picture you padded is the picture it reads.
+- **The picture comes first.** The Box turn puts the state's pictures at the start of the turn and the state's text after them (each picture named "[image N]" there), with no system turn: this model finds an object about 0.28 mean IoU better so than with the state's words before the picture, which is how a request with a label such as `photo: PHOTO` would otherwise read.
+  The presence read beside it is the decision route's own prompt.
+- **No "absent" reply.** The model never writes `null` for a box, because its reply starts inside the list the server wrote; an absent target gets a box and a low `confidence` (the presence read), never the whole image at 0.0.
+  Pair a Box with a noul question for "is it there" ({ABSENT_NOTE}).
+- **Accuracy.** {QWEN_BOX_NOTE}
+- **Large pictures.** `--image-budget` is the most tokens a picture may take, so a small object in a large picture is read at what the budget allows: 1120 reads about twice the detail of 280 per side.
+
