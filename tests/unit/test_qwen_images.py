@@ -356,6 +356,7 @@ def test_q9_the_budget_is_the_processors_upper_pixel_bound():
         budget_bounds(100, 65_536)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("budget", marks.BUDGETS)
 def test_q9_a_picture_takes_at_most_the_budget_and_the_arithmetic_is_the_processors(engine, budget):
     from decisio.serve.qwen_images import budget_bounds
@@ -383,6 +384,7 @@ def test_q9_a_picture_takes_at_most_the_budget_and_the_arithmetic_is_the_process
         engine._apply_budget(old)
 
 
+@pytest.mark.slow
 def test_q9_a_small_picture_is_not_enlarged_past_the_processors_lower_bound(engine):
     old = engine.image_budget
     try:
@@ -396,6 +398,7 @@ def test_q9_a_small_picture_is_not_enlarged_past_the_processors_lower_bound(engi
         engine._apply_budget(old)
 
 
+@pytest.mark.slow
 def test_q9_health_and_usage_follow_the_budget(engine):
     old = engine.image_budget
     try:
@@ -425,6 +428,7 @@ def url_of(w=96, h=96, seed=0):
 NOUL = {"q": {"type": "noul", "instructions": "Is it a mug?"}}
 
 
+@pytest.mark.slow
 def test_q10_every_encoding_reaches_the_engine(engine):
     client, _ = make_client(engine)
     engine.scored_rows.clear()
@@ -442,6 +446,7 @@ def test_q10_every_encoding_reaches_the_engine(engine):
     assert r2.json()["answers"] == r3.json()["answers"]  # the list and the multipart part are the same request
 
 
+@pytest.mark.slow
 def test_q10_the_limits_are_refused_with_their_reason(engine):
     client, _ = make_client(engine)
 
@@ -476,6 +481,7 @@ def test_q10_the_limits_are_refused_with_their_reason(engine):
         engine.max_images = old
 
 
+@pytest.mark.slow
 def test_q10_what_a_request_with_images_does_not_take(engine):
     client, _ = make_client(engine)
     b = {"state": "x IMG", "questions": NOUL, "assets": {"IMG": asset(64, 64)}}

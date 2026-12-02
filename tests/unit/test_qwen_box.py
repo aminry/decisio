@@ -34,6 +34,9 @@ from decisio.readout.letters import PromptFormat
 from decisio.serve import image_marks as marks
 from decisio.serve import vllm_engine as sv
 
+# every test here serves through the CPU stand-in, which loads a small model: the slow tier, the fast one being near its
+# time limit
+pytestmark = pytest.mark.slow
 MODEL = os.environ.get("DECISIO_IMAGE_TEST_MODEL", "Qwen/Qwen3.5-0.8B-Base")
 FORMAT = PromptFormat(tail="spaced", slot="template", variants="summed", system_prompt=True, layout="plain")
 
