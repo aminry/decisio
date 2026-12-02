@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.60.0](https://github.com/aminry/decisio/compare/v0.59.0...v0.60.0) (2026-12-02)
+
+
+### Features
+
+* **hub:** the tuned 4B on a Mac is served calibrated, Decisio-mini-4b-v1-mlx8-calibrated ([#589](https://github.com/aminry/decisio/issues/589)) ([8f56eb8](https://github.com/aminry/decisio/commit/8f56eb8f7462a2cb88e261b6edfed6fbbe94b6f1))
+* **images:** Qwen3.5-4B image budget and Box questions, on vLLM and on a Mac ([#592](https://github.com/aminry/decisio/issues/592)) ([ecb99b3](https://github.com/aminry/decisio/commit/ecb99b33428c9920fd389152b1006f73f79dd0a1))
+
 ## [0.59.0](https://github.com/aminry/decisio/compare/v0.58.1...v0.59.0) (2026-11-30)
 
 
