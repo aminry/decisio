@@ -152,7 +152,7 @@ An image in the state is in the prompt every question shares, so it is read from
 An image in a question's instructions or criteria is in that question's own part of the prompt only: no other question's prompt, tokens or `usage.input_tokens` carry it.
 The prefix is padded to the engine's block and ends after the state's last image, never inside it.
 `usage.input_tokens` is the request's text plus each image's tokens, the state's once and a question's own once.
-A `box` question is refused with 400 on this route ("Box questions are not answered on the --image-model route; serve a Gemma 4 base with --images on"); Box needs a Gemma base, and the Qwen base's grounding is not verified.
+A `box` question is refused with 400 on this route ("Box questions are not answered on the --image-model route; serve a Gemma 4 base or Qwen3.5-4B with --images on"); Box is read by the engine that reads text, on a Gemma base or Qwen3.5-4B, and the Qwen MoE base's grounding is not verified.
 
 Deprecated: the earlier layout of this route, every image at the start of the turn and so visible to every question, stays for a notice period as `--image-prompt legacy` and is removed in a later release (`docs/upgrading.md`).
 With it every response to a request with images carries `Deprecation: true` and `Warning: 299 - "..."` headers, and the server logs a warning when it starts and once for every 1,000 such requests.
@@ -221,31 +221,37 @@ An adapter keeps its own temperatures.
 - `layout` works with images here (it does not on the `--image-model` route).
 - No registered task (calibration, intent head, certificate, abstention threshold, fast table) is applied to a request with images; `task` is refused there; thinking when unsure is not served with images, and neither is a state cut with `over_limit: "truncate"`.
 - The server needs `--images on`, on the vLLM server with a Gemma base or Qwen3.5-4B, or on a Mac (`--backend mlx`) with a conversion that keeps the vision weights or the base's vision add-on; a server without it answers 400 and says how to start one.
-- On a Mac both Gemma bases read noul, choice and score questions about images as above; a conversion made for text, without the vision weights, takes the base's vision add-on, and Box is not served there yet (`images.box` is false in `/health`), and an adapter is refused as it is for text ([Images on a Mac](running.md#images-on-a-mac)).
+- On a Mac both Gemma bases read noul, choice and score questions about images as above; a conversion made for text, without the vision weights, takes the base's vision add-on, and Box is not served on the Gemma bases there yet (`images.box` is false in `/health`; Qwen3.5-4B answers it), and an adapter is refused as it is for text ([Images on a Mac](running.md#images-on-a-mac)).
 - Image sizes are not limited to System One's window; the scaling above applies to any size, up to the 20 MB and 20 megapixel limits.
-- Memory at start-up, text latency, first-read latency and how well each base reads images are measured in `EVAL_CARD.md` section 10; `/health` reports `images` (`enabled`, `budget`, `max_images`, and `box`: true when this server answers Box questions, false on a Mac).
+- Memory at start-up, text latency, first-read latency and how well each base reads images are measured in `EVAL_CARD.md` section 10; `/health` reports `images` (`enabled`, `budget`, `max_images`, and `box`: true when this server answers Box questions, false on a Mac with a Gemma base).
 
 ### Images on Qwen3.5-4B (`--images on`)
 
 Qwen3.5-4B and the models tuned from it (`tachara-ai/Decisio-mini-4b-v1` on vLLM, its `-mlx8-calibrated` conversion on a Mac) read the pictures of a request with the engine that reads its text, under the rules of [Images on Gemma 4](#images-on-gemma-4---images-on): every encoding works, an image stands where its reference stands, a state's image is in the shared prefix and a question's own image in that question alone, and the prompt is the text route's (system turn, header layout, answer slot, label forms) with the image tokens added.
 What differs:
 
-- **What an image costs.** There is no budget: Qwen's processor resizes a picture, keeping its proportions, to sides that are multiples of 32 pixels and an area between 65,536 and 16,777,216 pixels, and each 32 by 32 block is one token; a start and an end token wrap them.
-  `--image-budget` is refused on this base, and `/health` reports the bounds (`images.pixels`).
-  A large photo is expensive: shrink it before sending if its detail is not needed.
+- **What an image costs.** `--image-budget` sets the most tokens one picture may take: 70, 140, 280, 560 or 1120, as on the Gemma bases (default {DEFAULT}, [running.md](running.md#images-on-qwen35-4b---images-on) has the measurement).
+  Qwen's processor resizes a picture, keeping its proportions, to sides that are multiples of 32 pixels, and each 32 by 32 block is one token; a start and an end token wrap them.
+  The budget sets the processor's upper bound, the budget times 1,024 pixels, so a larger picture is scaled down to fit it; unlike Gemma's, this processor does not enlarge a small picture to fill the budget (a picture is read at 64 tokens at the least, 256 by 256 pixels).
+  `/health` reports the budget (`images.budget`) and the bounds in pixels (`images.pixels`: `min`, `max` and `per_token`, 1,024).
 
-  | Image (height by width) | Tokens |
-  | --- | ---: |
-  | 512 by 512 | 256 |
-  | 768 by 1,024 | 768 |
-  | 1,080 by 1,920 | 2,040 |
-  | 3,000 by 4,000 | 11,750 |
+  | Image (height by width) | 70 | 140 | 280 | 560 | 1120 |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | 512 by 512 | 64 | 121 | 256 | 256 | 256 |
+  | 768 by 1,024 | 63 | 130 | 266 | 540 | 768 |
+  | 1,080 by 1,920 | 66 | 120 | 264 | 527 | 1,100 |
+  | 3,000 by 4,000 | 63 | 130 | 266 | 540 | 1,064 |
 
   Add two tokens to each figure for the start and end tokens; `usage.input_tokens` counts them, as on the Gemma bases.
+  The figures are the processor's arithmetic, which a test checks against the model's own processor at every budget.
+  The lower bound is the processor's own, 65,536 pixels, kept under three quarters of the upper one (53,760 at 70 tokens, so that the rounding up of a small picture cannot pass the budget).
+  A picture of an extreme shape can take a few tokens more than the budget, because no side is read under 32 pixels; one whose longer side is over 200 times its shorter is refused, as the processor refuses it (400 `api_usage_error`, "Invalid image").
+  Before 0.60.0 this base had no budget: a picture was read at up to 16,384 tokens (3,000 by 4,000 pixels: 11,750), which a Mac pays in seconds and gigabytes ([upgrading.md](upgrading.md)).
 - **Temperature.** A request with images is served at the text temperatures (a tuned repository's own included); the base has no image scale ([running.md](running.md#images-on-qwen35-4b---images-on) has the measurement).
-- **Box** is not served on this base: a `box` question is refused with 400.
+- **Box** is answered by the same engine, on vLLM and on a Mac ([Box questions](#box-questions), [box.md](box.md)): the model is asked in its own grounding format (`bbox_2d`, x first, on a 0-1000 grid), and its coordinates are read as fractions of the picture sent, whatever size the processor read it at.
+  The Box turn puts the state's pictures first and carries no system turn, which the model grounds best with.
 - **The intent head** stays on for text requests: the engine is the head-capable form of the multimodal class. As on every base, no registered task applies to a request with images.
-- `--max-images` (16 unless set) bounds a request; on vLLM it also sizes the start-up profile of the image path.
+- `--max-images` (16 unless set) bounds a request; on vLLM it also sizes the start-up profile of the image path, from the budget's largest picture.
 
 ### Box questions
 
@@ -274,12 +280,12 @@ The page [box.md](box.md) says how to ask well and how to read the answer; this 
 Each Box question is one greedy generation after the state and the question's own text, in one batch with the request's other Box questions, on the cached prefix of the state.
 Beside it the server reads one yes/no question, "Is this in the picture: ...", on the same prefix, which is what makes the confidence fall when the target is absent.
 A Box question always has a box, even when the target is absent: read `confidence`, or ask a noul question beside it.
-When the model's reply says there is no box (`null` as the list or as its first coordinate), the answer is 200 with the whole image (`top` 0, `bottom` 1, `left` 0, `right` 1) and `confidence` 0.0, the header `x-decisio-box` ends with `absent=true`, and the question's entry in `timing.box.questions` has `"absent": true`.
+When the model's reply says there is no box (`null` as the list or as its first coordinate; Gemma bases only, Qwen's reply starts inside a list that the server writes for it), the answer is 200 with the whole image (`top` 0, `bottom` 1, `left` 0, `right` 1) and `confidence` 0.0, the header `x-decisio-box` ends with `absent=true`, and the question's entry in `timing.box.questions` has `"absent": true`.
 The presence read is unchanged.
 
 Refused with 400 and `{"detail": {"error_type": "api_usage_error", "message": ...}}`:
 - a request with a Box question and no image;
-- a server that cannot answer one: no `--images on` (text only), the `--image-model` route, or the MLX backend;
+- a server that cannot answer one: no `--images on` (text only), the `--image-model` route, or the MLX backend on a Gemma base (Qwen3.5-4B answers it on a Mac);
 - a Box question with `orders` 2, with the abstention extension, with a `task`, or under the header layout (`"layout": "header"`).
 
 The model's reply is read for four numbers; when it holds none, and it is not the `null` reply above, the answer is 502 `api_error` naming the question, never a made-up box.
