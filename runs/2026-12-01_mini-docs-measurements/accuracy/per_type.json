@@ -1,0 +1,82 @@
+{
+ "n": 800,
+ "types": {
+  "noul": 386,
+  "choice": 299,
+  "score": 115
+ },
+ "calibrated": {
+  "noul": {
+   "n": 386,
+   "acc": 88.6,
+   "ece": 5.3
+  },
+  "all": {
+   "n": 800,
+   "acc": 80.9,
+   "ece": 3.0
+  },
+  "choice": {
+   "n": 299,
+   "acc": 75.3,
+   "ece": 4.9
+  },
+  "score": {
+   "n": 115,
+   "acc": 69.6,
+   "ece": 11.9
+  }
+ },
+ "commit": {
+  "noul": {
+   "n": 386,
+   "acc": 88.6,
+   "ece": 3.8
+  },
+  "all": {
+   "n": 800,
+   "acc": 80.9,
+   "ece": 4.3
+  },
+  "choice": {
+   "n": 299,
+   "acc": 75.3,
+   "ece": 5.1
+  },
+  "score": {
+   "n": 115,
+   "acc": 69.6,
+   "ece": 12.2
+  }
+ },
+ "base_at_its_own_temperature_1": {
+  "noul": {
+   "n": 386,
+   "acc": 62.2,
+   "ece": 16.3
+  },
+  "all": {
+   "n": 800,
+   "acc": 54.0,
+   "ece": 12.0
+  },
+  "choice": {
+   "n": 299,
+   "acc": 52.2,
+   "ece": 8.1
+  },
+  "score": {
+   "n": 115,
+   "acc": 31.3,
+   "ece": 17.6
+  }
+ },
+ "record": {
+  "set": "800 held-out questions of the training distribution (the HELD800 family of the held-out sets), 386 yes/no, 299 choice, 115 score",
+  "reads": "bf16, the reader's option log-probabilities at temperature 1, read 2026-11-26 by the held-out reader; per-item reads of the tuned weights (trained weights sha256 dfbe4bc42f9900221a02aee4a848e3917be11709f5705ade16693213e2f208d3) and of Qwen/Qwen3.5-4B",
+  "reader_sha256": "8ad1625f812516e78b9bff911770ce0aa84ccb793c2253e9375bbfe8a660a110",
+  "items_sha256": "a6633b51a23885f8e728ac96e72f96777ce52158a13a7afe9878f849cc000866",
+  "keys_sha256": "c5e6100f90861bda3ee88b8d8bc126d3820e66609ebbbbd14abbc3d6f6d69f5a",
+  "ece": "15 equal-width bins on the top probability; the tuned model at the calibrated flavor's temperatures (choice 1.337, yes/no and score 1.861), the base at its own, 1.0"
+ }
+}
