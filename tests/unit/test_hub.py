@@ -253,6 +253,90 @@ def test_s1_only_the_31b_changes_its_load_quantization(tmp_path):
     assert hub.serve_family(BASES["gemma-4-12b"], twelve) is BASES["gemma-4-12b"]
 
 
+@pytest.fixture
+def stock_31b_repository(monkeypatch):
+    base = "gemma-4-31b"
+    name = hub.REPOSITORIES[base]
+    repo = hub.Repository(name, name, hub.PINNED_REVISIONS[name], hub.export_decision_config(BASES[base], "0.60.0"))
+    monkeypatch.setattr(hub, "open_repository", lambda spec, revision=None: repo)
+    return repo
+
+
+def test_large_calibration_scope_of_the_stock_31b(stock_31b_repository, tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from decisio.readout.calibration import in_large_scope
+
+    stock, _ = resolve_base(args_for("gemma-4-31b"))
+    assert in_large_scope(stock.large_calibration_types, "choice", 3)
+    assert in_large_scope(stock.large_calibration_types, "noul", 2)
+    assert not in_large_scope(stock.large_calibration_types, "score", 4)
+
+    model = str(repo_dir(tmp_path, "gemma-4-31b", name="other"))
+    for args in (
+        args_for("gemma-4-31b-bf16", model=model),
+        args_for("gemma-4-31b", model=model),
+        args_for("gemma-4-31b", model=model, backend="mlx"),
+    ):
+        family, _ = resolve_base(args)
+        assert family.large_calibration_types == ()
+
+    repo = replace(stock_31b_repository, revision="another-revision")
+    monkeypatch.setattr(hub, "open_repository", lambda spec, revision=None: repo)
+    assert resolve_base(args_for("gemma-4-31b"))[0].large_calibration_types == ()
+
+    tuned = replace(
+        stock_31b_repository,
+        config={
+            **stock_31b_repository.config,
+            "schema": hub.SCHEMA_TUNED,
+            "tuned": {},
+            "defaults": {"temperatures": {}, "noul_commit": False},
+        },
+    )
+    monkeypatch.setattr(hub, "open_repository", lambda spec, revision=None: tuned)
+    assert resolve_base(args_for("gemma-4-31b"))[0].large_calibration_types == ()
+
+
+def test_the_stock_31b_serves_the_new_fit_and_flags_old_certificates(stock_31b_repository):
+    import numpy as np
+    from test_certified_answers import FakeEngine, ask, examples, make, post_task
+
+    from decisio.readout.calibration import CURRENT_METHOD, apply_task_prior
+    from decisio.readout.debias import log_probs
+
+    eng = FakeEngine()
+    eng.family = BASES["gemma-4-31b"]
+    client, so = make(engine=eng)
+    body = {"id": "routing", "examples": examples(240, 0.95), "certify": {}}
+    old = post_task(client, body)
+    assert old.status_code == 200, old.text
+    task = so.task_store.by_id("routing")
+    # An earlier server can keep a gated bias. Keep one in this record so the read tests the upgrade behavior.
+    task["calibration"].update(applied=True, bias=[0.1, 0.0, -0.1])
+    eng.family, _ = resolve_base(args_for("gemma-4-31b"))
+    served = ask(client, 0, 0.9)
+    assert served["certified"] is False and served["certified_reason"] == "calibration_refit"
+    np.testing.assert_allclose(list(served["probabilities"].values()), [0.9, 0.05, 0.05], atol=1e-12)
+
+    new = post_task(client, body)
+    assert new.status_code == 200, new.text
+    assert (
+        new.json()["label_review"]
+        == old.json()["label_review"]
+        == {
+            "reviewed": False,
+            "reason": "label review is not available on gemma-4-31b: it runs on Gemma 4 12B only",
+        }
+    )
+    task = so.task_store.by_id("routing")
+    cal = task["calibration"]
+    assert cal["method"] == CURRENT_METHOD
+    served = ask(client, 0, 0.9)
+    want = apply_task_prior(log_probs(np.array([0.9, 0.05, 0.05])), cal, so.temperature_of("choice", None, 3))
+    np.testing.assert_allclose([served["probabilities"][k] for k in task["options"]], want, atol=1e-12)
+
+
 def test_s1_a_file_that_differs_is_refused_with_the_keys_and_the_release(tmp_path):
     d = repo_dir(tmp_path, "gemma-4-12b", lambda c: c["temperatures"].update(choice=9.9))
     with pytest.raises(ValueError, match=r"exported for decisio 0\.9\.0.*differs.*at: temperatures\.choice"):
