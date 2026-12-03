@@ -54,6 +54,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
+from contextlib import nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -689,10 +690,10 @@ class LettersEngine:
         probs, info = self.answer_many([(state, questions)], adapter)
         return probs[0], info
 
-    def answer_with_prepared(self, state, question, adapter=None):
+    def answer_with_prepared(self, state, question, adapter=None, *, state_mean_capture=None):
         """Answer a single question and return its prepared row when built on the calling thread."""
         rows = []
-        token = _PREPARED_ANSWER.set(rows)
+        token = _PREPARED_ANSWER.set((rows, state_mean_capture))
         try:
             probs, info = self.answer(state, [question], adapter)
         finally:
@@ -1152,6 +1153,7 @@ class LettersEngine:
         row_mm_uuids=None,
         extra_args=None,
         cache_salt=None,
+        state_mean_capture=None,
     ):
         """Label distributions for fully-built prompts [(token ids, label ids)], one engine request each.
 
@@ -1170,7 +1172,8 @@ class LettersEngine:
         vLLM runs one request first and the others then hit its freshly cached prefix.
         `extra_args`: per row, a dict for the request's `SamplingParams.extra_args` (the hidden-state tap's key,
         decisio.vllm_plugin.tap), or None. `cache_salt`: the rows' prefix-cache salt (vLLM's `cache_salt`): their blocks
-        are cached apart from every other request's, so no other request reads them (None: the shared cache)."""
+        are cached apart from every other request's, so no other request reads them (None: the shared cache).
+        `state_mean_capture`: an optional tap for a single answer and its existing state-boundary prefill."""
         from vllm import SamplingParams
         from vllm.inputs import TokensPrompt
 
@@ -1180,7 +1183,10 @@ class LettersEngine:
             return {"multi_modal_data": data, **({"multi_modal_uuids": mm_uuids} if mm_uuids else {})} if data else {}
 
         extra = extra_of(mm, mm_uuids)
-        warm_ms, warm_cached = self._prefill(warm, adapter, mm, mm_uuids) if warm else (0.0, [])
+        warm_ms, warm_cached = 0.0, []
+        if warm:
+            with state_mean_capture.forward("prefill") if state_mean_capture else nullcontext():
+                warm_ms, warm_cached = self._prefill(warm, adapter, mm, mm_uuids)
         # SamplingParams defaults leave top-k/top-p/min-p off, so "processed" is the masked logits alone.
         # detokenize=False: labels are read by token id and no text is used; the per-request detokenizer
         # was 73% of the frontend's CPU at an 8,000-token state (profiled)
@@ -1197,21 +1203,22 @@ class LettersEngine:
             for i, (_, lab) in enumerate(rows)
         ]
         t = time.perf_counter()
-        outs = guarded(
-            self,
-            self.llm.generate,
-            [
-                TokensPrompt(
-                    prompt_token_ids=ids,
-                    **(extra if row_mm is None else extra_of(row_mm[i], row_mm_uuids[i] if row_mm_uuids else None)),
-                    **({"cache_salt": cache_salt} if cache_salt else {}),
-                )
-                for i, (ids, _) in enumerate(rows)
-            ],
-            sps,
-            lora_request=lora,
-            use_tqdm=False,
-        )
+        with state_mean_capture.forward("answer") if state_mean_capture else nullcontext():
+            outs = guarded(
+                self,
+                self.llm.generate,
+                [
+                    TokensPrompt(
+                        prompt_token_ids=ids,
+                        **(extra if row_mm is None else extra_of(row_mm[i], row_mm_uuids[i] if row_mm_uuids else None)),
+                        **({"cache_salt": cache_salt} if cache_salt else {}),
+                    )
+                    for i, (ids, _) in enumerate(rows)
+                ],
+                sps,
+                lora_request=lora,
+                use_tqdm=False,
+            )
         questions_ms = (time.perf_counter() - t) * 1000
         t = time.perf_counter()
         probs, token_lps = [], []
@@ -1483,7 +1490,7 @@ class LettersEngine:
             each.append({"registered": 0, "found": 0, "deferred": 0})
             prepared = self._prepare_separate(state, questions)
             if capture is not None:
-                capture.append(prepared)
+                capture[0].append(prepared)
             r, P = prepared
             ctx.add(prepared, k)
             first.append(("row", len(rows)))
@@ -1523,8 +1530,11 @@ class LettersEngine:
         prepare_ms = (time.perf_counter() - t) * 1000
         # the contexts' warm-ups first, in their own engine call: the rows and their warm-ups then read them cached
         ctx_ms = ctx.send()
+        state_mean_capture = capture[1] if capture is not None and not together and len(rows) == 1 else None
         if self.multi_question == "sequential" and len(rows) > 1 and not together:
             probs, info = self._score_one_at_a_time(rows, adapter, warm)
+        elif state_mean_capture is not None and state_mean_capture.prepare(capture[0][0]):
+            probs, info = self.score_prompts(rows, adapter, warm, state_mean_capture=state_mean_capture)
         else:
             probs, info = self.score_prompts(rows, adapter, warm)
         cached = info.get("cached_tokens") or []
@@ -2237,6 +2247,7 @@ def single_engine_reader(engine, args):
             layers=tuple(sorted({int(x) for x in extra[tap.CONFIG_KEY]})),
             state_mean_layers=tuple(extra.get(tap.STATE_MEAN_KEY, ())),
             state_mean_cache=extra.get(tap.STATE_MEAN_CACHE_KEY, "isolated"),
+            **({"state_mean_from_answer": True} if extra.get(tap.STATE_MEAN_FROM_ANSWER_KEY) is True else {}),
         )
     return he.SingleEngineHidden(engine, args.model, revision=args.revision)
 
