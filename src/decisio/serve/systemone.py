@@ -61,6 +61,7 @@ from decisio.serve import layout as lay
 from decisio.serve import over_limit as over
 from decisio.serve import think as thinking
 from decisio.serve.adapter_temperatures import band_table
+from decisio.serve.combine import reads_serial
 from decisio.serve.engine_health import client_error
 from decisio.serve.stack import sha256 as stack_sha256
 from decisio.serve.task_backends import (
@@ -4968,7 +4969,14 @@ class SystemOne:
         if means is not None:
             # A request can serve several tasks with the same standalone prompt. Preserve its layout and context:
             # certified rows and the ordinary text route can serve the same request with different contexts.
-            key = (fmt_state(state), getattr(state, "context", None), eq["instructions"], tuple(eq["options"]))
+            key = (
+                self.request_layout,
+                reads_serial(),
+                fmt_state(state),
+                getattr(state, "context", None),
+                eq["instructions"],
+                tuple(eq["options"]),
+            )
             if key in means:
                 return means[key]
         got = self.hidden_engine.state_mean_read(state, [eq]).get(residual_head.LAYER)

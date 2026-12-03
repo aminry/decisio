@@ -389,6 +389,7 @@ class TapHidden(HiddenReadout):
         self._state_mean_requests = OrderedDict()
         self._state_means_lock = threading.Lock()
         self._state_mean_combiner = Combiner(self, getattr(engine, "batch_max_requests", MAX_REQUESTS))
+        self.state_mean_batch_fallbacks = 0
         self._state_mean_slots = {layer: self.layers.index(layer) for layer in self.state_mean_layers}
         self.mode = "hidden (serving engine, tap in the same request)"
         self.reader = "tap"  # stored with every head fitted on this reader's reads (SystemOne.head_stale)
@@ -527,7 +528,7 @@ class TapHidden(HiddenReadout):
                     means = batch.means()
                 except tap.SpanError:
                     # A runner that cannot report every token can still read each state on its own.
-                    pass
+                    self.state_mean_batch_fallbacks += 1
                 else:
                     return {span: means[name] for span, name in names.items()}
         return {span: self._read_state_span(span, row) for span, row in missing.items()}
@@ -632,7 +633,14 @@ class TapHidden(HiddenReadout):
             "mode": self.mode,
             "layers": list(self.layers),
             "state_mean_layers": list(self.state_mean_layers),
-            **({"state_mean_cache": self.state_mean_cache} if self.state_mean_layers else {}),
+            **(
+                {
+                    "state_mean_cache": self.state_mean_cache,
+                    "state_mean_batch_fallbacks": self.state_mean_batch_fallbacks,
+                }
+                if self.state_mean_layers
+                else {}
+            ),
             "label_logprobs": "engine",
             "requests_per_question": 1,
             "reader": "tap",

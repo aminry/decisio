@@ -357,7 +357,8 @@ def test_batched_state_spans_follow_request_slots_through_reordered_chunks():
     np.testing.assert_array_equal(got["b"][5], np.full(D, 102.5))
 
 
-def test_waiting_state_reads_share_one_engine_call_and_keep_the_serial_cache_separate():
+@pytest.mark.parametrize("fallback", [False, True])
+def test_waiting_state_reads_share_one_engine_call_and_keep_the_serial_cache_separate(fallback):
     from transformers import AutoTokenizer
 
     from decisio.readout.letters import DEFAULT_FORMAT
@@ -379,6 +380,8 @@ def test_waiting_state_reads_share_one_engine_call_and_keep_the_serial_cache_sep
             assert skip_cache and cache_salt == tap.STATE_MEAN_SALT
             sizes = [len(ids) for ids, _ in rows]
             self.batches.append(sizes)
+            if fallback:  # a scheduler that cannot provide the span's rows
+                return
             processor = tap.HiddenTap()
             for i, extra in enumerate(extra_args):
                 processor.add_request(i, types.SimpleNamespace(extra_args=extra))
@@ -401,13 +404,16 @@ def test_waiting_state_reads_share_one_engine_call_and_keep_the_serial_cache_sep
                     assert combiner._cond.wait_for(lambda: len(combiner._waiting) == 2, timeout=5)
             got = [read.result(timeout=5)[5] for read in pending]
         assert len(eng.batches) == 1 and len(eng.batches[0]) == 2
-        assert sorted(a[0] for a in got) == [100, 101] and eng.span_reads == []
+        assert reader.facts()["state_mean_batch_fallbacks"] == int(fallback)
+        assert len(eng.span_reads) == 2 * fallback
+        if not fallback:
+            assert sorted(a[0] for a in got) == [100, 101]
         for state, answer in zip(states, got):
             assert np.array_equal(reader.state_mean_read(state, questions)[5], answer)
         with serial_reads():
             serial = reader.state_mean_read(states[0], questions)
-        assert 5 in serial and not np.array_equal(serial[5], got[0])
-        assert len(eng.span_reads) == 1
+        assert np.array_equal(serial[5], got[0]) == fallback
+        assert len(eng.span_reads) == 1 + 2 * fallback
     finally:
         combiner.close()
 

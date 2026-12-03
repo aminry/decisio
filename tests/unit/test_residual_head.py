@@ -513,6 +513,26 @@ def test_r10_repeated_questions_share_one_state_read_per_request(certify):
     assert so.hidden_engine.reads == ["2:0.8:900"]
 
 
+def test_r10_request_reuse_distinguishes_layout_and_serial_reads():
+    from decisio.serve import layout
+    from decisio.serve.combine import reads_serial, serial_reads
+
+    class ModeTap(Tap):
+        def state_mean_read(self, state, questions):
+            return {36: np.array([float(reads_serial()), float(layout.current() == "header")])}
+
+    _, so = fleet(tap=ModeTap())
+    so._reads.state_means = {}
+    state, q = {"message": "2:0.8:900"}, question3()
+    with layout.using("plain"):
+        np.testing.assert_array_equal(so.state_mean_read(state, q), [0, 0])
+        with serial_reads():
+            np.testing.assert_array_equal(so.state_mean_read(state, q), [1, 0])
+        np.testing.assert_array_equal(so.state_mean_read(state, q), [0, 0])
+    with layout.using("header"):
+        np.testing.assert_array_equal(so.state_mean_read(state, q), [0, 1])
+
+
 def test_r10_a_server_outside_the_scope_serves_the_base_whatever_the_record_says():
     client, so = fleet()
     assert post_task(client, {"id": "plain", "examples": labelled(120)}).status_code == 200
