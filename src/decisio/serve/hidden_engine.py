@@ -27,9 +27,12 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
+from decisio.serve import layout
+from decisio.serve.combine import MAX_REQUESTS, Combiner, reads_serial
 from decisio.serve.engine_health import guarded
 from decisio.serve.vllm_engine import ContextRegistrations, LettersEngine
 
@@ -348,6 +351,12 @@ class SingleEngineHidden(HiddenReadout):
         }
 
 
+class StateSpan(NamedTuple):
+    digest: bytes
+    start: int
+    batched: bool
+
+
 class TapHidden(HiddenReadout):
     """h, and the tapped middle layers, from the serving engine's own readout request (decisio.vllm_plugin.tap; the
     head reader of every base when the engine runs in the server's process): the engine runs the base's hidden-readout
@@ -361,6 +370,7 @@ class TapHidden(HiddenReadout):
     STATE_MEANS_KEPT = 4096
 
     def __init__(self, engine, layers=None, state_mean_layers=(), state_mean_cache="isolated"):
+        import threading
         from collections import OrderedDict
 
         from decisio.vllm_plugin import tap
@@ -376,6 +386,10 @@ class TapHidden(HiddenReadout):
             raise ValueError(f"{tap.STATE_MEAN_CACHE_KEY} {state_mean_cache!r}: one of {list(tap.STATE_MEAN_CACHES)}")
         self.state_mean_cache = state_mean_cache
         self._state_means = OrderedDict()
+        self._state_mean_requests = OrderedDict()
+        self._state_means_lock = threading.Lock()
+        self._state_mean_combiner = Combiner(self, getattr(engine, "batch_max_requests", MAX_REQUESTS))
+        self._state_mean_slots = {layer: self.layers.index(layer) for layer in self.state_mean_layers}
         self.mode = "hidden (serving engine, tap in the same request)"
         self.reader = "tap"  # stored with every head fitted on this reader's reads (SystemOne.head_stale)
 
@@ -399,49 +413,159 @@ class TapHidden(HiddenReadout):
         {"error": why}."""
         return getattr(self._read, "state_means", None)
 
-    def state_means(self, ids, labels, shared, state):
+    def _kept_state_mean(self, span=None, *, request=None):
+        with self._state_means_lock:
+            if request is not None:
+                span = self._state_mean_requests.get(request)
+            got = self._state_means.get(span)
+            if got is not None:
+                self._state_means.move_to_end(span)
+                if request is not None:
+                    self._state_mean_requests.move_to_end(request)
+            return got
+
+    def _keep_state_mean(self, span, means, request=None):
+        with self._state_means_lock:
+            self._state_means[span] = means
+            self._state_means.move_to_end(span)
+            while len(self._state_means) > self.STATE_MEANS_KEPT:
+                self._state_means.popitem(last=False)
+            if request is not None:
+                self._state_mean_requests[request] = span
+                self._state_mean_requests.move_to_end(request)
+                while len(self._state_mean_requests) > self.STATE_MEANS_KEPT:
+                    self._state_mean_requests.popitem(last=False)
+
+    def _state_span(self, ids, labels, shared, state, *, batched=False):
+        from hashlib import sha256
+
+        from decisio.readout.state_span import state_span, state_text_of
+
+        start, end = state_span(self.tok, ids, state_text_of(state), within=shared, occurrence="last")
+        prefix = ids[:end]
+        key = StateSpan(sha256(np.asarray(prefix, dtype="<i8").tobytes()).digest(), start, batched)
+        return key, (list(prefix), labels)
+
+    def _read_state_span(self, span, row):
+        from decisio.vllm_plugin import tap
+
+        tap.span_begin(span.start, len(row[0]), self._state_mean_slots)
+        try:
+            # A salt keeps this read's prefix-cache blocks apart from the ones that serve answers.
+            salt = {"cache_salt": tap.STATE_MEAN_SALT} if self.state_mean_cache == "isolated" else {}
+            self.engine.score_prompts([row], skip_cache=True, **salt)
+        except BaseException:
+            tap.span_cancel()
+            raise
+        return tap.span_end()
+
+    def state_means(self, ids, labels, shared, state, *, request=None):
         """{layer: mean of that layer's state over the state's tokens} for one prompt row (`ids`, its `labels`, the
         row's shared prefix length `shared`): the span is the state's text inside the shared prefix
         (decisio.readout.state_span), read in an engine call of one request that computes its whole prompt up to the
         span's end (no prefix cache), so every state token is in the forward. Kept per state; the engine's lock must be
         held."""
-        import hashlib
+        span, row = self._state_span(ids, labels, shared, state)
+        means = self._kept_state_mean(span)
+        if means is None:
+            means = self._read_state_span(span, row)
+        self._keep_state_mean(span, means, request)
+        return means
 
-        from decisio.readout.state_span import state_span, state_text_of
+    @property
+    def health(self):
+        return getattr(self.engine, "health", None)
+
+    def _combined_call(self, waiting):
+        """Read the waiting requests on the combiner thread under the engine lock."""
+        from decisio.readout.state_span import StateSpanError
+
+        out, missing, requests = {}, {}, {}
+        with layout.using(waiting[0].layout):
+            for w in waiting:
+                ((state, questions, request),) = w.requests
+                got = self._kept_state_mean(request=request)
+                if got is not None:
+                    out[w] = got
+                    continue
+                rows, shared = self._prepare_separate(state, questions)
+                try:
+                    span, row = self._state_span(*rows[0], shared, state, batched=True)
+                except StateSpanError as e:
+                    out[w] = {"error": str(e)}
+                    continue
+                got = self._kept_state_mean(span)
+                if got is not None:
+                    self._keep_state_mean(span, got, request)
+                    out[w] = got
+                else:
+                    missing.setdefault(span, row)
+                    requests[w] = (span, request)
+        if missing:
+            means = self._read_state_span_batch(missing)
+            for w, (span, request) in requests.items():
+                out[w] = means[span]
+                self._keep_state_mean(span, out[w], request)
+        return [out[w] for w in waiting]
+
+    def _read_state_span_batch(self, missing):
+        from uuid import uuid4
+
         from decisio.vllm_plugin import tap
 
-        start, end = state_span(self.tok, ids, state_text_of(state), within=shared, occurrence="last")
-        key = (hashlib.sha256(np.asarray(ids[:end], dtype="<i8").tobytes()).hexdigest(), start, self.state_mean_layers)
-        got = self._state_means.get(key)
-        if got is not None:
-            self._state_means.move_to_end(key)
-            return got
-        tap.span_begin(start, end, {layer: self.layers.index(layer) for layer in self.state_mean_layers})
-        try:
-            # its own prefix-cache blocks (a salt) unless asked to share them: a served request then never reads a
-            # block this read wrote
-            salt = {"cache_salt": tap.STATE_MEAN_SALT} if self.state_mean_cache == "isolated" else {}
-            self.engine.score_prompts([(list(ids[:end]), labels)], skip_cache=True, **salt)
-        finally:
-            means = tap.span_end()
-        self._state_means[key] = means
-        while len(self._state_means) > self.STATE_MEANS_KEPT:
-            self._state_means.popitem(last=False)
-        return means
+        if len(missing) > 1:
+            names = {span: uuid4().hex for span in missing}
+            spans = {names[span]: (span.start, len(row[0])) for span, row in missing.items()}
+            with tap.SpanBatch(spans, self._state_mean_slots) as batch:
+                self.engine.score_prompts(
+                    list(missing.values()),
+                    skip_cache=True,
+                    cache_salt=tap.STATE_MEAN_SALT,
+                    extra_args=[{tap.SPAN_KEY: name} for name in names.values()],
+                )
+                try:
+                    means = batch.means()
+                except tap.SpanError:
+                    # A runner that cannot report every token can still read each state on its own.
+                    pass
+                else:
+                    return {span: means[name] for span, name in names.items()}
+        return {span: self._read_state_span(span, row) for span, row in missing.items()}
 
     def state_mean_read(self, state, questions):
         """{layer: mean state over the state's tokens} (float32) for a state asked about by `questions`, without a
         readout request: the span read alone (`state_means`, kept per state, so a state read before costs nothing). A
         state whose span was not found has {"error": why}. What a head fitted on the state mean reads at serving."""
+        from hashlib import sha256
+
+        from decisio.readout.letters import fmt_state
         from decisio.readout.state_span import StateSpanError
 
         if not self.state_mean_layers:
             return {"error": "the engine was built without state-span layers (decisio_tap_state_mean_layers)"}
+        # The same rendered prompt request maps to the same token span. Keep the layout and the context boundary
+        # here too: either can change the span and its padding even when the state text itself matches.
+        fmt = getattr(self.engine, "fmt", None)
+        batched = (
+            getattr(self.engine, "concurrency", None) == "batched"
+            and self.state_mean_cache == "isolated"
+            and not reads_serial()
+        )
+        encoded = json.dumps((fmt_state(state), getattr(state, "context", None), questions)).encode()
+        request = (fmt, sha256(encoded).digest(), batched)
+        got = self._kept_state_mean(request=request)
+        if got is not None:
+            return got
+        if batched:
+            return self._state_mean_combiner.submit([(state, questions, request)], None, None, layout=fmt.layout)
         with self._lock:
+            got = self._kept_state_mean(request=request)  # another caller may have filled it while we waited
+            if got is not None:
+                return got
             prepared = self._prepare_separate(state, questions)
             rows = prepared[0]
             try:
-                return self.state_means(rows[0][0], rows[0][1], prepared[1], state)
+                return self.state_means(rows[0][0], rows[0][1], prepared[1], state, request=request)
             except StateSpanError as e:
                 return {"error": str(e)}
 

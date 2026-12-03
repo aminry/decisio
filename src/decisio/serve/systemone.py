@@ -1496,7 +1496,12 @@ class SystemOne:
             packed=getattr(self.engine, "mode", None) == "packed",
         )
         with lay.using(layout if layout is not None else self.request_layout), calcs.deciding(decision):
-            out = self._answer(req, adapter, images, imajev_ext, route, debug, over_limit, think, image_tag)
+            state_means = getattr(self._reads, "state_means", None)
+            self._reads.state_means = {}
+            try:
+                out = self._answer(req, adapter, images, imajev_ext, route, debug, over_limit, think, image_tag)
+            finally:
+                self._reads.state_means = state_means
         self.calc_counts.note(decision)
         timing = out.get("_timing")
         if timing is not None:
@@ -2104,7 +2109,7 @@ class SystemOne:
                         dbg[name].update(path="temperature", temperature=t_img, adapter=adapter)
                 if p2 is None and i not in second and not use_image and not with_images and self.head_v2_on(t, q):
                     # the residual head on what the task serves (decisio.readout.residual_head); order 1 only
-                    p = self.with_head_v2(t, read, q, p)
+                    p = self.with_head_v2(t, read, q, p, eq=asked[i][0])
                     if debug:
                         dbg[name].update(head_v2=t["id"])
             if plans[i]:
@@ -3924,7 +3929,7 @@ class SystemOne:
             else:
                 p = apply_temperature(p, self.temperature_of(q.type, None, len(p)))
             if self.head_v2_on(t, q):  # the residual head on what the task serves
-                p = self.with_head_v2(t, state, q, p)
+                p = self.with_head_v2(t, state, q, p, eq=eq)
             if commit and self.commits(q):
                 p = commit_noul(p)
             out.append(np.asarray(p, dtype=np.float64))
@@ -4951,15 +4956,26 @@ class SystemOne:
             )
         return None
 
-    def state_mean_read(self, state, q):
+    def state_mean_read(self, state, q, *, eq=None):
         """The layer-36 mean state over the state's tokens (float64) of question q's prompt, as the residual head reads
         it; None when this server reads none, or the state's span was not found in the prompt. `state`: as the engine
         reads it (`read_state`)."""
         if self.head_v2_scope() is not None:
             return None
-        eq, _, _ = self.engine_question(q)
+        if eq is None:
+            eq, _, _ = self.engine_question(q)
+        means = getattr(self._reads, "state_means", None)
+        if means is not None:
+            # A request can serve several tasks with the same standalone prompt. Preserve its layout and context:
+            # certified rows and the ordinary text route can serve the same request with different contexts.
+            key = (fmt_state(state), getattr(state, "context", None), eq["instructions"], tuple(eq["options"]))
+            if key in means:
+                return means[key]
         got = self.hidden_engine.state_mean_read(state, [eq]).get(residual_head.LAYER)
-        return None if got is None else np.asarray(got, dtype=np.float64)
+        mean = None if got is None else np.asarray(got, dtype=np.float64)
+        if means is not None:
+            means[key] = mean
+        return mean
 
     def head_v2_on(self, t, q) -> bool:
         """Whether a question of task `t` is served with its residual head: the record is applied (the intent head
@@ -4974,11 +4990,11 @@ class SystemOne:
             and not self.calibration_stale(t, q.type, len(t["options"]))
         )
 
-    def with_head_v2(self, t, state, q, p):
+    def with_head_v2(self, t, state, q, p, *, eq=None):
         """The distribution `p` that task `t` serves without its residual head, with the head applied to the
         question's state mean; `p` itself when the state mean cannot be read (the state's span was not found), which is
         counted."""
-        x = self.state_mean_read(state, q)
+        x = self.state_mean_read(state, q, eq=eq)
         if x is None:
             self.head_v2_skipped += 1
             return p

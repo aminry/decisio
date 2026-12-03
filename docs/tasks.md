@@ -227,7 +227,12 @@ It corrects the answer the task serves without it (its calibration, or the tempe
   The same cross-validation as the intent head's (five folds, a penalty chosen among the same list or no head) decides; if it prefers the base answer, or the fitted correction's weight is 0, the head is off and the task is served exactly as before, bit for bit.
   There is no temperature on top of it: the probabilities are softmax(log p + alpha (W f(x) + b)), where p is what the task serves without the head.
 - **What it reads.**
-  The mean state of layer 36 over the request's state tokens, read once per state in a request of its own that does not use the prefix cache (and kept for the state's later questions), at registration and at serving.
+  The head reads the mean of layer 36 over the request's state tokens at registration and serving.
+  The server keeps the mean and reuses it when questions use the same state tokens and prompt prefix.
+  A repeat of the same prompt can take the kept mean without rebuilding the prompt or waiting for the engine.
+  A new state mean needs a read that computes every token through the end of the state without the prefix cache.
+  With `--concurrency batched`, waiting state reads for ordinary answers can share an engine call.
+  Registration and certified answers use serial state reads, as does the default server.
   The engine must be started with it: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`.
   Without it the task registers with `head_v2.applied` false and the reason says so, and a task registered on such a server and served on one with it is served as before until registered again.
   A request whose state cannot be found in its prompt is served without the head (`/health` counts them in `systemone.head_v2_skipped`).
