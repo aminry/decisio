@@ -1960,7 +1960,7 @@ class SystemOne:
                 plan[i] = (len(engine_qs), perm)
                 engine_qs.append(q2)
         engine_qs = hq.stamp(engine_qs, declared)
-        probs, info = [], {}
+        probs, info, prepared_head_row = [], {}, None
         if engine_qs:
             if images:
                 probs, info = engine.answer(
@@ -1969,7 +1969,18 @@ class SystemOne:
             else:
                 if header_note:  # the header this engine call lists: its own or declared lines, up to the header limit
                     self.note_header_read(read, header_instructions(engine_qs)[:header_lines])
-                probs, info = engine.answer(read, engine_qs, adapter)
+                # A standalone answer uses the same header, state and padding as the residual head's own prompt.
+                # Requests that declared a header or changed the question's options keep the standalone reader.
+                read_prepared = getattr(engine, "answer_with_prepared", None)
+                if (
+                    read_prepared is not None
+                    and len(engine_qs) == 1
+                    and engine_qs[0] == asked[gen[0]][0]
+                    and self.head_v2_on(rts[gen[0]], wire[gen[0]])
+                ):
+                    probs, info, prepared_head_row = read_prepared(read, engine_qs[0], adapter)
+                else:
+                    probs, info = engine.answer(read, engine_qs, adapter)
         at = {i: n for n, i in enumerate(gen)}
         effective_think = self.think if think is None else bool(think)
         second, think_report, think_ms = {}, None, 0.0
@@ -2110,7 +2121,7 @@ class SystemOne:
                         dbg[name].update(path="temperature", temperature=t_img, adapter=adapter)
                 if p2 is None and i not in second and not use_image and not with_images and self.head_v2_on(t, q):
                     # the residual head on what the task serves (decisio.readout.residual_head); order 1 only
-                    p = self.with_head_v2(t, read, q, p, eq=asked[i][0])
+                    p = self.with_head_v2(t, read, q, p, eq=asked[i][0], prepared=prepared_head_row)
                     if debug:
                         dbg[name].update(head_v2=t["id"])
             if plans[i]:
@@ -4957,7 +4968,7 @@ class SystemOne:
             )
         return None
 
-    def state_mean_read(self, state, q, *, eq=None):
+    def state_mean_read(self, state, q, *, eq=None, prepared=None):
         """The layer-36 mean state over the state's tokens (float64) of question q's prompt, as the residual head reads
         it; None when this server reads none, or the state's span was not found in the prompt. `state`: as the engine
         reads it (`read_state`)."""
@@ -4979,7 +4990,8 @@ class SystemOne:
             )
             if key in means:
                 return means[key]
-        got = self.hidden_engine.state_mean_read(state, [eq]).get(residual_head.LAYER)
+        kwargs = {"prepared": prepared} if prepared is not None else {}
+        got = self.hidden_engine.state_mean_read(state, [eq], **kwargs).get(residual_head.LAYER)
         mean = None if got is None else np.asarray(got, dtype=np.float64)
         if means is not None:
             means[key] = mean
@@ -4998,11 +5010,11 @@ class SystemOne:
             and not self.calibration_stale(t, q.type, len(t["options"]))
         )
 
-    def with_head_v2(self, t, state, q, p, *, eq=None):
+    def with_head_v2(self, t, state, q, p, *, eq=None, prepared=None):
         """The distribution `p` that task `t` serves without its residual head, with the head applied to the
         question's state mean; `p` itself when the state mean cannot be read (the state's span was not found), which is
         counted."""
-        x = self.state_mean_read(state, q, eq=eq)
+        x = self.state_mean_read(state, q, eq=eq, prepared=prepared)
         if x is None:
             self.head_v2_skipped += 1
             return p

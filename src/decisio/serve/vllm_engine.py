@@ -54,6 +54,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -396,6 +397,7 @@ def user_turn(tok, content, fmt=DEFAULT_FORMAT):
 
 
 _COMBINER_LOCK = threading.Lock()
+_PREPARED_ANSWER = ContextVar("_PREPARED_ANSWER", default=None)
 
 
 class LettersEngine:
@@ -686,6 +688,16 @@ class LettersEngine:
         """
         probs, info = self.answer_many([(state, questions)], adapter)
         return probs[0], info
+
+    def answer_with_prepared(self, state, question, adapter=None):
+        """Answer a single question and return its prepared row when built on the calling thread."""
+        rows = []
+        token = _PREPARED_ANSWER.set(rows)
+        try:
+            probs, info = self.answer(state, [question], adapter)
+        finally:
+            _PREPARED_ANSWER.reset(token)
+        return probs, info, rows[0] if rows else None
 
     def answer_many(self, requests, adapter=None):
         """Several independent requests [(state, questions)] through the engine together: every
@@ -1465,10 +1477,13 @@ class LettersEngine:
         # per request: its first engine read from the context's boundary, ("warm", i) for a state warm-up sent ahead of
         # its questions, else ("row", i), its first question (the context's eviction check reads it)
         first = []
+        capture = _PREPARED_ANSWER.get()
         t = time.perf_counter()
         for k, (state, questions) in enumerate(requests):
             each.append({"registered": 0, "found": 0, "deferred": 0})
             prepared = self._prepare_separate(state, questions)
+            if capture is not None:
+                capture.append(prepared)
             r, P = prepared
             ctx.add(prepared, k)
             first.append(("row", len(rows)))

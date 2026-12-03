@@ -533,6 +533,32 @@ def test_r10_request_reuse_distinguishes_layout_and_serial_reads():
         np.testing.assert_array_equal(so.state_mean_read(state, q), [0, 1])
 
 
+def test_r10_prepared_row_reuse_requires_the_same_standalone_prompt():
+    prepared = object()
+
+    class Reader(Tap):
+        def state_mean_read(self, state, questions, *, prepared=None):
+            self.prepared = prepared
+            return super().state_mean_read(state, questions)
+
+    reader = Reader()
+    client, so = fleet(tap=reader)
+    assert post_task(client, {"id": "routing", "examples": labelled(120)}).status_code == 200
+    assert so.task_store.by_id("routing")["head_v2"]["applied"]
+
+    def answer_with_prepared(state, question, adapter):
+        probs, info = so.engine.answer(state, [question], adapter)
+        return probs, info, prepared
+
+    so.engine.answer_with_prepared = answer_with_prepared
+    single = wire("2:0.8:900")
+    assert client.post("/v1/systemone", json=single).status_code == 200
+    assert reader.prepared is prepared
+    multiple = {**single, "questions": {**single["questions"], "q2": single["questions"]["q1"]}}
+    assert client.post("/v1/systemone", json=multiple).status_code == 200
+    assert reader.prepared is None
+
+
 def test_r10_a_server_outside_the_scope_serves_the_base_whatever_the_record_says():
     client, so = fleet()
     assert post_task(client, {"id": "plain", "examples": labelled(120)}).status_code == 200
