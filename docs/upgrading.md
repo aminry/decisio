@@ -8,6 +8,11 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## Unreleased: task calibration on the stock Gemma 4 31B
+
+- On the stock FP8 checkpoint served by `--base gemma-4-31b`, registering a choice or yes/no task with at least 50 labelled examples fits the temperature and per-option bias together. Label review runs on Gemma 4 12B only.
+- If an existing task kept the earlier gated-bias fit and now qualifies for the new fit, the server serves the base distribution pending registration. Its certificate reports `calibration_refit`. Register the task again with `POST /v1/tasks` and include its certification settings to make a certificate for the new fit.
+
 ## 0.60.0: the tuned 4B on a Mac is served calibrated
 
 ### What changed

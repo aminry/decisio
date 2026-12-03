@@ -54,7 +54,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -2491,6 +2491,15 @@ def resolve_base(args):
     if repo is not None:
         hub.verify(repo, fam)
         fam = hub.serve_family(fam, repo)
+        if (
+            fam.key == "gemma-4-31b"
+            and args.backend == "vllm"
+            and not repo.tuned
+            and repo.name == hub.REPOSITORIES[fam.key]
+            and repo.revision == hub.GEMMA4_31B_STOCK_FP8_REVISION
+        ):
+            # This calibration was measured on the stock stored FP8 checkpoint.
+            fam = replace(fam, large_calibration_types=("choice", "noul"))
         if repo.tuned:
             # a tuned model reads differently from the checkpoint it came from: its tasks are its own, named for the
             # repository and its defaults, so a task fitted on the base is not applied to it and the other way round
