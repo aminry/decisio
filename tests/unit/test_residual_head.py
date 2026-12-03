@@ -299,7 +299,6 @@ def test_r6_a_task_whose_state_mean_carries_nothing_is_declined_by_its_cross_val
 
 
 def test_r7_where_the_intent_head_serves_the_task_serves_it_unchanged():
-
     ex, P, R = fake_examples(6)  # 10 options, 6 examples of each: the intent head applies
     reads = []
     task, fitted = TaskStore("fp").register(
@@ -418,7 +417,6 @@ class Tap:
 
 
 def fleet(engine_key="gemma-4-12b", tap=None, **make_kw):
-
     class Engine(FakeEngine):
         family = types.SimpleNamespace(key=engine_key, large_calibration_types=("choice", "noul", ("score", 3, 4)))
 
@@ -460,7 +458,6 @@ def question3():
 
 
 def test_r10_a_certified_task_is_certified_and_served_with_the_head():
-
     client, so = fleet()
     r = post_task(client, {"id": "routing", "examples": labelled(400), "certify": {}})
     assert r.status_code == 200, r.text
@@ -485,7 +482,6 @@ def test_r10_a_certified_task_is_certified_and_served_with_the_head():
 
 
 def test_r10_an_uncertified_task_is_served_with_the_head_and_the_debug_path_names_it():
-
     client, so = fleet()
     assert post_task(client, {"id": "plain", "examples": labelled(120)}).status_code == 200
     task = so.task_store.by_id("plain")
@@ -497,8 +493,73 @@ def test_r10_an_uncertified_task_is_served_with_the_head_and_the_debug_path_name
     assert np.allclose([out["probabilities"][k] for k in task["options"]], want, atol=1e-6)
 
 
-def test_r10_a_server_outside_the_scope_serves_the_base_whatever_the_record_says():
+@pytest.mark.parametrize("certify", [False, True])
+def test_r10_repeated_questions_share_one_state_read_per_request(certify):
+    client, so = fleet()
+    body = {"id": "routing", "examples": labelled(400)}
+    if certify:
+        body["certify"] = {}
+    assert post_task(client, body).status_code == 200
+    assert so.task_store.by_id("routing")["head_v2"]["applied"]
 
+    request = wire("2:0.8:900")
+    question = request["questions"]["q1"]
+    request["questions"]["q2"] = question
+    so.hidden_engine.reads.clear()
+    response = client.post("/v1/systemone", json=request)
+    assert response.status_code == 200, response.text
+    a, b = response.json()["answers"].values()
+    assert a["probabilities"] == b["probabilities"]
+    assert so.hidden_engine.reads == ["2:0.8:900"]
+
+
+def test_r10_request_reuse_distinguishes_layout_and_serial_reads():
+    from decisio.serve import layout
+    from decisio.serve.combine import reads_serial, serial_reads
+
+    class ModeTap(Tap):
+        def state_mean_read(self, state, questions):
+            return {36: np.array([float(reads_serial()), float(layout.current() == "header")])}
+
+    _, so = fleet(tap=ModeTap())
+    so._reads.state_means = {}
+    state, q = {"message": "2:0.8:900"}, question3()
+    with layout.using("plain"):
+        np.testing.assert_array_equal(so.state_mean_read(state, q), [0, 0])
+        with serial_reads():
+            np.testing.assert_array_equal(so.state_mean_read(state, q), [1, 0])
+        np.testing.assert_array_equal(so.state_mean_read(state, q), [0, 0])
+    with layout.using("header"):
+        np.testing.assert_array_equal(so.state_mean_read(state, q), [0, 1])
+
+
+def test_r10_prepared_row_reuse_requires_the_same_standalone_prompt():
+    prepared = object()
+
+    class Reader(Tap):
+        def state_mean_read(self, state, questions, *, prepared=None):
+            self.prepared = prepared
+            return super().state_mean_read(state, questions)
+
+    reader = Reader()
+    client, so = fleet(tap=reader)
+    assert post_task(client, {"id": "routing", "examples": labelled(120)}).status_code == 200
+    assert so.task_store.by_id("routing")["head_v2"]["applied"]
+
+    def answer_with_prepared(state, question, adapter):
+        probs, info = so.engine.answer(state, [question], adapter)
+        return probs, info, prepared
+
+    so.engine.answer_with_prepared = answer_with_prepared
+    single = wire("2:0.8:900")
+    assert client.post("/v1/systemone", json=single).status_code == 200
+    assert reader.prepared is prepared
+    multiple = {**single, "questions": {**single["questions"], "q2": single["questions"]["q1"]}}
+    assert client.post("/v1/systemone", json=multiple).status_code == 200
+    assert reader.prepared is None
+
+
+def test_r10_a_server_outside_the_scope_serves_the_base_whatever_the_record_says():
     client, so = fleet()
     assert post_task(client, {"id": "plain", "examples": labelled(120)}).status_code == 200
     task, q = so.task_store.by_id("plain"), question3()
@@ -517,7 +578,6 @@ def test_r10_a_server_outside_the_scope_serves_the_base_whatever_the_record_says
 
 
 def test_r10_a_state_span_that_is_not_found_serves_the_base_and_is_counted():
-
     client, so = fleet()
     assert post_task(client, {"id": "plain", "examples": labelled(120)}).status_code == 200
     task, q, state = so.task_store.by_id("plain"), question3(), {"message": "2:0.8:900"}
@@ -528,7 +588,6 @@ def test_r10_a_state_span_that_is_not_found_serves_the_base_and_is_counted():
 
 
 def test_r10_order_two_and_a_stale_calibration_serve_the_base():
-
     client, so = fleet()
     assert post_task(client, {"id": "plain", "examples": labelled(120)}).status_code == 200
     task, q = so.task_store.by_id("plain"), question3()
@@ -541,7 +600,6 @@ def test_r10_order_two_and_a_stale_calibration_serve_the_base():
 
 
 def test_r10_positional_letter_tasks_keep_the_base_answer_bit_for_bit():
-
     letters = {k: f"option {k}" for k in "ABC"}
     client, so = fleet()
     ex = labelled(120, crit_keys=("A", "B", "C"))

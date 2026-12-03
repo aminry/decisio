@@ -25,6 +25,7 @@ H7  the reader's state-span mean: the state's text at its last occurrence in the
 import os
 import sys
 import types
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -331,6 +332,18 @@ class _SpanEngine(_Engine):
         return [self.probs[0] for _ in rows], {}
 
 
+def test_tap_reader_accepts_the_servers_engine_health_monitor():
+    from decisio.serve.hidden_engine import TapHidden
+
+    engine = _Engine({}, np.zeros((1, 3 * D), dtype=np.float32))
+    reader = TapHidden(engine, layers=LAYERS, state_mean_layers=(5,))
+    monitor = object()
+    # This is installed after the reader is built, in vllm_engine.main.
+    for worker in (engine, reader):
+        worker.health = monitor
+    assert reader.health is engine.health is monitor
+
+
 def test_h7_the_reader_reads_the_state_span_mean_once_per_state():
     """H7 the reader's state-span mean: the span is the state's text at its last occurrence inside the shared prefix
     (not the option that repeats it after), read in one skip-cache request up to the span's end, its mean equal to the
@@ -388,9 +401,67 @@ def test_h8_the_state_mean_alone_is_one_span_read_and_no_answer_request():
     reader = TapHidden(eng, layers=LAYERS, state_mean_layers=(5,))
     got = reader.state_mean_read(state, [{"i": 0}])
     assert len(eng.span_reads) == 1 and set(got) == {5}  # one skip-cache request, no answer request
-    again = reader.state_mean_read(state, [{"i": 0}])
+    # A kept read completes even while the previous request is still using the engine.
+    with ThreadPoolExecutor(1) as pool:
+        with eng._lock:
+            pending = pool.submit(reader.state_mean_read, state, [{"i": 0}])
+            again = pending.result(timeout=1)
     assert len(eng.span_reads) == 1 and np.array_equal(again[5], got[5])  # kept per state
     reader.readout(state, [{"i": 0}])
     assert len(eng.span_reads) == 1 and np.array_equal(reader.last_state_means()[0][5], got[5])  # the same mean
     assert "error" in reader.state_mean_read("a state that is not in the prompt", [{"i": 0}])
     assert "error" in TapHidden(eng, layers=LAYERS).state_mean_read(state, [{"i": 0}])
+
+
+def test_cold_mean_reuses_the_prepared_single_question_row(monkeypatch):
+    from transformers import AutoTokenizer
+
+    from decisio.serve.hidden_engine import TapHidden
+
+    tok = AutoTokenizer.from_pretrained(os.environ.get("DECISIO_STAND_IN_MODEL", "Qwen/Qwen3-0.6B-Base"))
+    state = "The parcel arrived late."
+    shared = state + "\n\n"
+    eng = _SpanEngine(tok, shared + "Which issue?", shared, np.zeros((1, 3 * D), dtype=np.float32))
+    questions = [{"i": 0}]
+    prepared = eng._prepare_separate(state, questions)
+    expected = TapHidden(eng, layers=LAYERS, state_mean_layers=(5,)).state_mean_read(state, questions)
+
+    def redundant(*args):
+        raise AssertionError("prepared answer row must be reused")
+
+    monkeypatch.setattr(eng, "_prepare_separate", redundant)
+    reader = TapHidden(eng, layers=LAYERS, state_mean_layers=(5,))
+    got = reader.state_mean_read(state, questions, prepared=prepared)
+    np.testing.assert_array_equal(got[5], expected[5])
+
+
+@pytest.mark.parametrize("layout_name", ["plain", "header"])
+def test_prepared_answer_row_matches_standalone_with_context_and_calculator(layout_name):
+    from test_standin_head import Text
+    from transformers import AutoTokenizer
+
+    from decisio.calculator import Annotation, attach
+    from decisio.readout.letters import context_state
+    from decisio.serve.layout import using
+
+    class Engine(Text):
+        mode = "separate"
+
+        def score_prompts(self, rows, adapter=None, warm=()):
+            return [np.array([0.6, 0.4]) for _ in rows], {}
+
+    tok = AutoTokenizer.from_pretrained(os.environ.get("DECISIO_STAND_IN_MODEL", "Qwen/Qwen3-0.6B-Base"))
+    eng = Engine(tok, pad_unit=64)
+    import threading
+
+    eng._lock = threading.Lock()
+    eng.register_boundary = "off"
+    raw = "A delivery costs 2 dollars a day for 3 days."
+    annotated = attach(raw, Annotation("v1", "Calculated values\n- Total: 6 dollars", 1))
+    state = context_state("Choose the matching issue for each customer.", annotated)
+    question = {"kind": "choice", "instructions": "Which issue?", "options": ["billing", "shipping"]}
+    with using(layout_name):
+        _, _, prepared = eng.answer_with_prepared(state, question)
+        standalone = eng._prepare_separate(state, [question])
+    assert prepared == standalone
+    assert prepared.context == standalone.context

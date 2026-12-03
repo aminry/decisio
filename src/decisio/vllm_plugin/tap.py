@@ -117,6 +117,12 @@ def span_end() -> dict[int, "object"]:
     return {layer: (v / n).float().cpu().numpy().astype(np.float32) for layer, v in job["sum"].items()}
 
 
+def span_cancel() -> None:
+    """Forget the partial span if the engine call fails."""
+    global _span
+    _span = None
+
+
 def span_add(wide, positions, d: int) -> None:
     """The model's forward, during a state-span job: add this step's rows at the span's positions ([final | layers],
     tokens x (1 + k) * d) to the job's sums. Padding rows (the forward context's mask) are left out; the step's real
