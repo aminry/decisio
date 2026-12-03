@@ -357,6 +357,18 @@ def test_batched_state_spans_follow_request_slots_through_reordered_chunks():
     np.testing.assert_array_equal(got["b"][5], np.full(D, 102.5))
 
 
+def test_tap_reader_accepts_the_servers_engine_health_monitor():
+    from decisio.serve.hidden_engine import TapHidden
+
+    engine = _Engine({}, np.zeros((1, 3 * D), dtype=np.float32))
+    reader = TapHidden(engine, layers=LAYERS, state_mean_layers=(5,))
+    monitor = object()
+    # This is installed after the reader is built, in vllm_engine.main.
+    for worker in (engine, reader):
+        worker.health = monitor
+    assert reader.health is engine.health is monitor
+
+
 @pytest.mark.parametrize("fallback", [False, True])
 def test_waiting_state_reads_share_one_engine_call_and_keep_the_serial_cache_separate(fallback):
     from transformers import AutoTokenizer

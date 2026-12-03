@@ -376,6 +376,7 @@ class TapHidden(HiddenReadout):
         from decisio.vllm_plugin import tap
 
         self.engine, self.llm, self.tok, self._lock = engine, engine.llm, engine.tok, engine._lock
+        self.health = getattr(engine, "health", None)
         self.family = getattr(engine, "family", None)
         self.layers = tap.tap_layers() if layers is None else tuple(layers)
         self.state_mean_layers = tuple(sorted({int(x) for x in state_mean_layers}))
@@ -472,10 +473,6 @@ class TapHidden(HiddenReadout):
             means = self._read_state_span(span, row)
         self._keep_state_mean(span, means, request)
         return means
-
-    @property
-    def health(self):
-        return getattr(self.engine, "health", None)
 
     def _combined_call(self, waiting):
         """Read the waiting requests on the combiner thread under the engine lock."""
