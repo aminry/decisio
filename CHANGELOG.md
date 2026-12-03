@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.61.0](https://github.com/aminry/decisio/compare/v0.60.0...v0.61.0) (2026-12-03)
+
+
+### Features
+
+* **serve:** calibrate tasks on the stock Gemma 4 31B ([83b0cd5](https://github.com/aminry/decisio/commit/83b0cd5a377c41dccba1b4d8b38c279a630351ee))
+
 ## [0.60.0](https://github.com/aminry/decisio/compare/v0.59.0...v0.60.0) (2026-12-02)
 
 
