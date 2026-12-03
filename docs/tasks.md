@@ -238,7 +238,11 @@ It corrects the answer the task serves without it (its calibration, or the tempe
   A repeat of the same prompt can take the kept mean without rebuilding the prompt or waiting for the engine.
   A new state mean needs a read that computes every token through the end of the state without the prefix cache.
   When the answer has already prepared the same standalone prompt, the new state read reuses that prompt.
-  Each state read runs in its own engine call.
+  By default, each state read runs in its own engine call.
+  With `decisio_tap_state_mean_from_answer: true` in the engine's `additional_config`, an ordinary single-question
+  answer on a serial server can take the mean from its own forward or its existing state-boundary prefill. The tap
+  checks every state token it uses. A read with an incomplete or unverified span uses the isolated state read.
+  Registration and certified answers keep the isolated reader and its cache.
   The engine must be started with it: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`.
   Without it the task registers with `head_v2.applied` false and the reason says so, and a task registered on such a server and served on one with it is served as before until registered again.
   A request whose state cannot be found in its prompt is served without the head (`/health` counts them in `systemone.head_v2_skipped`).
