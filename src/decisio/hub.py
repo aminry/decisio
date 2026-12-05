@@ -692,7 +692,16 @@ def check_tuned(tuned, base_key: str | None = None) -> None:
                 "merge of the 12B (`hub_bf16 merge`) is the base gemma-4-12b"
             )
     elif base_key == "gemma-4-31b" and not output.startswith("fp8"):
-        raise ValueError(f"tuned.merge.output of a 31B must be fp8, got {merge.get('output')!r}")
+        # the 31B is stored in FP8; an MLX conversion of it is made from a bf16 merge (`hub_bf16 merge`), the one
+        # case in which a tuned 31B records that merge
+        from_bf16 = (
+            "conversion" in tuned
+            and output == "bf16"
+            and merge.get("rounding") == "stochastic"
+            and isinstance(merge.get("seed"), int)
+        )
+        if not from_bf16:
+            raise ValueError(f"tuned.merge.output of a 31B must be fp8, got {merge.get('output')!r}")
     if not isinstance(merge.get("adapted_tensors"), int) or merge["adapted_tensors"] < 1:
         raise ValueError(
             "tuned.merge.adapted_tensors must be the number of adapter tensors the merge applied (at least 1)"
