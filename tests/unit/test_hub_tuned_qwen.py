@@ -359,6 +359,20 @@ def test_q6_the_published_tuned_4b_is_pinned():
     assert fam.vision_addon_repo == hub.TUNED_4B_MLX8_CALIBRATED and fam.vision_addon_revision == cal
 
 
+def test_q6_the_published_tuned_31b_repositories_are_pinned():
+    pins = {
+        hub.TUNED_31B_FP8_CALIBRATED: "-fp8-calibrated",
+        hub.TUNED_31B_FP8_COMMIT: "-fp8-commit",
+        hub.TUNED_31B_MLX_CALIBRATED: "-mlx-calibrated",
+        hub.TUNED_31B_MLX_COMMIT: "-mlx-commit",
+    }
+    for name, tail in pins.items():
+        rev = hub.TUNED_REVISIONS[name]
+        assert name == "tachara-ai/Decisio-31b-tuned-v1" + tail and len(rev) == 40 and int(rev, 16) >= 0
+        assert name not in hub.PINNED_REVISIONS and hub.is_repository(name)
+    assert len(set(hub.TUNED_REVISIONS[n] for n in pins)) == len(pins)
+
+
 def test_q6_the_pinned_revision_is_what_a_bare_name_serves(monkeypatch, tmp_path):
     """`--base tachara-ai/Decisio-mini-4b-v1` with no revision downloads the file at the pinned revision."""
     import huggingface_hub

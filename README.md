@@ -91,6 +91,23 @@ The answer, on one RTX PRO 6000, probabilities rounded to three decimals:
 Every repository has a `commit` twin.
 Decisio v3 needs decisio 0.51.1 or later; with decisio 0.50.x, pin the revision tagged `v3-calc-v1`.
 
+### The 31B
+
+Decisio 31B (`Decisio-31b-tuned-v1`) is a Gemma 4 31B tuned the same way: the most accurate Decisio model, for choices among several options and for text in other languages, at about 1.3 times the latency of the 12B and 8 GiB more memory on a GPU (measured, one RTX PRO 6000).
+On held-out questions it answers 84.8% right on a mixed set of 800 against 81.5% for Decisio v3, both as served with the calculator on, and 71.3% against 66.4% on 4,848 questions in other languages; it reads pictures with `--images on`.
+The mixed set and the 1,178-question check were also used to choose the checkpoint; the questions in other languages were not.
+The training data is not disclosed.
+
+| Format | Repository | Size | Runs on |
+| --- | --- | ---: | --- |
+| FP8 | `tachara-ai/Decisio-31b-tuned-v1-fp8-calibrated` (or `-commit`) | 33 GB | NVIDIA GPU, measured on 96 GB; decisio 0.60.0 or later |
+| MLX 6-bit | `tachara-ai/Decisio-31b-tuned-v1-mlx-calibrated` (or `-commit`) | 25 GB | Mac with Apple silicon and 64 GB; 26.8 to 38.7 GB in use, by text length |
+| Ollama | `aminroudaki/decisio-31b-tuned-v1` (`q4_k_m`, `q8_0`) | 19.9 / 33.8 GB | `q4_k_m`: about 18 GB in use; `q8_0` needs more than 64 GB, so on a 64 GB Mac use `q4_k_m` or MLX 6-bit |
+
+```bash
+python -m decisio.serve.vllm_engine --base tachara-ai/Decisio-31b-tuned-v1-fp8-calibrated --images on
+```
+
 The untrained bases are one flag away, with the same routes and features: `--base gemma-4-31b` (the default, FP8, the most accurate base), `--base gemma-4-12b`, `--base qwen3.6-35b-a3b`, and the small `--base qwen3.5-4b` ([choosing a base](docs/overview.md#choosing-a-base)).
 
 ## Run it

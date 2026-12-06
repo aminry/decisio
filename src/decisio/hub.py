@@ -173,6 +173,12 @@ PINNED_REVISIONS: dict[str, str] = {
     # RTX 5090), every file read back by sha256; made for 0.24.0
     "tachara-ai/decisio-gemma-4-12b-fp8": "eed25b6fab0d4903392536230c8837b6a0dcfa77",
 }
+# the tuned 31B, Decisio 31B (`Decisio-31b-tuned-v1`): an FP8 repository for vLLM and a 6-bit MLX repository for a Mac,
+# each in the calibrated and the commit flavor; pinned below at commits whose every file was read back by sha256
+TUNED_31B_FP8_CALIBRATED = "tachara-ai/Decisio-31b-tuned-v1-fp8-calibrated"
+TUNED_31B_FP8_COMMIT = "tachara-ai/Decisio-31b-tuned-v1-fp8-commit"
+TUNED_31B_MLX_CALIBRATED = "tachara-ai/Decisio-31b-tuned-v1-mlx-calibrated"
+TUNED_31B_MLX_COMMIT = "tachara-ai/Decisio-31b-tuned-v1-mlx-commit"
 # the revision of each published tuned repository that a decisio release serves when none is given, kept apart from
 # the bases' repositories above: the tuned Qwen3.5-4B (a full fine-tune at lambda 1, the commit flavor, the calculator
 # on) and its 8-bit MLX conversion, at the commits that renamed them (the card and the served name; the weights and
@@ -182,6 +188,10 @@ TUNED_REVISIONS: dict[str, str] = {
     TUNED_4B_MLX8: "db96282d3cfd1e14a8731742ad8102c742edcf69",
     # the same weights as TUNED_4B_MLX8, the calibrated flavor (no commit rule, the temperatures fitted for the weights)
     TUNED_4B_MLX8_CALIBRATED: "6f5443784ffb4d0d315761cffe6b5652523c58fb",
+    TUNED_31B_FP8_CALIBRATED: "bf51563bced8456ba96db93c25edd60afba8bb9c",
+    TUNED_31B_FP8_COMMIT: "7391dff20cb722a9f79982584b6f3f3642f99ea9",
+    TUNED_31B_MLX_CALIBRATED: "b86e512ec51cfec1211b51a94d203788febace12",
+    TUNED_31B_MLX_COMMIT: "535595f4186302128e03edd32c67216c7cd49092",
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
 # repository's revision is pinned: the 31B's FP8 checkpoint saves quantizing Google's bf16 weights at every start
@@ -692,7 +702,16 @@ def check_tuned(tuned, base_key: str | None = None) -> None:
                 "merge of the 12B (`hub_bf16 merge`) is the base gemma-4-12b"
             )
     elif base_key == "gemma-4-31b" and not output.startswith("fp8"):
-        raise ValueError(f"tuned.merge.output of a 31B must be fp8, got {merge.get('output')!r}")
+        # the 31B is stored in FP8; an MLX conversion of it is made from a bf16 merge (`hub_bf16 merge`), the one
+        # case in which a tuned 31B records that merge
+        from_bf16 = (
+            "conversion" in tuned
+            and output == "bf16"
+            and merge.get("rounding") == "stochastic"
+            and isinstance(merge.get("seed"), int)
+        )
+        if not from_bf16:
+            raise ValueError(f"tuned.merge.output of a 31B must be fp8, got {merge.get('output')!r}")
     if not isinstance(merge.get("adapted_tensors"), int) or merge["adapted_tensors"] < 1:
         raise ValueError(
             "tuned.merge.adapted_tensors must be the number of adapter tensors the merge applied (at least 1)"
