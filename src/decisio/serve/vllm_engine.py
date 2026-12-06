@@ -481,6 +481,7 @@ class LettersEngine:
             worker_extension_cls=WORKER_EXTENSION,
             # the base's precision on load (the 31B: FP8); --engine's own "quantization" overrides it
             **({"quantization": self.family.quantization} if self.family.quantization else {}),
+            **({"trust_remote_code": True} if self.family.trust_remote_code else {}),
             **({"kv_cache_dtype": kv_cache_dtype} if kv_cache_dtype else {}),  # --kv-cache-dtype fp8
             **({"revision": revision, "tokenizer_revision": revision} if revision else {}),
         )
@@ -2054,7 +2055,7 @@ def resolve_memory_shares(text, image, image_model, one_engine=False, backend="v
     return t, i
 
 
-def resolve_head_mode(model_class, one_engine=False):
+def resolve_head_mode(model_class, one_engine=False, family=None):
     """The text engine's model class and whether the intent head reads its hidden state from it, from the command line.
     Returns (model_class, head_mode), head_mode one of:
 
@@ -2062,7 +2063,17 @@ def resolve_head_mode(model_class, one_engine=False):
                         read from it (`single_engine_reader`: in the question's own request with an in-process
                         engine and one tensor-parallel rank, through reserved logit columns otherwise)
       None              no head: --model-class view or text-only, or --one-engine; a registered task then gets
-                        calibration only"""
+                        calibration only
+
+    A base with no model class of its own (`family.classes` empty: Qwen4) runs vLLM's own class, `view`, and has no
+    head; any other class is refused for it."""
+    if family is not None and not family.classes:
+        if model_class not in (None, "view"):
+            raise ValueError(
+                f"--model-class {model_class}: {family.key} has no decisio model class; it runs vLLM's own class "
+                "(--model-class view, the default), without the intent head"
+            )
+        return "view", None
     if one_engine:
         return None, None
     if model_class is None:
@@ -3858,7 +3869,7 @@ def main():
     except ValueError as e:
         ap.error(str(e))
     try:
-        args.model_class, head_mode = resolve_head_mode(args.model_class, one)
+        args.model_class, head_mode = resolve_head_mode(args.model_class, one, args.family)
     except ValueError as e:
         ap.error(str(e))
     second = [
