@@ -8,7 +8,7 @@ Q2  `--base qwen4-35b-a3b` resolves: the family, the header layout, no padding, 
     checkpoint loaded as stored, tuned repositories refused (there is none)
 Q3  no model class of its own: the default is vLLM's own (`view`) with no intent head, any other class is refused, and
     a base with a class keeps its default
-Q4  the engine asks for the checkpoint's own tokenizer code; no other base does
+Q4  the server never turns on running the checkpoint's own tokenizer code
 Q5  `--images on` is refused for it (the route is not wired), and the vLLM plugin knows no architecture of it
 
   uv run pytest -q tests/unit/test_qwen4_base.py
@@ -97,9 +97,10 @@ def test_q3_view_needs_no_plugin():
     assert ve.engine_kwargs(a) == {"kv_cache_dtype": "nvfp4"}
 
 
-def test_q4_remote_code_is_asked_for_only_by_this_base():
-    assert QWEN4_35B.trust_remote_code
-    assert [k for k, f in BASES.items() if f.trust_remote_code] == ["qwen4-35b-a3b"]
+def test_q4_the_server_never_runs_checkpoint_code_itself():
+    """The checkpoint's tokenizer is code in its repository; running it is the operator's choice in `--engine`
+    (test_vllm_exposure X3 holds the source free of it), so the family sets nothing."""
+    assert not hasattr(QWEN4_35B, "trust_remote_code")
 
 
 def test_q5_images_are_refused(tmp_path):

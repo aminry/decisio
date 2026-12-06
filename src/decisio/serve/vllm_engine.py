@@ -481,7 +481,6 @@ class LettersEngine:
             worker_extension_cls=WORKER_EXTENSION,
             # the base's precision on load (the 31B: FP8); --engine's own "quantization" overrides it
             **({"quantization": self.family.quantization} if self.family.quantization else {}),
-            **({"trust_remote_code": True} if self.family.trust_remote_code else {}),
             **({"kv_cache_dtype": kv_cache_dtype} if kv_cache_dtype else {}),  # --kv-cache-dtype fp8
             **({"revision": revision, "tokenizer_revision": revision} if revision else {}),
         )

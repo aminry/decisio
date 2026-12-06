@@ -46,7 +46,10 @@ def test_d1_every_base_serves_its_class_with_the_tap():
     from stub_vllm import stub_vllm
 
     every = {n for n, v in vars(families).items() if isinstance(v, families.Family)}
-    assert every == set(BASES), "a base was added: give its hidden-readout class the tap and list it here"
+    # Qwen4 has no decisio model class: vLLM's own (`--model-class view`), so no head and no tap (test_qwen4_base.py)
+    assert families.QWEN4_35B.classes == {} and every - {"QWEN4_35B"} == set(BASES), (
+        "a base was added: give its hidden-readout class the tap and list it here"
+    )
     with stub_vllm("0.31.0") as registry:
         assert plugin.register()
         for arch in set(BASES.values()):
