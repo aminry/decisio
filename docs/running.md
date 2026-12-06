@@ -427,6 +427,20 @@ When the profile contributes, the start prints a `BASE TEMPERATURES` line and `/
 The exported hub profile does not carry them, so a repository file exported before this still agrees with the installed profile.
 No base sets them yet: every served temperature is what it was.
 
+## The tuned 31B
+
+`tachara-ai/Decisio-31b-tuned-v1-{fp8,mlx}-{calibrated,commit}` are a Gemma 4 31B tuned for decisio, each a tuned repository whose `decision_config.json` sets the layout, the readout, the calculator and the temperatures (choice 1.545, yes/no and score 2.043).
+All of decisio's features run on them except the residual head and label review, which are for the 12B only (the task says so).
+
+```bash
+python -m decisio.serve.vllm_engine --base tachara-ai/Decisio-31b-tuned-v1-fp8-calibrated --images on                    # NVIDIA, 33 GB of weights
+python -m decisio.serve.vllm_engine --backend mlx --base tachara-ai/Decisio-31b-tuned-v1-mlx-calibrated --images on       # a 64 GB Mac
+```
+
+- **GPU:** measured on one 96 GB card, 30.6 GiB for the model (31.7 GiB with `--images on`). A bf16 merge of the weights has no calculator (the calculator comes from a tuned repository's `decision_config.json`) and on a 96 GB card needs `--max-model-len 24576`.
+- **Mac:** a 64 GB Mac; the model takes 26.8 GB after loading and up to 38.7 GB with a 32,000-token text (36.5 GB at 16,000 tokens with images on). A 6-bit MLX conversion of a tuned 31B is made from the bf16 merge (`hub_bf16 merge`, then `tuned-config --mlx-conversion`), which is recorded in its `decision_config.json`.
+- **Ollama:** `q4_k_m` (19.9 GB, about 18 GB in use) and `q8_0` (33.8 GB; it needs more than 64 GB of memory). The Modelfile sets `num_ctx 16384`; a longer text is refused by Ollama with an error.
+
 ## Images on Gemma 4 (`--images on`)
 
 A Gemma base reads pictures with the engine that reads its text.

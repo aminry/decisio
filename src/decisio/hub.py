@@ -173,6 +173,12 @@ PINNED_REVISIONS: dict[str, str] = {
     # RTX 5090), every file read back by sha256; made for 0.24.0
     "tachara-ai/decisio-gemma-4-12b-fp8": "eed25b6fab0d4903392536230c8837b6a0dcfa77",
 }
+# the tuned 31B, Decisio 31B (`Decisio-31b-tuned-v1`): an FP8 repository for vLLM and a 6-bit MLX repository for a Mac,
+# each in the calibrated and the commit flavor; pinned below at commits whose every file was read back by sha256
+TUNED_31B_FP8_CALIBRATED = "tachara-ai/Decisio-31b-tuned-v1-fp8-calibrated"
+TUNED_31B_FP8_COMMIT = "tachara-ai/Decisio-31b-tuned-v1-fp8-commit"
+TUNED_31B_MLX_CALIBRATED = "tachara-ai/Decisio-31b-tuned-v1-mlx-calibrated"
+TUNED_31B_MLX_COMMIT = "tachara-ai/Decisio-31b-tuned-v1-mlx-commit"
 # the revision of each published tuned repository that a decisio release serves when none is given, kept apart from
 # the bases' repositories above: the tuned Qwen3.5-4B (a full fine-tune at lambda 1, the commit flavor, the calculator
 # on) and its 8-bit MLX conversion, at the commits that renamed them (the card and the served name; the weights and
@@ -182,6 +188,9 @@ TUNED_REVISIONS: dict[str, str] = {
     TUNED_4B_MLX8: "db96282d3cfd1e14a8731742ad8102c742edcf69",
     # the same weights as TUNED_4B_MLX8, the calibrated flavor (no commit rule, the temperatures fitted for the weights)
     TUNED_4B_MLX8_CALIBRATED: "6f5443784ffb4d0d315761cffe6b5652523c58fb",
+    TUNED_31B_FP8_CALIBRATED: "403c39410c3c29a6304e1c41f21b0ef903d8480d",
+    TUNED_31B_MLX_CALIBRATED: "7f4a84310f05fcd7006bf17c3853bc266cfe6652",
+    TUNED_31B_MLX_COMMIT: "bd9601cedd680781d0a6f630f572f5cac69f6e12",
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
 # repository's revision is pinned: the 31B's FP8 checkpoint saves quantizing Google's bf16 weights at every start
