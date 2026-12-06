@@ -94,7 +94,7 @@ Decisio v3 needs decisio 0.51.1 or later; with decisio 0.50.x, pin the revision 
 ### The 31B
 
 Decisio 31B (`Decisio-31b-tuned-v1`) is a Gemma 4 31B tuned the same way: the most accurate Decisio model, for choices among several options and for text in other languages, at about 1.3 times the latency of the 12B and 8 GiB more memory on a GPU (measured, one RTX PRO 6000).
-On held-out questions it answers 83.1% right on a mixed set of 800 against 80.2% for Decisio v3, and 71.3% against 66.4% on 4,848 questions in other languages; it reads pictures with `--images on`.
+On held-out questions it answers 84.8% right on a mixed set of 800 against 81.5% for Decisio v3, both as served with the calculator on, and 71.3% against 66.4% on 4,848 questions in other languages; it reads pictures with `--images on`.
 The mixed set and the 1,178-question check were also used to choose the checkpoint; the questions in other languages were not.
 The training data is not disclosed.
 

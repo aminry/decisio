@@ -188,9 +188,9 @@ TUNED_REVISIONS: dict[str, str] = {
     TUNED_4B_MLX8: "db96282d3cfd1e14a8731742ad8102c742edcf69",
     # the same weights as TUNED_4B_MLX8, the calibrated flavor (no commit rule, the temperatures fitted for the weights)
     TUNED_4B_MLX8_CALIBRATED: "6f5443784ffb4d0d315761cffe6b5652523c58fb",
-    TUNED_31B_FP8_CALIBRATED: "403c39410c3c29a6304e1c41f21b0ef903d8480d",
-    TUNED_31B_MLX_CALIBRATED: "7f4a84310f05fcd7006bf17c3853bc266cfe6652",
-    TUNED_31B_MLX_COMMIT: "bd9601cedd680781d0a6f630f572f5cac69f6e12",
+    TUNED_31B_FP8_CALIBRATED: "bf51563bced8456ba96db93c25edd60afba8bb9c",
+    TUNED_31B_MLX_CALIBRATED: "b86e512ec51cfec1211b51a94d203788febace12",
+    TUNED_31B_MLX_COMMIT: "535595f4186302128e03edd32c67216c7cd49092",
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
 # repository's revision is pinned: the 31B's FP8 checkpoint saves quantizing Google's bf16 weights at every start
