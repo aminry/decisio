@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.61.0](https://github.com/aminry/decisio/compare/v0.60.0...v0.61.0) (2026-12-06)
+
+
+### Features
+
+* add the tuned 31B repositories (FP8 and MLX 6-bit) to the registry and docs ([#606](https://github.com/aminry/decisio/issues/606)) ([c6f135d](https://github.com/aminry/decisio/commit/c6f135d21124899a158d43d5f80eb6082ed50c06))
+* **serve:** calibrate tasks on the stock Gemma 4 31B ([83b0cd5](https://github.com/aminry/decisio/commit/83b0cd5a377c41dccba1b4d8b38c279a630351ee))
+
 ## [0.60.0](https://github.com/aminry/decisio/compare/v0.59.0...v0.60.0) (2026-12-02)
 
 
