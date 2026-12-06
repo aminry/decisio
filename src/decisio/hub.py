@@ -189,6 +189,7 @@ TUNED_REVISIONS: dict[str, str] = {
     # the same weights as TUNED_4B_MLX8, the calibrated flavor (no commit rule, the temperatures fitted for the weights)
     TUNED_4B_MLX8_CALIBRATED: "6f5443784ffb4d0d315761cffe6b5652523c58fb",
     TUNED_31B_FP8_CALIBRATED: "bf51563bced8456ba96db93c25edd60afba8bb9c",
+    TUNED_31B_FP8_COMMIT: "7391dff20cb722a9f79982584b6f3f3642f99ea9",
     TUNED_31B_MLX_CALIBRATED: "b86e512ec51cfec1211b51a94d203788febace12",
     TUNED_31B_MLX_COMMIT: "535595f4186302128e03edd32c67216c7cd49092",
 }

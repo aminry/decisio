@@ -362,6 +362,7 @@ def test_q6_the_published_tuned_4b_is_pinned():
 def test_q6_the_published_tuned_31b_repositories_are_pinned():
     pins = {
         hub.TUNED_31B_FP8_CALIBRATED: "-fp8-calibrated",
+        hub.TUNED_31B_FP8_COMMIT: "-fp8-commit",
         hub.TUNED_31B_MLX_CALIBRATED: "-mlx-calibrated",
         hub.TUNED_31B_MLX_COMMIT: "-mlx-commit",
     }
