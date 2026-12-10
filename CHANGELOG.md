@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.0](https://github.com/aminry/decisio/compare/v0.62.0...v0.63.0) (2026-12-10)
+
+
+### Features
+
+* report task label confusions ([#615](https://github.com/aminry/decisio/issues/615)) ([0cbac63](https://github.com/aminry/decisio/commit/0cbac63e4e6938d867fa4b099cfaea44e3ed17ab))
+
 ## [0.62.0](https://github.com/aminry/decisio/compare/v0.61.0...v0.62.0) (2026-12-10)
 
 
