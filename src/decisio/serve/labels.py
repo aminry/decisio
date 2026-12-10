@@ -1714,6 +1714,18 @@ class TaskLabels:
             out.append(rec)
         return sorted(out, key=lambda r: (r["t"], r["request_id"], r["question"]))
 
+    def report(self, options=()) -> dict:
+        """Confusions for retained requests with a joined label, using the latest label."""
+        from decisio.serve.task_report import summarize
+
+        items, latest, _, _ = self._snapshot()
+        rows = (
+            (ev["answer"], row["top"], {"request_id": key[0], "question": key[1]})
+            for key, row in items
+            if (ev := latest.get(key)) is not None and ev["type"] == "label"
+        )
+        return summarize(rows, options)
+
     def queue(self, limit: int = 20) -> dict:
         """The drawn questions still to label, oldest first: which request, never its text, the served answer, its
         confidence, the slice or the probability (a labeller who sees the answer tends to agree with it, and one who

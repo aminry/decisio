@@ -754,6 +754,49 @@
         }
       }
     },
+    "/v1/tasks/{task_id}/report": {
+      "get": {
+        "summary": "Confusion counts and label metrics for one registered task",
+        "description": "Label confusion counts, metrics and example references for one registered task.",
+        "operationId": "readout_task_report_v1_tasks__task_id__report_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task's label report."
+          },
+          "404": {
+            "description": "No such task.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The label store cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tasks/{task_id}/labels": {
       "post": {
         "summary": "Post Labels",

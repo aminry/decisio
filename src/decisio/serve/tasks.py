@@ -806,6 +806,7 @@ class TaskStore:
         if not full:
             out.pop("calibration_examples", None)
             out.pop("calibration_learning", None)
+            out.pop("registration_report", None)
         if task.get("labels") and not full:  # the listing names the settings, never the label secrets
             out["labels"] = {"settings": task["labels"]["settings"]}
         private = ("labels_needed_sample", "traffic_forecast_excluded")

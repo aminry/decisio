@@ -2654,7 +2654,8 @@ class SystemOne:
             return self.register_dynamic_task(
                 task_id, examples, certify, certify_examples, dynamic_options, context, labels=labels
             )
-        from decisio.serve.tasks import task_key
+        from decisio.serve.task_report import registration_summary
+        from decisio.serve.tasks import gold_index, task_key
 
         pairs = [(e[0], e[1]) for e in [*examples, *(certify_examples or [])]]  # every example this call will read
         ctx = self.context_record(context, examples[0][1], pairs) if examples and context is not None else None
@@ -2710,7 +2711,7 @@ class SystemOne:
             label_settings=None
             if labels is None
             else LB.label_record(labels if average_error is None else {**labels, "_fdr": average_error}),
-            **({"commit": False} if certify is not None else {}),
+            commit=False,
             **({"context": ctx} if ctx else {}),
         )
         task, fitted = result
@@ -2718,7 +2719,20 @@ class SystemOne:
         fitted["label_review"] = self.review_labels(
             task_id, full, supplied, fit_ex, fitted, score, hidden, temperature, state_means
         )
+        options = task["options"]
+        positions = {id(example): {"list": "examples", "index": i} for i, example in enumerate(full)}
+        report = task["registration_report"] = {
+            "fit": registration_summary(
+                options,
+                fitted["labels"],
+                (top_index(options, p) for p in fitted["lps"]),
+                (positions[id(example)] for example in fit_ex),
+            ),
+            "held_out": None,
+            "label_review": fitted["label_review"],
+        }
         if certify is None:
+            self.task_store.put(task)
             self.learning.drop(task_id)  # a task registered again without learning keeps no rows
             return result
         reads = None
@@ -2733,6 +2747,14 @@ class SystemOne:
                 **self.learning.new_registration(),
             }
         registered = self.attach_certificate(task, cert_ex, certify, split, reads)  # stored only once it is made
+        held_positions = (
+            ({"list": "certify.examples", "index": i} for i in range(len(cert_ex)))
+            if certify_examples is not None
+            else (positions[id(example)] for example in cert_ex)
+        )
+        report["held_out"] = registration_summary(
+            options, (gold_index(q, g) for q, _, g in cert_ex), registered[1], held_positions
+        )
         self.prepare_labels_needed(task, fit_ex, cert_ex, certify, registered, coverage_examples)
         previous = self.task_store.snapshot(task["id"])
         self.task_store.put(task, persist=False)  # served from memory for the check below, written once it has run
@@ -2962,6 +2984,7 @@ class SystemOne:
             ),
             "n_examples": 0,
             "per_option_min": None,
+            "registration_report": {"message": "this task was registered without labelled examples"},
             "learn": {
                 **learn,
                 "alpha": settings["alpha"],
@@ -3083,6 +3106,7 @@ class SystemOne:
             "head": head,
             "head_v2": residual_head.off("this task's options change with every request (dynamic options)"),
             "dynamic": rec,
+            "registration_report": {"message": "registration counts require the same labels on every example"},
             "n_examples": len(fit_ex),
             "per_option_min": None,
             **({"context": ctx} if ctx else {}),
@@ -3349,9 +3373,10 @@ class SystemOne:
             rt = cache[t["id"]] = FT.Runtime(ft, self.fast_table_stack(FT.record_features(ft)), commit_band=band)
         return rt
 
-    def labels_log(self, t):
+    def labels_log(self, t, *, activate: bool = True):
         """Task t's label log (decisio.serve.labels.TaskLabels), opened on first use, or None for a task that does
-        not ask for labels. A task registered again (new secrets) starts a new log."""
+        not ask for labels. A task registered again (new secrets) starts a new log. With activate=False, a reader
+        can open the stored log without registering it for background processing."""
         from decisio.serve.fast_table_learn import DirPlace, MemoryPlace
 
         rec = (t or {}).get("labels")
@@ -3368,6 +3393,8 @@ class SystemOne:
                 place = MemoryPlace()
             log = LB.TaskLabels(t["id"], rec["settings"], rec["secret"], place, self.labels_replica,
                                 dynamic=bool(t.get("dynamic")))  # fmt: skip
+            if not activate:
+                return log
             qtype = t.get("type") or "choice"
             stack_now = stack_sha256(self.stack_under(self.task_store.layout_of(t)))[:16] if self.task_store else None
             if rec.get("fdr"):  # the average-error mode: marks per closed window, under this server's stack and readout
@@ -5899,7 +5926,7 @@ def add_routes(app, systemone: SystemOne):
         forecast = (out.get("status") or {}).get("labels_needed")
         if forecast and forecast["status"] == "available":
             out["labels_needed"] = forecast
-        if fitted.get("label_review") is not None:  # in the response only: a review aid, not part of the task
+        if fitted.get("label_review") is not None:
             out["label_review"] = fitted["label_review"]
         if task.get("labels"):  # the digest key once, and what opting in keeps
             alpha = (task.get("certificate") or {}).get("alpha")
@@ -6132,6 +6159,34 @@ def add_routes(app, systemone: SystemOne):
             raise HTTPException(422, str(e))
         except (TaskPersistError, OSError) as e:  # the events could not be written: nothing is reported accepted
             raise not_saved(e)
+
+    @app.get("/v1/tasks/{task_id}/report")
+    def readout_task_report(task_id: str):
+        """Label confusion counts, metrics and example references for one registered task."""
+        from decisio.serve.task_report import summarize
+
+        store = systemone.task_store
+        t = store.snapshot(task_id) if store else None
+        if t is None:
+            raise HTTPException(404, f"no task {task_id!r}")
+        options = () if t.get("dynamic") else t["options"]
+        log = systemone.labels_log(t, activate=False)
+        if log is None:
+            traffic = summarize((), options)
+        else:
+            try:
+                log.sync()
+            except (TaskPersistError, OSError) as e:
+                # A stale replica may have missed an erasure.
+                raise HTTPException(503, "the label store could not be read") from e
+            traffic = log.report(options)
+        registration = t.get("registration_report")
+        if registration is None:
+            registration = {"message": "registration data unavailable; re-register the task to get it"}
+        return JSONResponse(
+            {"id": task_id, "registration": registration, "traffic": {**traffic, "text_status": "text not stored"}},
+            headers={"Cache-Control": "no-store"},
+        )
 
     async def post_labels(task_id: str, request: Request):
         try:

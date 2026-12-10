@@ -440,6 +440,7 @@ SUMMARIES = {
     "question alone for a fast table that learns from traffic",
     ("get", "/v1/tasks"): "List the registered tasks (`full=1` for the form `/v1/tasks/import` takes)",
     ("get", "/v1/tasks/{task_id}"): "One task with its status",
+    ("get", "/v1/tasks/{task_id}/report"): "Confusion counts and label metrics for one registered task",
     ("delete", "/v1/tasks/{task_id}"): "Remove a task",
     ("post", "/v1/tasks/{task_id}/certify"): "Make a task's certificate again under the current serving stack",
     ("post", "/v1/tasks/{task_id}/fast_table/rollback"): "Serve a kept version of a task's learned fast table again",
@@ -556,6 +557,11 @@ def openapi() -> dict:
         "200": _resp("The new certificate.", "TaskRecord"),
         "404": _resp("No such task.", "ErrorDetail"),
         "422": _resp("Invalid.", "ErrorDetail"),
+    }
+    paths["/v1/tasks/{task_id}/report"]["get"]["responses"] = {
+        "200": _resp("The task's label report."),
+        "404": _resp("No such task.", "ErrorDetail"),
+        "503": _resp("The label store cannot be read.", "ErrorDetail"),
     }
     rb = paths["/v1/tasks/{task_id}/fast_table/rollback"]["post"]
     rb["requestBody"] = {"required": True, "content": _json("RollbackRequest")}
