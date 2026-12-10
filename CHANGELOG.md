@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.62.0](https://github.com/aminry/decisio/compare/v0.61.0...v0.62.0) (2026-12-10)
+
+
+### Features
+
+* estimate labels needed for supported certificates ([#612](https://github.com/aminry/decisio/issues/612)) ([4dc9680](https://github.com/aminry/decisio/commit/4dc9680a64c470fb48c5e68ae61365ac436ade3a))
+* refit task calibration from traffic labels ([#611](https://github.com/aminry/decisio/issues/611)) ([71e783e](https://github.com/aminry/decisio/commit/71e783efed6f2ae272ffa1b6ceca759f724538e1))
+
 ## [0.61.0](https://github.com/aminry/decisio/compare/v0.60.0...v0.61.0) (2026-12-06)
 
 
