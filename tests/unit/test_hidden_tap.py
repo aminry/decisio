@@ -332,6 +332,37 @@ class _SpanEngine(_Engine):
         return [self.probs[0] for _ in rows], {}
 
 
+def test_batched_state_spans_follow_request_slots_through_reordered_chunks():
+    from decisio.vllm_plugin import tap
+
+    # A and B overlap in position number, and the sampler reverses their slots on the second step.
+    processor = tap.HiddenTap()
+    processor.add_request(4, types.SimpleNamespace(extra_args={"decisio_span": "a"}))
+    processor.add_request(7, types.SimpleNamespace(extra_args={"decisio_span": "b"}))
+    a = torch.arange(6, dtype=torch.float32)
+    b = torch.arange(100, 105, dtype=torch.float32)
+    logits = torch.zeros(2, V)
+
+    def step(slots, ends, positions, values):
+        wide = values[:, None].expand(-1, 3 * D)
+        tap.span_batch_capture(wide, torch.tensor(positions), values.long(), D)
+        ctx = types.SimpleNamespace(idx_mapping_np=slots, seq_lens_upper_bound_np=ends)
+        assert processor.apply(logits, ctx) is logits
+
+    with tap.SpanBatch({"a": (2, a.long().tolist()), "b": (1, b.long().tolist())}, {5: 1}) as batch:
+        step([4, 7], [4, 2], [0, 1, 2, 3, 0, 1], torch.cat((a[:4], b[:2])))
+        step([7, 4], [5, 6], [2, 3, 4, 4, 5], torch.cat((b[2:], a[4:])))
+        got = batch.means()
+    np.testing.assert_array_equal(got["a"][5], np.full(D, 3.5))
+    np.testing.assert_array_equal(got["b"][5], np.full(D, 102.5))
+
+    # The two sequences now have equal lengths and positions, but their input IDs are interchanged.
+    with tap.SpanBatch({"a": (0, [3, 4]), "b": (0, [7, 8])}, {5: 1}) as batch:
+        step([4, 7], [2, 2], [0, 1, 0, 1], torch.tensor([7, 8, 3, 4]))
+        with pytest.raises(tap.SpanError, match="could not verify the token rows"):
+            batch.means()
+
+
 def test_tap_reader_accepts_the_servers_engine_health_monitor():
     from decisio.serve.hidden_engine import TapHidden
 
@@ -342,6 +373,68 @@ def test_tap_reader_accepts_the_servers_engine_health_monitor():
     for worker in (engine, reader):
         worker.health = monitor
     assert reader.health is engine.health is monitor
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_waiting_state_reads_share_one_engine_call_and_keep_the_serial_cache_separate(fallback):
+    from transformers import AutoTokenizer
+
+    from decisio.readout.letters import DEFAULT_FORMAT
+    from decisio.serve.combine import serial_reads
+    from decisio.serve.hidden_engine import TapHidden
+    from decisio.vllm_plugin import tap
+
+    class Engine(_SpanEngine):
+        concurrency, fmt = "batched", DEFAULT_FORMAT
+        batches = []
+
+        def _prepare_separate(self, state, questions):
+            prefix = self.tok.encode(state + "\n\n", add_special_tokens=False)
+            return [(prefix + self.tok.encode("Which?"), [0, 1])], len(prefix)
+
+        def score_prompts(self, rows, extra_args=None, skip_cache=False, cache_salt=None):
+            if extra_args is None:
+                return super().score_prompts(rows, skip_cache=skip_cache, cache_salt=cache_salt)
+            assert skip_cache and cache_salt == tap.STATE_MEAN_SALT
+            sizes = [len(ids) for ids, _ in rows]
+            self.batches.append(sizes)
+            if fallback:  # a scheduler that cannot provide the span's rows
+                return
+            processor = tap.HiddenTap()
+            for i, extra in enumerate(extra_args):
+                processor.add_request(i, types.SimpleNamespace(extra_args=extra))
+            wide = torch.cat([torch.full((n, 3 * D), float(i + 100)) for i, n in enumerate(sizes)])
+            ids = torch.tensor([token for row, _ in rows for token in row])
+            tap.span_batch_capture(wide, torch.cat([torch.arange(n) for n in sizes]), ids, D)
+            ctx = types.SimpleNamespace(idx_mapping_np=list(range(len(rows))), seq_lens_upper_bound_np=sizes)
+            processor.apply(None, ctx)
+
+    tok = AutoTokenizer.from_pretrained(os.environ.get("DECISIO_STAND_IN_MODEL", "Qwen/Qwen3-0.6B-Base"))
+    eng = Engine(tok, "", "", np.zeros((1, 3 * D), dtype=np.float32))
+    reader = TapHidden(eng, layers=LAYERS, state_mean_layers=(5,))
+    questions = [{"i": 0}]
+    states = ["The parcel arrived late.", "The parcel arrived intact."]
+    combiner = reader._state_mean_combiner
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            with eng._lock:
+                pending = [pool.submit(reader.state_mean_read, state, questions) for state in states]
+                with combiner._cond:
+                    assert combiner._cond.wait_for(lambda: len(combiner._waiting) == 2, timeout=5)
+            got = [read.result(timeout=5)[5] for read in pending]
+        assert len(eng.batches) == 1 and len(eng.batches[0]) == 2
+        assert reader.facts()["state_mean_batch_fallbacks"] == int(fallback)
+        assert len(eng.span_reads) == 2 * fallback
+        if not fallback:
+            assert sorted(a[0] for a in got) == [100, 101]
+        for state, answer in zip(states, got):
+            assert np.array_equal(reader.state_mean_read(state, questions)[5], answer)
+        with serial_reads():
+            serial = reader.state_mean_read(states[0], questions)
+        assert np.array_equal(serial[5], got[0]) == fallback
+        assert len(eng.span_reads) == 1 + 2 * fallback
+    finally:
+        combiner.close()
 
 
 def test_h7_the_reader_reads_the_state_span_mean_once_per_state():
