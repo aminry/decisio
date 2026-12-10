@@ -284,6 +284,31 @@ A flag means: the model, fitted on your other examples, is at least 90% sure of 
   A task whose options change with every request has none.
 - **What it costs:** five more fits of the task at registration, and, for certified tasks, one more read of the held-out examples; nothing per request.
 
+## Find common errors
+
+Call `GET /v1/tasks/{id}/report` to see which predicted labels differ most often from the labels you supplied.
+Each confusion count gives the supplied `label`, the `predicted` label, and the number of matches for that pair.
+Pairs with zero observations are omitted.
+The `top_confusions` list shows up to five wrong pairs by count and up to five example references for each.
+
+For each label, precision is the share of predictions of that label that were correct, and recall is the share of examples with that label that were predicted correctly.
+Read `n` beside each measure as its sample size.
+When n is under 20, `too_few` is true.
+When n is zero, the value is null.
+
+The `traffic` section uses retained requests that have a matching label and counts each request with its latest label.
+These counts describe the labelled sample, which may differ from all traffic.
+The references give the request id and question name so you can look up the text in your own system.
+The report says `text not stored` because the traffic log keeps hashes of the text.
+An empty traffic report has n = 0, including for a task with traffic logging turned off.
+The `registration` section uses the reads made when the task was registered.
+The `fit` counts use the model's top label before the task was fitted, and the `held_out` counts use the task's predictions on the examples used for its certificate.
+The references give zero-based positions in your original `examples` or `certify.examples` list.
+The section includes the result of [label review](#label-review) where it ran.
+Registration counts apply when you supplied examples with the same set of labels.
+Older tasks can get these counts by re-registering.
+The report does not change answers, calibration, or certificates.
+
 ## Labels from traffic (opt-in)
 
 A task can collect the right answers to some of the requests it served, so its accuracy can be measured and its certificate checked on real traffic.
