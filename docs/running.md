@@ -210,6 +210,23 @@ uv run python -m decisio.serve.vllm_engine --base qwen3.5-4b
 - **Temperatures.** The temperature is 1.0 for every question type until a fit on this base's reads replaces it.
 - **Measurements.** Accuracy, calibration and latency are unmeasured in this release.
 
+### Qwen4-35B-A3B (`--base qwen4-35b-a3b`, a draft)
+
+`--base qwen4-35b-a3b` is a profile for `Qwen/Qwen4-35B-A3B` (model type `qwen4_moe`) and its block-FP8 checkpoint.
+It has not been served by this release's test card: the pieces below are what the profile sets and what decisio does not yet do.
+
+- **vLLM.** No vLLM release serves this architecture by its name: vLLM's own recipe uses a dedicated image (`vllm/vllm-openai:qwen4`, a build of vLLM's main branch, Python 3.14), not `pip`.
+  decisio's vLLM plugin registers its model classes on `vllm==0.31.0` only, so on that image it registers nothing, and the profile has no model class of its own: the engine runs vLLM's own class (`--model-class view`, the default for this base), with no intent head, so a registered task gets calibration only.
+- **Prompt.** The small base's: the template with thinking off (`enable_thinking=False`, which writes "Reasoning effort is set to off." and an empty, closed think block), the header layout, summed single-token forms of each answer letter, yes/no as letters.
+  The compat chat template and the checkpoint's native encoder give the same token ids on every prompt compared (2,959 prompts in 20 sets, ten languages).
+  `thinking=False` is not a switch of this template: it is ignored and thinking stays on.
+- **Tokenizer.** The checkpoint's tokenizer is code in its repository (it needs `tiktoken` and `xgrammar`), which vLLM runs only when you allow it: start with `--engine '{"trust_remote_code": true}'`.
+  decisio never turns that on by itself.
+- **Memory.** The official FP8 checkpoint is about 40 GB on the card plus a 20.5 GB n-gram table kept in host memory (bf16: 72.7 GB and 41 GB).
+  The model is trained for an NVFP4 key-value cache: `--engine '{"kv_cache_dtype": "nvfp4", "attention_config": {"indexer_kv_dtype": "fp8"}}'`.
+- **Images.** Not wired: `--images on` is refused for this base.
+- **Measurements.** None.
+
 ## Shipping a tuned model
 
 A model made by merging a LoRA adapter into the Gemma 4 31B (stored in FP8) or the Gemma 4 12B (stored in bf16 as `gemma-4-12b`, or in FP8 as `gemma-4-12b-fp8`) is shipped as a repository of its own, with a `decision_config.json` of schema `decisio.decision_config/2`.
@@ -885,6 +902,7 @@ Without `--max-model-len`, the vLLM server on a Gemma base serves **the largest 
 | `gemma-4-31b` | the largest that fits the card, 32,768 to 98,304 | 98,304 |
 | `gemma-4-31b-bf16` | the largest that fits the card, 32,768 to 65,536 (a 96 GB card did not start at the default share: [The 31B in bf16](#the-31b-in-bf16)) | 65,536 |
 | `qwen3.5-4b` | 32,768 | 32,768 |
+| `qwen4-35b-a3b` | 32,768 | 32,768 |
 
 **How the length is chosen.** At start-up the server asks vLLM for the longest single request that fits the card (`max_model_len=-1`: vLLM profiles the card, takes the KV cache memory it reports and searches the longest length that fits), then serves the largest multiple of 8,192 not above that and not above the ceiling. It is one start of the engine, not a trial. If even 32,768 does not fit, the start fails with a message that names the length that fits, as a fixed 32,768 failed before.
 `/health` reports the length in force as `max_model_len`, why as `max_model_len_source` (for example "auto: fits 81,920 of 98,304 on this card"), and the ceiling as `max_model_len_ceiling`; a prompt over it is answered 422 as before.

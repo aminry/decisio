@@ -389,7 +389,38 @@ QWEN35_4B = Family(
     mlx_working_images_gb=11,
 )
 
-FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B)
+# Qwen4-35B-A3B (model type qwen4_moe: hyper-connections, sparse attention with an indexer, an n-gram embedding, 256
+# experts), read on vLLM's own class: no decisio model class exists for it (`classes` is empty, so the server runs
+# `--model-class view` and registered tasks get calibration only, no intent head), and vLLM serves this architecture
+# only in its own `qwen4` image (a build of its main branch), where decisio's plugin registers nothing. The prompt is
+# the small base's: the template with thinking off (`enable_thinking=False`, the frame "Reasoning effort is set to
+# off." and an empty closed think block), the header layout, the answer position after the template. The checkpoint's
+# tokenizer is code in its repository (tiktoken and xgrammar installed), which vLLM runs only when the operator allows
+# it in `--engine` (docs/running.md): the server never turns that on itself. Both official checkpoints serve: bf16
+# and the block-FP8 one (`declares_fp8`), the n-gram table of either stays in host memory. Not measured by decisio;
+# `--pad-to` is the small base's (none). Images are not wired (`image_route` is empty, so `--images on` is refused).
+QWEN4_35B = Family(
+    key="qwen4-35b-a3b",
+    model_types=("qwen4_moe",),
+    model="Qwen/Qwen4-35B-A3B",
+    revision="849378c8db0d4537b7c6731738147378729d8920",
+    served_name="decisio-qwen4-35b-a3b-letters",
+    pad_to="none",
+    limit_mm={"image": 0, "video": 0},
+    # untied: the output layer has its own rows
+    head_rows=("lm_head.weight",),
+    temperature=1.0,
+    system_prompt=True,
+    prompt_tail="spaced",
+    answer_slot="template",
+    label_variants="summed",
+    noul_rendering="letters",
+    layout="header",
+    hidden_size=2048,
+    vllm_only=True,
+)
+
+FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B, QWEN4_35B)
 BASES = {f.key: f for f in FAMILIES}
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start
 # and the container served the Qwen base); a --model alone still brings the base its checkpoint declares
