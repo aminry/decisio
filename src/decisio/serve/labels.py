@@ -49,6 +49,8 @@ import unicodedata
 
 import numpy as np
 
+from decisio.readout import labels_needed
+
 SLICES = ("audit", "cert", "margin", "typical")
 EVAL_SLICES = ("audit", "cert")  # the slices certificates and drift checks read; never used to fit
 FIT_SLICES = ("margin", "typical")  # probability-sampled slices a refit may use (weighted by 1 / pi)
@@ -647,6 +649,7 @@ class TaskLabels:
         self._first_label: dict[tuple[str, str], float] = {}  # when its first label came (the label monitor's order)
         self._changes: dict[tuple[str, str], int] = {}
         self._parked: dict[str, list[dict]] = {}  # request id -> label events whose row is not known here yet
+        self._labels_needed_cache = None
         self.revisions = 0  # labels that replaced a different answer (a sign of label noise)
         self.invalid_on_join = 0  # labels joined to a row whose options do not include their answer: ignored
         self._ids: set[str] = set()  # event ids seen: a merged file repeats events, each counts once
@@ -1449,7 +1452,8 @@ class TaskLabels:
 
     def observe(self, rid: str, question: str, *, text: str, keys, served, lp, h, certified, version, stack,
                 lang: str | None, via: str = "model", option_texts=None, certificate: str | None = None,
-                embed_text: str | None = None, s0: float | None = None, s0_top=None) -> dict:  # fmt: skip
+                embed_text: str | None = None, s0: float | None = None, s0_top=None,
+                forecast_eligible: bool = False) -> dict:  # fmt: skip
         """Log one served question and draw it. Returns the answer's additions: {"request_id"} and, when the row was
         drawn into any slice, "label_requested": True; nothing on a replica that does not write. Cheap: a few hashes
         and an append under the lock, never a call to the place."""
@@ -1495,6 +1499,7 @@ class TaskLabels:
                 "served_certified": certified,
                 "s0": None if s0 is None else float(s0),  # the label-free readout's top probability and option
                 "s0_top": None if s0_top is None else self.option_key(s0_top),
+                **({"forecast_eligible": True} if forecast_eligible else {}),
                 "certificate": certificate,
                 "via": via,
                 "version": version,
@@ -1871,6 +1876,70 @@ class TaskLabels:
             )
             out["next_look"] = {"look": nxt + 1, "n": n, "drawn": len(first), "closed": closed}
         return out
+
+    def labels_needed_status(self, excluded) -> dict:
+        """Use a disjoint score sample and the first complete draw of region labels."""
+        with self._lock:
+            rows, latest, _, _ = self._snapshot()
+            epoch = self.epoch
+        target = self.traffic.get("target_share") or 0.30
+        unavailable = {"status": "unavailable", "target_share": target}
+        if epoch["settings"]["region"] != self.traffic["c_max"]:
+            return {**unavailable, "reason": "No estimate is available for the current certification region."}
+        excluded = set(excluded)
+        coverage, region = {}, {}
+        stack = self.traffic["stack"]
+        for key, row in sorted(rows, key=lambda item: (item[1]["t"], item[0])):
+            if not row.get("forecast_eligible") or row.get("stack") != stack or row.get("s0") is None:
+                continue
+            digest = row["hk1"]
+            if digest in excluded:
+                continue
+            # A keyed split by input keeps the score pool representative of all traffic
+            # and keeps repeat requests on the same side.
+            if int(digest[-1], 16) % 2 == 0:
+                if len(coverage) < labels_needed.COVERAGE_MIN:
+                    coverage.setdefault(digest, row["s0"])
+            elif _tau_set(epoch) and row["epoch"] == epoch["epoch"] and row["s0"] >= epoch["tau_min"]:
+                region.setdefault(digest, (key, row))
+        if len(coverage) < labels_needed.COVERAGE_MIN:
+            missing = labels_needed.COVERAGE_MIN - len(coverage)
+            return {
+                **unavailable,
+                "reason": f"No estimate is available yet. It needs {missing} more answers in its coverage sample.",
+            }
+        drawn = [(key, row) for key, row in region.values() if row["draws"]["cert"]["in"]][:200]
+        first_labels = [(row, latest.get(key) or {}) for key, row in drawn]
+        supported = [n for n in labels_needed.CURRENT_COUNTS if len(region) >= 2 * n and len(first_labels) >= n]
+        ready = [
+            n for n in supported
+            if all(event.get("type") == "label" for _, event in first_labels[:n])
+        ]
+        if not ready:
+            return {
+                **unavailable,
+                "reason": "No estimate is available yet. It needs 50 labels from the certification sample.",
+            }
+        n_now = max(ready)
+        scores = tuple(row["s0"] for row, _ in first_labels[:n_now])
+        correct = tuple(event["answer"] == row["s0_top"] for row, event in first_labels[:n_now])
+        score_pool = tuple(coverage.values())
+        key = (target, scores, correct, score_pool)
+        cached = self._labels_needed_cache
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        seed = int(self.secret["salt"][:16], 16)
+        estimate = labels_needed.estimate(
+            scores, correct, score_pool, n_now=n_now, route="traffic", alpha=0.05, target_share=target,
+            rng=np.random.default_rng(seed),
+        )
+        result = (
+            {"status": "available", "estimate": estimate, "target_share": target}
+            if estimate is not None
+            else {**unavailable, "reason": "No estimate is available within the evaluated label range."}
+        )
+        self._labels_needed_cache = key, result
+        return result
 
     def _maybe_traffic_recompute(self) -> None:
         """The merger's turn: when an erasure has removed an answer of the certificate in force's cohort, make that
@@ -2466,6 +2535,16 @@ TRAFFIC_C_MAX = 0.45  # the cert region's coverage when no target share is named
 def c_max_of(target_share: float | None) -> float:
     """The cert region's coverage for a target certified share X: min(1, 1.5 X), or 0.45 when none is named."""
     return TRAFFIC_C_MAX if target_share is None else min(1.0, 1.5 * float(target_share))
+
+
+def supports_labels_needed(traffic: dict) -> bool:
+    return (
+        traffic["alpha"] in labels_needed.SUPPORTED_ALPHA["traffic"]
+        and traffic["delta"] == 0.1
+        and len(traffic["looks"]) == 1
+        and (traffic.get("target_share") or 0.30) in labels_needed.TARGET_SHARES
+        and traffic["c_max"] == c_max_of(traffic.get("target_share"))
+    )
 
 
 def t_floor(scores, c: float) -> float:

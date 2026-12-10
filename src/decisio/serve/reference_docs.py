@@ -236,6 +236,7 @@ class CertifyBlock(BaseModel):
         True, description="Stop certifying while the traffic monitor's confidence alert is on."
     )
     examples: list[TaskExample] | None = Field(None, description="Labelled like the task's own; never fitted on.")
+    target_share: float | None = Field(None, description="Target certified share for the estimate or traffic region.")
 
 
 class FastTableBlock(BaseModel):
@@ -263,6 +264,10 @@ class TaskRegistration(BaseModel):
         None, description="The task's wire question (a choice or a yes/no), for a task registered without examples."
     )
     certify: CertifyBlock | None = None
+    coverage_examples: list[str | dict[str, Any] | list[Any]] | None = Field(
+        None,
+        description="Up to 1,000 unlabelled text states from a separate, representative sample of requests.",
+    )
     fast_table: bool | FastTableBlock | None = Field(
         None, description="A fast table in front of decisio: `true`, or the student and whether it learns."
     )
@@ -320,13 +325,26 @@ class TaskRecord(BaseModel):
         None,
         description="The task's context: `sha256`, `chars` and `tokens`; its `text` only in the export (`GET /v1/tasks?full=1`).",
     )
-    status: dict[str, Any] | None = None
+    status: dict[str, Any] | None = Field(None, description="Task status, including labels_needed for certified tasks.")
+
+
+class LabelsNeeded(BaseModel):
+    status: Literal["available", "unavailable"]
+    estimate: int | None = Field(None, description="Estimated total labelled examples needed for the target share.")
+    route: Literal["examples", "traffic"]
+    alpha: float
+    target_share: float | None = None
+    reason: str | None = None
+
+
+class TaskRegistrationResponse(TaskRecord):
+    labels_needed: LabelsNeeded | None = None
 
 
 MODELS = (
     SystemOneRequest, SystemOneResponse, NoulAnswer, ChoiceAnswer, ScoreAnswer, BoxAnswerEdges, BoxAnswer, Usage, ModelList, ModelEntry, HealthResponse,
     DeadEngine, ErrorDetail, ImageError, TaskExample, CertifyBlock, FastTableBlock, TaskRegistration, CertifyRequest,
-    RollbackRequest, TaskImport, AbstentionRegistration, TaskRecord,
+    RollbackRequest, TaskImport, AbstentionRegistration, TaskRecord, LabelsNeeded, TaskRegistrationResponse,
 )  # fmt: skip
 
 RESPONSE_HEADERS = {
@@ -530,7 +548,7 @@ def openapi() -> dict:
     }
     paths["/v1/tasks"]["post"]["requestBody"] = {"required": True, "content": _json("TaskRegistration")}
     paths["/v1/tasks"]["post"]["responses"] = {
-        "200": _resp("The task's record: what was fitted, what is applied, the certificate.", "TaskRecord"),
+        "200": _resp("The task's record, its certificate and label estimate availability.", "TaskRegistrationResponse"),
         "422": _resp("Invalid.", "ErrorDetail"),
     }
     paths["/v1/tasks/{task_id}/certify"]["post"]["requestBody"] = {"required": True, "content": _json("CertifyRequest")}
