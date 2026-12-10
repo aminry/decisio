@@ -1,0 +1,242 @@
+[
+  {
+    "counts": {
+      "cal": [
+        0,
+        25,
+        0
+      ],
+      "window": [
+        0,
+        25,
+        0
+      ]
+    },
+    "wealth": {
+      "cal": 1.1368254861912288,
+      "window": 1.1368254861912288
+    },
+    "promoted": null,
+    "certificate_alpha": 0.05
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        144,
+        3
+      ],
+      "window": [
+        0,
+        142,
+        5
+      ]
+    },
+    "wealth": {
+      "cal": 10.834123397679733,
+      "window": 33.894203275095286
+    },
+    "promoted": "window",
+    "certificate_alpha": 0.05
+  },
+  {
+    "counts": {
+      "cal": [
+        2,
+        249,
+        11
+      ],
+      "window": [
+        2,
+        254,
+        6
+      ]
+    },
+    "wealth": {
+      "cal": 78.39189604627583,
+      "window": 6.668591944289311
+    },
+    "promoted": "cal",
+    "certificate_alpha": 0.05
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        25,
+        0
+      ],
+      "window": [
+        0,
+        25,
+        0
+      ]
+    },
+    "wealth": {
+      "cal": 1.1368254861912288,
+      "window": 1.1368254861912288
+    },
+    "promoted": null,
+    "certificate_alpha": 0.1
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        152,
+        3
+      ],
+      "window": [
+        0,
+        151,
+        4
+      ]
+    },
+    "wealth": {
+      "cal": 11.51323932349119,
+      "window": 20.24916696255691
+    },
+    "promoted": "window",
+    "certificate_alpha": 0.1
+  },
+  {
+    "counts": {
+      "cal": [
+        2,
+        244,
+        10
+      ],
+      "window": [
+        2,
+        247,
+        7
+      ]
+    },
+    "wealth": {
+      "cal": 44.55825487846721,
+      "window": 10.159512916905403
+    },
+    "promoted": "cal",
+    "certificate_alpha": 0.1
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        170,
+        0
+      ],
+      "window": [
+        0,
+        170,
+        0
+      ]
+    },
+    "wealth": {
+      "cal": 2.668862069235915,
+      "window": 2.668862069235915
+    },
+    "promoted": null,
+    "certificate_alpha": 0.01
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        224,
+        2
+      ],
+      "window": [
+        0,
+        223,
+        3
+      ]
+    },
+    "wealth": {
+      "cal": 11.347204746728147,
+      "window": 20.00097456276713
+    },
+    "promoted": "window",
+    "certificate_alpha": 0.01
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        211,
+        4
+      ],
+      "window": [
+        0,
+        212,
+        3
+      ]
+    },
+    "wealth": {
+      "cal": 32.72936635678872,
+      "window": 18.335190608388782
+    },
+    "promoted": "cal",
+    "certificate_alpha": 0.01
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        170,
+        0
+      ],
+      "window": [
+        0,
+        170,
+        0
+      ]
+    },
+    "wealth": {
+      "cal": 2.668862069235915,
+      "window": 2.668862069235915
+    },
+    "promoted": null,
+    "certificate_alpha": 0.005
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        224,
+        2
+      ],
+      "window": [
+        0,
+        223,
+        3
+      ]
+    },
+    "wealth": {
+      "cal": 11.347204746728147,
+      "window": 20.00097456276713
+    },
+    "promoted": "window",
+    "certificate_alpha": 0.005
+  },
+  {
+    "counts": {
+      "cal": [
+        0,
+        211,
+        4
+      ],
+      "window": [
+        0,
+        212,
+        3
+      ]
+    },
+    "wealth": {
+      "cal": 32.72936635678872,
+      "window": 18.335190608388782
+    },
+    "promoted": "cal",
+    "certificate_alpha": 0.005
+  }
+]

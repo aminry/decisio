@@ -1771,6 +1771,19 @@ class TaskLabels:
             out.append(self._role_rec(key, row, latest, now, due, [s for s in EVAL_SLICES if d[s]["in"]]))
         return sorted(out, key=lambda r: (r["t"], r["request_id"], r["question"]))
 
+    def calibration_rows(self, minimum: int) -> list[tuple]:
+        """Snapshot joined labels and their reads. The background fitter owns the scan and all scoring."""
+        with self._lock:
+            if len(self.latest) < minimum:
+                return []
+            return [(key, self.rows[key], ev) for key, ev in self.latest.items()
+                    if ev["type"] == "label" and key in self.rows]  # fmt: skip
+
+    def calibration_rows_current(self, rows) -> bool:
+        """Check that an answer or label used by the background fitter was not erased or revised during the fit."""
+        with self._lock:
+            return all(self.latest.get(key) is event for key, event, *_ in rows)
+
     def fit_rows(self) -> list[dict]:
         """The labelled rows a fit may use: those drawn by a fit slice (margin, typical) and by no evaluation slice,
         weighted `1 / (p_fit x (1 - p_eval))` with `p_fit = 1 - (1 - pi_margin)(1 - pi_typical)` (the chance of being
@@ -1788,8 +1801,7 @@ class TaskLabels:
                 continue
             rec = self._role_rec(key, row, latest, now, due, [s for s in FIT_SLICES if d.get(s, {}).get("in")])
             if rec["slices"]:  # drawn by margin or typical: the chance of either, and of no evaluation draw
-                p_fit = 1.0 - float(np.prod([1.0 - d[s]["pi"] for s in FIT_SLICES if s in d]))
-                rec["weight"] = 1.0 / (p_fit * (1.0 - self.p_eval(row)))
+                rec["weight"] = 1.0 / calibration_fit_probability(row)
                 rec["selection"] = "slice"
             else:
                 rec["weight"], rec["selection"] = None, "self"
@@ -2511,6 +2523,15 @@ class TaskLabels:
                 )
             out.append(rec)
         return out
+
+
+def calibration_fit_probability(row: dict) -> float:
+    """The recorded chance of a fit draw and no evaluation draw for this answer."""
+    draws = row["draws"]
+    if not any(draws.get(s, {}).get("in") for s in FIT_SLICES):
+        return 0.0
+    p_fit = 1.0 - math.prod(1.0 - draws[s]["pi"] for s in FIT_SLICES if s in draws)
+    return p_fit * (1.0 - TaskLabels.p_eval(row))
 
 
 def accuracy_interval(right: int, n: int, level: float = 0.9) -> list[float] | None:

@@ -372,6 +372,7 @@ class TaskStore:
         # one writer at a time: a registration's put and write, a removal, and a rewrite of a stored task's record
         # (`persist_if_current`), so a rewrite never brings back a record another write just replaced or removed
         self._write_lock = threading.RLock()
+        self._recertifying: set[str] = set()
 
     @property
     def fingerprint(self) -> str:
@@ -582,6 +583,12 @@ class TaskStore:
             task["context"] = context
         if label_settings is not None:
             task["labels"] = label_settings
+        if (
+            label_settings is not None
+            and prior.get("method") == calibration.C_METHOD
+            and not (head_applies(task) or head_v2_applies(task))
+        ):
+            task["calibration_examples"] = {"probabilities": np.asarray(probs).tolist(), "answers": labels}
         if commit:
             self.put(task)
         return task, {"lps": lps, "labels": labels, "readout": readout, "state_means": state_means}
@@ -651,6 +658,39 @@ class TaskStore:
             if self.snapshot(task["id"]) is not task:
                 return False
             self.persist_task(task)
+            return True
+
+    def stage_recertification(self, previous, new) -> None:
+        """Stage a certificate for its serving check, if its source fit is still current."""
+        with self._write_lock:
+            if self.by_key.get(self.slot(previous)) is not previous:
+                raise ValueError("the task changed while it was being certified; try again")
+            self._put(new, persist=False)
+            self._recertifying.add(new["id"])
+
+    def finish_recertification(self, task_id: str) -> None:
+        with self._write_lock:
+            self._recertifying.discard(task_id)
+
+    def replace_calibration(self, task, state: dict, calibration: dict | None, record_inputs) -> bool:
+        """Publish one background fit while the task is still current, with durability before activation."""
+        with self._write_lock:
+            slot = self.slot(task)
+            if self.by_key.get(slot) is not task or task["id"] in self._recertifying:
+                return False
+            if not record_inputs():
+                return False
+            new = {**task, "calibration_learning": state}
+            if calibration is not None:
+                new["calibration"] = calibration
+                if new.get("certificate"):
+                    new["fit_sha256"] = fit_digest(new)
+            save_background = getattr(self.backend, "save_background", None)
+            if save_background is None:
+                self.persist_task(new)
+            elif not save_background("readout", self.public(new, full=True)):
+                return False
+            self.by_key[slot] = new
             return True
 
     def _remove_replaced(self, task, displaced) -> None:
@@ -763,6 +803,9 @@ class TaskStore:
             out["fast_table"] = ft
         if task.get("context") and not full:  # the listing says how long the context is and its digest, never its text
             out["context"] = {k: v for k, v in task["context"].items() if k != "text"}
+        if not full:
+            out.pop("calibration_examples", None)
+            out.pop("calibration_learning", None)
         if task.get("labels") and not full:  # the listing names the settings, never the label secrets
             out["labels"] = {"settings": task["labels"]["settings"]}
         private = ("labels_needed_sample", "traffic_forecast_excluded")

@@ -457,6 +457,18 @@ After that it is the top `region` (0.8) share by confidence, reaching at least d
 The answers that were not drawn are therefore the most recent ones, a sliding window, not a sample of all time; the ones that keep their served distribution are a uniform sample of that window.
 The log's files are merged now and then (once there are 64, or an erasure waits), which also drops from disk what `max_rows` dropped from memory.
 
+**Updating calibration from traffic.**
+When you register a task that serves the temperature-and-bias calibration described above and collects full traffic labels, decisio can update its calibration in the background.
+This applies to tasks that serve that calibration directly, without a head or a table that learns from traffic.
+It tries a fit at 50 eligible traffic labels and each time that count doubles. It combines the registration's fitting examples with probability-sampled labels from the fit slices, weighted by their selection chances.
+A separate set of uniformly drawn audit labels compares the new fit with the current one. The current calibration stays in use until the paired test passes.
+The server stores the option probabilities and label indices of the registration's fitting examples with the task for these updates.
+
+`GET /v1/tasks/{id}` shows the current fit in `calibration` and the time and label counts of the last completed fit in `status.calibration`.
+If a new fit takes effect, the same status records when and how many traffic labels it used. With a task store, the fit is kept across restarts.
+If the status says automatic refits need re-registration, register the task again to save the fitting examples' readouts.
+Certification from traffic still uses the label-free scores described below.
+
 **Certification from traffic labels.**
 A task that takes labels and asks for a certificate certifies from its own traffic: the labels you post for the answers the cert slice drew make its certificate.
 It is the default for such a task, and only for it: a task without a labels block keeps its certificate from examples, logs nothing, and its registration response says so (`traffic_certification.enabled: false`).
