@@ -1960,7 +1960,7 @@ class SystemOne:
                 plan[i] = (len(engine_qs), perm)
                 engine_qs.append(q2)
         engine_qs = hq.stamp(engine_qs, declared)
-        probs, info, prepared_head_row = [], {}, None
+        probs, info, prepared_head_row, state_mean_capture = [], {}, None, None
         if engine_qs:
             if images:
                 probs, info = engine.answer(
@@ -1978,7 +1978,11 @@ class SystemOne:
                     and engine_qs[0] == asked[gen[0]][0]
                     and self.head_v2_on(rts[gen[0]], wire[gen[0]])
                 ):
-                    probs, info, prepared_head_row = read_prepared(read, engine_qs[0], adapter)
+                    capture = getattr(self.hidden_engine, "answer_state_mean_capture", None)
+                    if capture is not None and not (self.think if think is None else think):
+                        state_mean_capture = capture(read, engine_qs[0], adapter)
+                    kwargs = {"state_mean_capture": state_mean_capture} if state_mean_capture is not None else {}
+                    probs, info, prepared_head_row = read_prepared(read, engine_qs[0], adapter, **kwargs)
                 else:
                     probs, info = engine.answer(read, engine_qs, adapter)
         at = {i: n for n, i in enumerate(gen)}
@@ -2121,7 +2125,10 @@ class SystemOne:
                         dbg[name].update(path="temperature", temperature=t_img, adapter=adapter)
                 if p2 is None and i not in second and not use_image and not with_images and self.head_v2_on(t, q):
                     # the residual head on what the task serves (decisio.readout.residual_head); order 1 only
-                    p = self.with_head_v2(t, read, q, p, eq=asked[i][0], prepared=prepared_head_row)
+                    kwargs = {}
+                    if state_mean_capture is not None:
+                        kwargs["captured_mean"] = state_mean_capture.layer_or_fallback(residual_head.LAYER)
+                    p = self.with_head_v2(t, read, q, p, eq=asked[i][0], prepared=prepared_head_row, **kwargs)
                     if debug:
                         dbg[name].update(head_v2=t["id"])
             if plans[i]:
@@ -5110,11 +5117,11 @@ class SystemOne:
             and not self.calibration_stale(t, q.type, len(t["options"]))
         )
 
-    def with_head_v2(self, t, state, q, p, *, eq=None, prepared=None):
+    def with_head_v2(self, t, state, q, p, *, eq=None, prepared=None, captured_mean=None):
         """The distribution `p` that task `t` serves without its residual head, with the head applied to the
         question's state mean; `p` itself when the state mean cannot be read (the state's span was not found), which is
         counted."""
-        x = self.state_mean_read(state, q, eq=eq, prepared=prepared)
+        x = captured_mean if captured_mean is not None else self.state_mean_read(state, q, eq=eq, prepared=prepared)
         if x is None:
             self.head_v2_skipped += 1
             return p
