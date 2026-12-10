@@ -583,7 +583,11 @@ class TaskStore:
             task["context"] = context
         if label_settings is not None:
             task["labels"] = label_settings
-        if label_settings is not None and prior.get("method") == calibration.C_METHOD:
+        if (
+            label_settings is not None
+            and prior.get("method") == calibration.C_METHOD
+            and not (head_applies(task) or head_v2_applies(task))
+        ):
             task["calibration_examples"] = {"probabilities": np.asarray(probs).tolist(), "answers": labels}
         if commit:
             self.put(task)

@@ -159,3 +159,23 @@ def test_deleting_a_task_during_a_refit_keeps_its_label_log_deleted(tmp_path, mo
     assert deleted and client.get("/v1/tasks/angry").status_code == 404
     assert not any((tmp_path / "tasks" / "labels").rglob("*.jsonl"))
     so.task_backend.close()
+
+
+@pytest.mark.parametrize("setup", ["head_v2", "learn"])
+def test_composed_readouts_show_why_automatic_refits_are_unavailable(tmp_path, monkeypatch, setup):
+    monkeypatch.setattr("decisio.serve.systemone.SystemOne._start_labels_flusher", lambda self: None)
+    monkeypatch.setattr("decisio.serve.systemone.SystemOne.large_calibration_types", ("noul", "choice"))
+    client, so = _server(tmp_path)
+    original = register(client)
+    traffic(client, monkeypatch, "yes")
+    task = so.task_store.by_id("angry")
+    if setup == "head_v2":
+        task.update(type="choice", head_v2={"applied": True})
+    else:
+        task["learn"] = {"request": {}}
+        monkeypatch.setattr(so.learning, "get", lambda t: None)
+    so.flush_labels()
+    status = client.get("/v1/tasks/angry").json()
+    assert status["calibration"] == original
+    assert status["status"]["calibration"]["message"] == "Automatic refits do not apply to this setup yet."
+    so.task_backend.close()

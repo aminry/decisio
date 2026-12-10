@@ -3498,6 +3498,7 @@ class SystemOne:
             or not t.get("calibration_examples")
             or t.get("learn")
             or t["calibration"].get("method") != C_METHOD
+            or not t["calibration"].get("applied")
             or not in_large_scope(self.large_calibration_types, qtype, k)
             or head_applies(t)
             or head_v2_applies(t)
@@ -6031,11 +6032,11 @@ def add_routes(app, systemone: SystemOne):
             from decisio.readout.calibration import C_METHOD
 
             out["labels"] = systemone.labels_view(t)
-            if t["calibration"].get("method") == C_METHOD and not (
-                head_applies(t) or head_v2_applies(t) or t.get("learn")
-            ):
+            if t["calibration"].get("method") == C_METHOD and not head_applies(t):
                 st = out.get("status") or {}
-                if not t.get("calibration_examples"):
+                if head_v2_applies(t) or t.get("learn"):
+                    st["calibration"] = {"message": "Automatic refits do not apply to this setup yet."}
+                elif not t.get("calibration_examples"):
                     st["calibration"] = {"message": "Automatic refits need re-registration."}
                 else:
                     st["calibration"] = {
