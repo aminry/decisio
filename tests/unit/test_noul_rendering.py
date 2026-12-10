@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 from decisio.serve.systemone import SystemOne, SystemOneRequest, noul_as_letters, render_text
-from decisio.serve.tasks import task_key
+from decisio.serve.tasks import TaskStore, task_key
 
 CRIT = {"true": "The text states that this is so", "false": "The text states that this is not so"}
 # usage counting only (the stand-in of tests/unit/test_ties.py)
@@ -138,15 +138,11 @@ def test_n6_task_key_and_registration():
     assert task_key(q, render_text, False, letters.noul_rendered(q)) != task_key(q, render_text)
     assert letters.noul_rendered(c) is None
 
-    class Store:  # records what registration scores, as served
-        def register(self, task_id, examples, score, hidden=None, key_fn=None, temperature=1.0, **kw):
-            self.scored, self.key = score([(s, q) for q, s, _ in examples]), key_fn(examples[0][0])
-            return {}, {}  # (task, fitted), as TaskStore.register returns
-
-    letters.task_store = Store()
-    letters.register_readout_task("t", [("s", q, True)])
-    assert letters.task_store.scored[0][0] == pytest.approx(0.8)  # (yes, no) order, as answers are read
-    assert letters.task_store.key == task_key(q, render_text, False, "letters")
+    letters.task_store = TaskStore("fp")
+    task, fitted = letters.register_readout_task("t", [("s", q, True)])
+    assert np.exp(fitted["lps"][0][0]) == pytest.approx(0.8)  # (yes, no) order, as answers are read
+    assert task["key"] == task_key(q, render_text, False, "letters")
+    assert letters.task_store.snapshot("t") is task
 
 
 def test_n7_image_route_keeps_words():
