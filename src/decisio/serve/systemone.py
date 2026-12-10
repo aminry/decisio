@@ -3410,6 +3410,7 @@ class SystemOne:
         import atexit
 
         def loop():
+            FTL.lower_priority()
             while True:
                 time.sleep(LB.FLUSH_EVERY)
                 self.flush_labels()
@@ -3475,8 +3476,44 @@ class SystemOne:
                 Exception
             ) as e:  # a full disk or a store out of reach must not stop serving; rows wait for the next try
                 logger.warning("labels: could not read or write the log of task %s: %s", log.task_id, e)
+            else:
+                if merge and not force:
+                    try:
+                        self.refit_calibration(t, log)
+                    except Exception as e:  # leave the current fit in place and retry on the next turn
+                        logger.warning("labels: calibration refit of task %s: %s", task_id, e)
             if merge:  # the merger delivers the marks callback (one sender for every replica's windows)
                 self.deliver_marks(t, log)
+
+    def refit_calibration(self, t, log) -> None:
+        """Train on the labels thread, then publish only if this task and the fit's labels still match."""
+        from decisio.readout.calibration import C_METHOD, in_large_scope
+        from decisio.serve import calibration_refit
+
+        qtype, k = t["type"], len(t["options"])
+        store = self.task_store
+        if (
+            not log.writes
+            or not store.applies(t)
+            or not t.get("calibration_examples")
+            or t.get("learn")
+            or t["calibration"].get("method") != C_METHOD
+            or not in_large_scope(self.large_calibration_types, qtype, k)
+            or head_applies(t)
+            or head_v2_applies(t)
+            or self.calibration_stale(t, qtype, k)
+        ):
+            return
+        stack = stack_sha256(self.stack_under(store.layout_of(t)))[:16]
+        result = calibration_refit.refit(t, log, stack, self.temperature_of(qtype, None, k))
+        if result is None:
+            return
+        state, prior, fit_ids, inputs = result
+        if not log.calibration_rows_current(inputs):
+            return
+        if prior is not None:
+            log.record_fit_use(f"calibration:{state['last_look']}", fit_ids)
+        store.replace_calibration(t, state, prior)
 
     # the marks callback: one signed POST per closed window, retried with backoff up to a cap, on the merger
     CALLBACK_BACKOFF = (30, 120, 600, 3600, 6 * 3600)  # seconds before tries 2 to 6
@@ -4466,14 +4503,15 @@ class SystemOne:
             reads = self.read_certification(new, cert_ex)
             self.decide_fast_table(new, cert_ex, reads, prepared, settings)
         registered = self.attach_certificate(new, cert_ex, settings, split, reads)
-        previous = store.snapshot(new["id"])
-        store.put(new, persist=False)  # served from memory for the check below, written once it has run
-        self.check_served(new, cert_ex, *registered)
+        store.stage_recertification(t, new)
         try:
+            self.check_served(new, cert_ex, *registered)
             store.persist_task(new)
         except Exception:
-            store.rollback(new["id"], previous)  # not saved: the previous certificate stays
+            store.rollback(new["id"], t)  # not saved: the previous certificate stays
             raise
+        finally:
+            store.finish_recertification(new["id"])
         return new
 
     def certified_fields(
@@ -5986,7 +6024,23 @@ def add_routes(app, systemone: SystemOne):
         if t.get("certificate") or t.get("learn"):
             out["status"] = systemone.full_status(t)
         if t.get("labels"):
+            from decisio.readout.calibration import C_METHOD
+
             out["labels"] = systemone.labels_view(t)
+            if t["calibration"].get("method") == C_METHOD and not (
+                head_applies(t) or head_v2_applies(t) or t.get("learn")
+            ):
+                st = out.get("status") or {}
+                if not t.get("calibration_examples"):
+                    st["calibration"] = {"message": "Automatic refits need re-registration."}
+                else:
+                    st["calibration"] = {
+                        "last_refitted_at": None,
+                        "fit_labels": 0,
+                        "audit_labels": 0,
+                        **(t.get("calibration_learning") or {}),
+                    }
+                out["status"] = st
         if note := systemone.calibration_note(t):
             out["calibration_refit"] = note
         if note := systemone.head_note(t):

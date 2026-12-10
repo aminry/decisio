@@ -251,6 +251,19 @@ class ObjectBackend:
         digest = hashlib.sha256(data).hexdigest()
         self._publish(kind, str(record["id"]), digest, data, deleted=False)
 
+    def save_background(self, kind: str, record: dict) -> bool:
+        """Publish only against a manifest this replica has applied, without waiting behind its follower."""
+        if self.readonly or not self._lock.acquire(blocking=False):
+            return False
+        try:
+            data = dumps(record).encode()
+            digest = hashlib.sha256(data).hexdigest()
+            return self._publish(
+                kind, str(record["id"]), digest, data, deleted=False, expected_manifest=self.manifest_version
+            )
+        finally:
+            self._lock.release()
+
     def delete(self, kind: str, task_id: str) -> None:
         if self.readonly:
             raise TaskStoreReadOnly(
@@ -258,17 +271,19 @@ class ObjectBackend:
             )
         self._publish(kind, str(task_id), None, None, deleted=True)
 
-    def _publish(self, kind, task_id, digest, data, deleted: bool) -> None:
+    def _publish(self, kind, task_id, digest, data, deleted: bool, expected_manifest: int | None = None) -> bool:
         key = entry_key(kind, task_id)
         with self._lock:
             if not deleted:
                 self._put_object(digest, data)
             for _ in range(MAX_RACES):
                 manifest, tag = self._read_manifest()
+                if expected_manifest is not None and manifest["version"] != expected_manifest:
+                    return False  # a newer registration may occupy this slot under a different id
                 entry = manifest["entries"].get(key)
                 if deleted and (entry is None or entry.get("deleted")):
                     self.applied[key] = int(entry["version"]) if entry else 0
-                    return  # nothing to remove
+                    return True  # nothing to remove
                 version = self._check(kind, task_id, entry) + 1
                 manifest["version"] = int(manifest.get("version", 0)) + 1
                 manifest["entries"][key] = {
@@ -289,7 +304,7 @@ class ObjectBackend:
                 self.applied[key] = version
                 self.ids[key] = (kind, task_id)
                 self._rank(key, manifest["entries"][key])
-                return
+                return True
             raise TaskStoreUnavailable("the task store's manifest kept changing under this write; try again")
 
     def _rank(self, key: str, entry: dict) -> None:
