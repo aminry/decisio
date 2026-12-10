@@ -274,8 +274,7 @@ class ObjectBackend:
     def _publish(self, kind, task_id, digest, data, deleted: bool, expected_manifest: int | None = None) -> bool:
         key = entry_key(kind, task_id)
         with self._lock:
-            if not deleted:
-                self._put_object(digest, data)
+            object_ready = deleted
             for _ in range(MAX_RACES):
                 manifest, tag = self._read_manifest()
                 if expected_manifest is not None and manifest["version"] != expected_manifest:
@@ -285,6 +284,9 @@ class ObjectBackend:
                     self.applied[key] = int(entry["version"]) if entry else 0
                     return True  # nothing to remove
                 version = self._check(kind, task_id, entry) + 1
+                if not object_ready:
+                    self._put_object(digest, data)
+                    object_ready = True
                 manifest["version"] = int(manifest.get("version", 0)) + 1
                 manifest["entries"][key] = {
                     "id": task_id,

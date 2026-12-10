@@ -3509,11 +3509,15 @@ class SystemOne:
         if result is None:
             return
         state, prior, fit_ids, inputs = result
-        if not log.calibration_rows_current(inputs):
-            return
-        if prior is not None:
-            log.record_fit_use(f"calibration:{state['last_look']}", fit_ids)
-        store.replace_calibration(t, state, prior)
+
+        def record_inputs():
+            if not log.calibration_rows_current(inputs):
+                return False
+            if prior is not None:
+                log.record_fit_use(f"calibration:{state['last_look']}", fit_ids)
+            return True
+
+        store.replace_calibration(t, state, prior, record_inputs)
 
     # the marks callback: one signed POST per closed window, retried with backoff up to a cap, on the merger
     CALLBACK_BACKOFF = (30, 120, 600, 3600, 6 * 3600)  # seconds before tries 2 to 6

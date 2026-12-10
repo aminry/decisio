@@ -1782,7 +1782,7 @@ class TaskLabels:
     def calibration_rows_current(self, rows) -> bool:
         """Check that an answer or label used by the background fitter was not erased or revised during the fit."""
         with self._lock:
-            return all(self.latest.get(row[0]) is row[1] for row in rows)
+            return all(self.latest.get(key) is event for key, event, *_ in rows)
 
     def fit_rows(self) -> list[dict]:
         """The labelled rows a fit may use: those drawn by a fit slice (margin, typical) and by no evaluation slice,

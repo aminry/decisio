@@ -668,11 +668,13 @@ class TaskStore:
         with self._write_lock:
             self._recertifying.discard(task_id)
 
-    def replace_calibration(self, task, state: dict, calibration: dict | None) -> bool:
+    def replace_calibration(self, task, state: dict, calibration: dict | None, record_inputs) -> bool:
         """Publish one background fit while the task is still current, with durability before activation."""
         with self._write_lock:
             slot = self.slot(task)
             if self.by_key.get(slot) is not task or task["id"] in self._recertifying:
+                return False
+            if not record_inputs():
                 return False
             new = {**task, "calibration_learning": state}
             if calibration is not None:

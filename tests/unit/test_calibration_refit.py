@@ -136,3 +136,26 @@ def test_a_background_write_will_not_replace_a_registration_the_replica_has_not_
     assert not learner.save_background("readout", {"id": "old", "changed": True})
     learner.sync_once()
     assert learner.load()["readout"] == [{"id": "old"}, {"id": "different-id"}]
+
+
+def test_deleting_a_task_during_a_refit_keeps_its_label_log_deleted(tmp_path, monkeypatch):
+    monkeypatch.setattr("decisio.serve.systemone.SystemOne._start_labels_flusher", lambda self: None)
+    monkeypatch.setattr("decisio.serve.systemone.SystemOne.large_calibration_types", ("noul",))
+    client, so = _server(tmp_path)
+    register(client)
+    traffic(client, monkeypatch, "yes")
+    fit = refit.calibration.fit_c_prior
+    deleted = False
+
+    def delete_then_fit(*args, **kwargs):
+        nonlocal deleted
+        if not deleted:
+            assert client.delete("/v1/tasks/angry").status_code == 200
+            deleted = True
+        return fit(*args, **kwargs)
+
+    monkeypatch.setattr(refit.calibration, "fit_c_prior", delete_then_fit)
+    so.flush_labels()
+    assert deleted and client.get("/v1/tasks/angry").status_code == 404
+    assert not any((tmp_path / "tasks" / "labels").rglob("*.jsonl"))
+    so.task_backend.close()
