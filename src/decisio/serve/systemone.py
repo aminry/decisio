@@ -48,7 +48,7 @@ from pydantic_core import PydanticCustomError
 from decisio import flavors
 from decisio.names import DEBUG_KEY, check_format, header, request_header, same_fingerprint
 from decisio.readout import box as boxmod
-from decisio.readout import residual_head
+from decisio.readout import labels_needed, residual_head
 from decisio.readout.letters import CONTEXT_SEP, context_state, fmt_state, header_instructions
 from decisio.serve import calculator_serving as calcs
 from decisio.serve import dynamic, header_limit
@@ -2230,6 +2230,7 @@ class SystemOne:
                         via.get(i),
                         before=before.get(i),
                         traffic=traffic_of.get(i),
+                        forecast_state=req.state if len(wire) == 1 and i not in second else None,
                     )  # fmt: skip
                 )
             elif t is None and not no_tasks and adapter is None and q.type != "score":
@@ -2283,7 +2284,13 @@ class SystemOne:
         if think_report is not None:  # the generated tokens are output tokens, and said so
             usage["output_tokens"] += think_report["tokens"]
             usage["thinking_tokens"] = think_report["tokens"]
-        first_id = self.label_answers(req, names, wire, rts, answers, plain_of)
+        first_id = self.label_answers(
+            req, names, wire, rts, answers, plain_of,
+            forecast_eligible=(
+                len(wire) == 1 and cut is None and hl is None and orders == CERTIFIED_ORDERS and not second
+                and not getattr(self._probe, "on", False) and not info.get("batch")
+            ),
+        )
         out = {
             "model": self.name if self.flavor else req.model or self.name,
             "answers": answers,
@@ -2613,6 +2620,7 @@ class SystemOne:
         context: str | None = None,
         labels: dict | None = None,
         average_error: dict | None = None,
+        coverage_examples: list | None = None,
     ):
         """Fit and store a task from labelled examples [(state, wire question, gold)] (decisio.serve.tasks).
         With `certify` (`certify_settings`) the task is also certified on examples held out of the fit:
@@ -2725,6 +2733,7 @@ class SystemOne:
                 **self.learning.new_registration(),
             }
         registered = self.attach_certificate(task, cert_ex, certify, split, reads)  # stored only once it is made
+        self.prepare_labels_needed(task, fit_ex, cert_ex, certify, registered, coverage_examples)
         previous = self.task_store.snapshot(task["id"])
         self.task_store.put(task, persist=False)  # served from memory for the check below, written once it has run
         self.check_served(task, cert_ex, *registered)
@@ -2738,6 +2747,64 @@ class SystemOne:
         else:
             self.learning.drop(task_id)
         return task, fitted
+
+    def prepare_labels_needed(self, task, fit_ex, cert_ex, settings, registered, coverage_examples):
+        """Keep the bootstrap sample and disjointness digests with the monitor baseline."""
+        from decisio.serve.tasks import gold_index
+
+        cert = task["certificate"]
+        split = cert["split"]
+        n_now = split["fit_examples"] + split["certify_examples"]
+        target_share = settings["target_share"] or 0.30
+        q = cert_ex[0][0]
+        if cert["stack"].get("base") != "gemma-4-12b":
+            return
+        label_record = task.get("labels") or {}
+        if (traffic := label_record.get("traffic")) is not None:
+            if LB.supports_labels_needed(traffic):
+                key = label_record["secret"]["digest_key"]
+                task["monitor"]["traffic_forecast_excluded"] = sorted({
+                    LB.hk1(key, LB.state_text(state)) for _, state, _ in (*fit_ex, *cert_ex)
+                })
+            return
+        if (
+            task.get("fast_table")
+            or task.get("learn")
+            or self.commits(q)
+            or self.head_v2_on(task, q)
+            or cert["alpha"] not in labels_needed.SUPPORTED_ALPHA["examples"]
+            or cert["delta"] != 0.1
+            or split["holdout"] != 0.5
+            or n_now not in labels_needed.CURRENT_COUNTS
+            or len(cert_ex) != n_now // 2
+            or target_share not in labels_needed.TARGET_SHARES
+            or settings["asked"] > settings["floor"]
+        ):
+            return
+        scores, chosen = registered
+        excluded = {coverage_digest(state) for _, state, _ in (*fit_ex, *cert_ex)}
+        pairs, digests, seen = [], [], set(excluded)
+        for state in coverage_examples or ():
+            digest = coverage_digest(state)
+            if digest in seen:
+                raise ValueError(
+                    "coverage_examples: each input must be distinct from the labelled examples and each other"
+                )
+            seen.add(digest)
+            pairs.append((state, q))
+            digests.append(digest)
+        self.check_window(context_text(task), pairs, what="coverage example")
+        coverage = [float(max(row)) for row in self.served_rows(task, pairs)] if pairs else []
+        task["monitor"]["labels_needed_sample"] = {
+            "alpha": cert["alpha"],
+            "target_share": target_share,
+            "certificate": cert["id"],
+            "scores": scores.tolist(),
+            "correct": [int(top) == gold_index(question, gold) for top, (question, _, gold) in zip(chosen, cert_ex)],
+            "n_now": n_now,
+            "excluded": sorted(excluded),
+            "coverage": dict(zip(digests, coverage)),
+        }
 
     def review_labels(self, task_id, full, supplied, fit_ex, fitted, score, hidden, temperature, state_fn=None) -> dict:
         """The registration's label review (decisio.readout.label_review) over every labelled example of the request,
@@ -3497,7 +3564,7 @@ class SystemOne:
             except Exception as e:  # the task is gone; what is left on a shared store is the store's gc's
                 logger.warning("labels: could not delete the log of task %s: %s", task_id, e)
 
-    def label_answers(self, req, names, wire, rts, answers, plain_of) -> str | None:
+    def label_answers(self, req, names, wire, rts, answers, plain_of, *, forecast_eligible=False) -> str | None:
         """Log every answered question of a task that asks for labels, and give its answer a request id (and
         `label_requested` when the draw chose it); the first id, or None when no question was logged."""
         from decisio.serve.tasks import answer_keys
@@ -3532,6 +3599,7 @@ class SystemOne:
                 via="model" if plain is not None else "table",
                 certified=a.get("certified"), version=t.get("store_version"), certificate=a.get("certificate"),
                 s0=s0, s0_top=s0_top,
+                forecast_eligible=forecast_eligible and "traffic_forecast_excluded" in (t.get("monitor") or {}),
                 stack=stack_sha256(self.stack_under(self.task_store.layout_of(t)))[:16] if self.task_store else None,
                 lang=lang if isinstance(lang, str) else None,
                 option_texts=[str(v) for v in q.criteria.values()] if t.get("dynamic") else None,
@@ -4409,7 +4477,8 @@ class SystemOne:
         return new
 
     def certified_fields(
-        self, t, q, keys, p, chosen: int, shared: bool = False, via: str | None = None, before=None, traffic=None
+        self, t, q, keys, p, chosen: int, shared: bool = False, via: str | None = None, before=None, traffic=None,
+        forecast_state=None,
     ) -> dict:
         """The fields an answer of a certified task carries: whether it is certified, the certificate (of kind gold:
         made on labelled examples), and why not. `via`, for a task with a fast table: "table" (the table answered),
@@ -4451,6 +4520,12 @@ class SystemOne:
         else:
             reason = "below_threshold"
         m = monitors.get(t["id"])
+        if (
+            m is not None and m.base is t.get("monitor") and m.forecast_pending
+            and forecast_state is not None and not shared and not getattr(self._probe, "on", False)
+            and reason in (None, "below_threshold", "nothing_certified")
+        ):
+            m.observe_forecast(coverage_digest(forecast_state), float(max(p)))
         if (
             reason is None
             and m is not None
@@ -4595,11 +4670,36 @@ class SystemOne:
             out["fast_table"] = {"state": "off", "uses_table": False, "reason": t["fast_table_report"]["reason"]}
         return out
 
+    def labels_needed_status(self, task, state):
+        """Forecast availability for the certificate route used by this task."""
+        cert = task["certificate"]
+        traffic = (task.get("labels") or {}).get("traffic")
+        route, alpha = ("traffic", traffic["alpha"]) if traffic else ("examples", cert["alpha"])
+        out = {"route": route, "alpha": alpha}
+        if alpha not in labels_needed.SUPPORTED_ALPHA[route]:
+            reason = "No estimate is available at this error level for this certification route."
+        elif state != "ok":
+            reason = "No estimate is available while certification shows an alert or suspension."
+        elif traffic and (excluded := (task.get("monitor") or {}).get("traffic_forecast_excluded")) is not None:
+            log = self.labels_logs.get(task["id"])
+            if log is not None and log.secret == task["labels"]["secret"]:
+                return {**out, **log.labels_needed_status(excluded)}
+            reason = "No estimate is available yet. It needs answered requests and certification-region labels."
+        elif not traffic and (monitor := self.task_store.monitors.get(task["id"])) is not None and (
+            monitor.base is task.get("monitor") and monitor.forecast_sample
+        ):
+            return {**out, **monitor.labels_needed_status()}
+        else:
+            reason = "No estimate is available for this task's model or certification settings."
+        return {**out, "status": "unavailable", "reason": reason}
+
     def full_status(self, t) -> dict | None:
         """A task's status as the routes report it: `task_status` for a certified task, and for a task that learns its
         fast table from traffic the learning's facts under `fast_table` (a labelled table's own facts, when the task
         has one, under `fast_table.labelled_table`)."""
         st = self.task_status(t)
+        if st is not None:
+            st["labels_needed"] = self.labels_needed_status(t, st["state"])
         L = self.learning.get(t)
         if L is None:
             return st
@@ -5063,6 +5163,11 @@ def gold_key_of(q, gold):
     if q.type == "noul":
         return {True: "yes", False: "no"}.get(gold, gold)
     return str(gold)
+
+
+def coverage_digest(state) -> str:
+    """Identify repeat text states even when the request's question is rendered differently."""
+    return stack_sha256(LB.canonical_text(LB.state_text(state)))[:16]
 
 
 def add_routes(app, systemone: SystemOne):
@@ -5644,6 +5749,16 @@ def add_routes(app, systemone: SystemOne):
         debug = debug_of(request)
         context = context_of(body)
         examples = parse_examples(body["examples"], layout=layout)
+        coverage_examples = body.get("coverage_examples")
+        if coverage_examples is not None and (
+            not isinstance(coverage_examples, list)
+            or len(coverage_examples) > 1000
+            or any(
+                not isinstance(state, (str, dict, list)) or extract_state_images(state)[1]
+                for state in coverage_examples
+            )
+        ):
+            raise HTTPException(422, "coverage_examples: up to 1000 unlabelled text states")
         dynamic_options = None
         if body.get("options") is not None or body.get("match") is not None:
             if body.get("options") != "dynamic":
@@ -5716,7 +5831,8 @@ def add_routes(app, systemone: SystemOne):
         try:
             task, fitted = await run_in_threadpool(
                 functools.partial(
-                    systemone.register_readout_task, layout=layout, labels=labels, average_error=average_error
+                    systemone.register_readout_task, layout=layout, labels=labels, average_error=average_error,
+                    coverage_examples=coverage_examples,
                 ),
                 str(body["id"]),
                 examples,
@@ -5737,6 +5853,9 @@ def add_routes(app, systemone: SystemOne):
         out = with_version(TaskStore.public(task), "readout", task["id"])
         if task.get("certificate") or task.get("learn"):
             out["status"] = systemone.full_status(task)
+        forecast = (out.get("status") or {}).get("labels_needed")
+        if forecast and forecast["status"] == "available":
+            out["labels_needed"] = forecast
         if fitted.get("label_review") is not None:  # in the response only: a review aid, not part of the task
             out["label_review"] = fitted["label_review"]
         if task.get("labels"):  # the digest key once, and what opting in keeps

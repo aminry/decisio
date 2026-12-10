@@ -765,6 +765,9 @@ class TaskStore:
             out["context"] = {k: v for k, v in task["context"].items() if k != "text"}
         if task.get("labels") and not full:  # the listing names the settings, never the label secrets
             out["labels"] = {"settings": task["labels"]["settings"]}
+        private = ("labels_needed_sample", "traffic_forecast_excluded")
+        if not full and (monitor := task.get("monitor")) and any(key in monitor for key in private):
+            out["monitor"] = {k: value for k, value in monitor.items() if k not in private}
         cert = task.get("certificate")
         if cert and not full:  # the held-in digests are for re-certification; the listing says how many there are
             split = dict(cert["split"])

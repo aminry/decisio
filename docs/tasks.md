@@ -769,6 +769,15 @@ For a task that takes labels, two more certify settings shape its certificate fr
   Score questions are not certified: an ordinal answer has no single wrong answer.
   A question that matches no task, or an image request, carries no certification fields.
 
+### Estimated labels needed
+
+For supported 12B tasks, `GET /v1/tasks/{id}` reports `status.labels_needed`. The estimate gives the total number of labels needed to reach the target certified share (30% by default). The estimate includes its route, error level (`alpha`), and target share. It was within about 1.5 times either way in most evaluation cases.
+
+- For certificates from examples, the estimate is available at alpha 0.10 or 0.05 with a half-and-half split of 50, 100 or 200 labelled examples. It needs at least 300 separate, representative answer scores. These can come from live requests or from up to 1,000 unlabelled text states sent as `coverage_examples` at registration. Use distinct states that do not appear in the labelled examples. When those states provide enough scores and an estimate is available, the registration response also includes `labels_needed`.
+- For certificates from traffic labels, the estimate is available at alpha 0.05 for a single certification look. It uses scores from one sample of requests and labels from a separate sample in the certification region. It needs at least 50 labelled answers in that region, and its estimate counts labels in that region.
+
+For either route, set `certify.target_share` to 0.10, 0.30 or 0.50. The estimate uses delta 0.1. If the estimate is unavailable, the status gives a reason and omits the count.
+
 ### The monitor
 
 A certified task is watched by three checks that need no labels.

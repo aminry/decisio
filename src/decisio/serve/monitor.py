@@ -61,6 +61,8 @@ from collections import deque
 
 import numpy as np
 
+from decisio.readout import labels_needed
+
 WINDOW, STEP, LINE_QUANTILE, DRAWS = 500, 100, 0.999, 2000
 TAIL_QUANTILE, OK_FACTOR, BAD_FACTOR, HORIZON, FALSE_ALARM, RUNS, CAP = 0.05, 1.3, 2.5, 5000, 0.01, 4000, 1.5
 BEFORE_NOUL_COMMIT = "before_noul_commit"  # the confidence signal reads yes/no confidences before --noul-commit
@@ -220,6 +222,45 @@ class MixMonitor:
             self._u_down = math.log((1 - u["p_bad"]) / (1 - u["p_ok"]))
         self.shared_skipped = 0  # answers scored in a shared engine call (--concurrency batched), not observed
         self._lock = threading.Lock()
+        self.forecast_sample = base.get("labels_needed_sample")
+        self._forecast_lock = threading.Lock()
+        self._coverage = dict(self.forecast_sample["coverage"]) if self.forecast_sample else {}
+        self._excluded = frozenset(self.forecast_sample["excluded"]) if self.forecast_sample else frozenset()
+        self._forecast_result = None
+
+    @property
+    def forecast_pending(self) -> bool:
+        return self.forecast_sample is not None and len(self._coverage) < labels_needed.COVERAGE_MIN
+
+    def observe_forecast(self, digest: str, score: float) -> None:
+        with self._forecast_lock:
+            if len(self._coverage) < labels_needed.COVERAGE_MIN and digest not in self._excluded:
+                self._coverage.setdefault(digest, score)
+
+    def labels_needed_status(self) -> dict:
+        sample = self.forecast_sample
+        with self._forecast_lock:
+            if self._forecast_result is not None:
+                return self._forecast_result
+            missing = labels_needed.COVERAGE_MIN - len(self._coverage)
+            if missing > 0:
+                return {
+                    "status": "unavailable",
+                    "reason": f"No estimate is available yet. It needs {missing} more distinct answered requests.",
+                }
+            estimate = labels_needed.estimate(
+                sample["scores"], sample["correct"], list(self._coverage.values()), n_now=sample["n_now"],
+                route="examples", alpha=sample["alpha"], target_share=sample["target_share"],
+                rng=np.random.default_rng(zlib.crc32(sample["certificate"].encode())),
+            )
+            result = (
+                {"status": "available", "estimate": estimate, "target_share": sample["target_share"]}
+                if estimate is not None
+                else {"status": "unavailable", "reason": "No estimate is available within the evaluated label range."}
+            )
+            self._forecast_result = result
+            return result
+
 
     @property
     def alerting(self) -> bool:

@@ -473,11 +473,11 @@
         "operationId": "register_readout_v1_tasks_post",
         "responses": {
           "200": {
-            "description": "The task's record: what was fitted, what is applied, the certificate.",
+            "description": "The task's record, its certificate and label estimate availability.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TaskRecord"
+                  "$ref": "#/components/schemas/TaskRegistrationResponse"
                 }
               }
             }
@@ -2635,6 +2635,19 @@
             "default": null,
             "description": "Labelled like the task's own; never fitted on.",
             "title": "Examples"
+          },
+          "target_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target certified share for the estimate or traffic region.",
+            "title": "Target Share"
           }
         },
         "title": "CertifyBlock",
@@ -2765,6 +2778,34 @@
               }
             ],
             "default": null
+          },
+          "coverage_examples": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "items": {},
+                      "type": "array"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Up to 1,000 unlabelled text states from a separate, representative sample of requests.",
+            "title": "Coverage Examples"
           },
           "fast_table": {
             "anyOf": [
@@ -3122,10 +3163,239 @@
               }
             ],
             "default": null,
+            "description": "Task status, including labels_needed for certified tasks.",
             "title": "Status"
           }
         },
         "title": "TaskRecord",
+        "type": "object"
+      },
+      "LabelsNeeded": {
+        "properties": {
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Estimated total labelled examples needed for the target share.",
+            "title": "Estimate"
+          },
+          "route": {
+            "enum": [
+              "examples",
+              "traffic"
+            ],
+            "title": "Route",
+            "type": "string"
+          },
+          "alpha": {
+            "title": "Alpha",
+            "type": "number"
+          },
+          "target_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Share"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "status",
+          "route",
+          "alpha"
+        ],
+        "title": "LabelsNeeded",
+        "type": "object"
+      },
+      "TaskRegistrationResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Format"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Id"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Key"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Type"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Options"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fingerprint"
+          },
+          "calibration": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Calibration"
+          },
+          "head": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Head"
+          },
+          "certificate": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Certificate"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The task's context: `sha256`, `chars` and `tokens`; its `text` only in the export (`GET /v1/tasks?full=1`).",
+            "title": "Context"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Task status, including labels_needed for certified tasks.",
+            "title": "Status"
+          },
+          "labels_needed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelsNeeded"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "TaskRegistrationResponse",
         "type": "object"
       },
       "AnswerRequest": {
