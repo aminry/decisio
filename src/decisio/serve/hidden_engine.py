@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -354,6 +355,60 @@ class StateSpan(NamedTuple):
     start: int
 
 
+class AnswerStateMean:
+    """Keep a complete state span from an existing answer forward, or let the isolated reader take it later."""
+
+    def __init__(self, reader, state, question):
+        self.reader = reader
+        self.state = state
+        self.request = reader._state_request(state, [question])
+        self.span = None
+        self.means = reader._kept_answer_state_mean(self.request)
+
+    def prepare(self, prepared):
+        from decisio.readout.state_span import StateSpanError
+
+        if self.means is not None:
+            return False
+        rows, shared = prepared
+        try:
+            span, row = self.reader._state_span(*rows[0], shared, self.state)
+        except StateSpanError:
+            return False
+        self.means = self.reader._kept_state_mean(span)
+        self.span = (span.start, len(row[0]), row[0][span.start :])
+        return self.means is None
+
+    @contextmanager
+    def forward(self, source):
+        """The engine lock covers one existing prefill or answer call. Never combine partial reads across calls."""
+        from decisio.vllm_plugin import tap
+
+        if self.span is None or self.means is not None:
+            yield
+            return
+        start, end, tokens = self.span
+        tap.span_begin(start, end, self.reader._state_mean_slots, expected_tokens=tokens)
+        try:
+            yield
+        except BaseException:
+            tap.span_cancel()
+            raise
+        try:
+            means = tap.span_end()
+        except tap.SpanError:
+            return  # the engine reused prefix-cache blocks, or did not yield the full state span
+        self.means = means
+        self.reader._keep_answer_state_mean(self.request, means, source)
+
+    def layer_or_fallback(self, layer):
+        if self.means is None:
+            with self.reader._state_means_lock:
+                self.reader._answer_state_reads["fallback"] += 1
+            return None
+        return self.means.get(layer)
+
+
 class TapHidden(HiddenReadout):
     """h, and the tapped middle layers, from the serving engine's own readout request (decisio.vllm_plugin.tap; the
     head reader of every base when the engine runs in the server's process): the engine runs the base's hidden-readout
@@ -366,9 +421,11 @@ class TapHidden(HiddenReadout):
     # no extra request
     STATE_MEANS_KEPT = 4096
 
-    def __init__(self, engine, layers=None, state_mean_layers=(), state_mean_cache="isolated"):
+    def __init__(
+        self, engine, layers=None, state_mean_layers=(), state_mean_cache="isolated", *, state_mean_from_answer=False
+    ):
         import threading
-        from collections import OrderedDict
+        from collections import Counter, OrderedDict
 
         from decisio.vllm_plugin import tap
 
@@ -386,6 +443,9 @@ class TapHidden(HiddenReadout):
         self._state_means = OrderedDict()
         self._state_mean_requests = OrderedDict()
         self._state_means_lock = threading.Lock()
+        self.state_mean_from_answer = state_mean_from_answer
+        self._answer_state_means = OrderedDict()
+        self._answer_state_reads = Counter()
         self._state_mean_slots = {layer: self.layers.index(layer) for layer in self.state_mean_layers}
         self.mode = "hidden (serving engine, tap in the same request)"
         self.reader = "tap"  # stored with every head fitted on this reader's reads (SystemOne.head_stale)
@@ -433,6 +493,41 @@ class TapHidden(HiddenReadout):
                 while len(self._state_mean_requests) > self.STATE_MEANS_KEPT:
                     self._state_mean_requests.popitem(last=False)
 
+    def answer_state_mean_capture(self, state, question, adapter=None):
+        if (
+            self.state_mean_from_answer
+            and self.state_mean_layers
+            and adapter is None
+            and getattr(self.engine, "concurrency", "serial") == "serial"
+        ):
+            return AnswerStateMean(self, state, question)
+        return None
+
+    def _kept_answer_state_mean(self, request):
+        with self._state_means_lock:
+            got = self._answer_state_means.get(request)
+            if got is not None:
+                self._answer_state_means.move_to_end(request)
+                self._answer_state_reads["cached"] += 1
+            return got
+
+    def _keep_answer_state_mean(self, request, means, source):
+        with self._state_means_lock:
+            # Keep registration and certification on their standalone reader and its own cache.
+            self._answer_state_means[request] = means
+            self._answer_state_means.move_to_end(request)
+            while len(self._answer_state_means) > self.STATE_MEANS_KEPT:
+                self._answer_state_means.popitem(last=False)
+            self._answer_state_reads[source] += 1
+
+    def _state_request(self, state, questions):
+        from hashlib import sha256
+
+        from decisio.readout.letters import fmt_state
+
+        encoded = json.dumps((fmt_state(state), getattr(state, "context", None), questions)).encode()
+        return getattr(self.engine, "fmt", None), sha256(encoded).digest()
+
     def _state_span(self, ids, labels, shared, state):
         from hashlib import sha256
 
@@ -477,18 +572,13 @@ class TapHidden(HiddenReadout):
         readout request: the span read alone (`state_means`, kept per state, so a state read before costs nothing). A
         state whose span was not found has {"error": why}. A caller that already built the standalone prompt can
         supply its prepared rows, so locating the span needs neither a second preparation nor the engine lock."""
-        from hashlib import sha256
-
-        from decisio.readout.letters import fmt_state
         from decisio.readout.state_span import StateSpanError
 
         if not self.state_mean_layers:
             return {"error": "the engine was built without state-span layers (decisio_tap_state_mean_layers)"}
         # The same rendered prompt request maps to the same token span. Keep the layout and the context boundary
         # here too: either can change the span and its padding even when the state text itself matches.
-        fmt = getattr(self.engine, "fmt", None)
-        encoded = json.dumps((fmt_state(state), getattr(state, "context", None), questions)).encode()
-        request = (fmt, sha256(encoded).digest())
+        request = self._state_request(state, questions)
         got = self._kept_state_mean(request=request)
         if got is not None:
             return got
@@ -574,11 +664,14 @@ class TapHidden(HiddenReadout):
         self.engine.probe()
 
     def facts(self):
+        with self._state_means_lock:
+            answer_reads = dict(self._answer_state_reads) if self.state_mean_from_answer else None
         return {
             "mode": self.mode,
             "layers": list(self.layers),
             "state_mean_layers": list(self.state_mean_layers),
             **({"state_mean_cache": self.state_mean_cache} if self.state_mean_layers else {}),
+            **({"state_mean_answer_reads": answer_reads} if answer_reads is not None else {}),
             "label_logprobs": "engine",
             "requests_per_question": 1,
             "reader": "tap",

@@ -57,6 +57,7 @@ CONFIG_KEY = "decisio_tap_layers"
 # the tapped layers whose mean over the request's state tokens the head reader also reads (TapHidden.state_means); a
 # subset of CONFIG_KEY's. The model class ignores it (it computes the same graph); the reader reads it
 STATE_MEAN_KEY = "decisio_tap_state_mean_layers"
+STATE_MEAN_FROM_ANSWER_KEY = "decisio_tap_state_mean_from_answer"
 # where the state-span read's own prefix-cache blocks go: "isolated" (the default), under a cache salt of their own,
 # so a served request never reads a block the state-span read wrote; "shared", the plain prefix cache (as first built)
 STATE_MEAN_CACHE_KEY = "decisio_tap_state_mean_cache"
@@ -86,7 +87,7 @@ class SpanError(RuntimeError):
     """A state-span read that did not see its span: computed in part, or batched with another request."""
 
 
-def span_begin(start: int, end: int, slots: dict[int, int]) -> None:
+def span_begin(start: int, end: int, slots: dict[int, int], *, expected_tokens=None) -> None:
     """Start a state-span job: the mean over token positions [start, end) of each tapped layer in `slots` ({layer:
     its index among the tapped layers}), summed by the model's forward (`span_add`) until `span_end`."""
     global _span
@@ -94,7 +95,12 @@ def span_begin(start: int, end: int, slots: dict[int, int]) -> None:
         raise SpanError("a state-span read is already running")
     if not 0 <= start < end:
         raise ValueError(f"a state span [{start}, {end}) is empty")
-    _span = {"start": int(start), "end": int(end), "slots": dict(slots), "sum": {}, "seen": 0, "error": None}
+    if expected_tokens is not None and len(expected_tokens) != end - start:
+        raise ValueError("the token witness must cover the full state span")
+    _span = {
+        "start": int(start), "end": int(end), "slots": dict(slots), "sum": {}, "seen": 0, "error": None,
+        "expected_tokens": expected_tokens,
+    }
 
 
 def span_end() -> dict[int, "object"]:
@@ -123,7 +129,7 @@ def span_cancel() -> None:
     _span = None
 
 
-def span_add(wide, positions, d: int) -> None:
+def span_add(wide, positions, d: int, *, input_ids=None) -> None:
     """The model's forward, during a state-span job: add this step's rows at the span's positions ([final | layers],
     tokens x (1 + k) * d) to the job's sums. Padding rows (the forward context's mask) are left out; the step's real
     tokens must be one request's, positions consecutive."""
@@ -153,6 +159,17 @@ def span_add(wide, positions, d: int) -> None:
     inside = (p >= job["start"]) & (p < job["end"])
     k = int(inside.sum())
     if not k:
+        return
+    if int(p[inside][0]) != job["start"] + job["seen"]:
+        job["error"] = "a state-span read skipped or repeated token positions"
+        return
+    expected = job["expected_tokens"]
+    if expected is not None and (
+        input_ids is None
+        or input_ids.numel() < pos.numel()
+        or input_ids.reshape(-1)[: pos.numel()][real][inside].tolist() != expected[job["seen"] : job["seen"] + k]
+    ):
+        job["error"] = "the answer forward did not compute the expected state tokens"
         return
     rows = wide[: pos.shape[0]][real][inside].float()
     for layer, slot in job["slots"].items():
@@ -280,7 +297,8 @@ class TapReadout:
         if _span is not None:  # a state-span read (`span_begin`): this step's span rows, summed
             positions = kwargs.get("positions", args[1] if len(args) > 1 else None)
             if positions is not None:
-                span_add(out, positions, self.tap_d)
+                input_ids = kwargs.get("input_ids", args[0] if args else None)
+                span_add(out, positions, self.tap_d, input_ids=input_ids)
         return out
 
     def compute_logits(self, hidden_states):
