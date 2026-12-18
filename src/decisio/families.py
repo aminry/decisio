@@ -389,7 +389,28 @@ QWEN35_4B = Family(
     mlx_working_images_gb=11,
 )
 
-FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B)
+# The Qwen3-VL Instruct comparison uses its native multimodal class and no intent head.
+QWEN3_VL_32B = Family(
+    key="qwen3-vl-32b",
+    model_types=("qwen3_vl",),
+    model="Qwen/Qwen3-VL-32B-Instruct-FP8",
+    revision="4bf2c2f39c37c0fede78bede4056e1f18cdf8109",
+    served_name="decisio-qwen3-vl-32b-letters",
+    pad_to="none",
+    limit_mm={"image": 0, "video": 0},
+    system_prompt=True,
+    prompt_tail="spaced",
+    answer_slot="template",
+    label_variants="summed",
+    noul_rendering="letters",
+    layout="header",
+    hidden_size=5120,
+    vllm_only=True,
+    image_budget=16384,
+    image_route="qwen",
+)
+
+FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B, QWEN3_VL_32B)
 BASES = {f.key: f for f in FAMILIES}
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start
 # and the container served the Qwen base); a --model alone still brings the base its checkpoint declares

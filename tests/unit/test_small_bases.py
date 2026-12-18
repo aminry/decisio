@@ -30,6 +30,7 @@ REAL = {
                                                             "hidden_size_per_layer_input": 0}},
     "qwen3.6-35b-a3b": {"model_type": "qwen3_5_moe", "text_config": {"hidden_size": 2048}},
     "qwen3.5-4b": {"model_type": "qwen3_5", "text_config": {"hidden_size": 2560}},
+    "qwen3-vl-32b": {"model_type": "qwen3_vl", "text_config": {"hidden_size": 5120}},
     "gemma-4-e4b": {"model_type": "gemma4", "text_config": {"hidden_size": 2560, "enable_moe_block": False,
                                                             "hidden_size_per_layer_input": 256}},
 }  # fmt: skip
@@ -83,7 +84,7 @@ def test_removed_e4b_repository_is_refused_with_migration_hint(tmp_path):
         resolve_base(args_for(base=str(tmp_path)))
 
 
-@pytest.mark.parametrize("key", ["gemma-4-12b", "gemma-4-31b", "qwen3.6-35b-a3b", "qwen3.5-4b"])
+@pytest.mark.parametrize("key", ["gemma-4-12b", "gemma-4-31b", "qwen3.6-35b-a3b", "qwen3.5-4b", "qwen3-vl-32b"])
 def test_s1_every_base_is_detected_from_its_config(tmp_path, key):
     assert family_of(checkpoint(tmp_path, REAL[key], key)).key == key
 

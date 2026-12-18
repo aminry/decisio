@@ -46,7 +46,9 @@ def test_d1_every_base_serves_its_class_with_the_tap():
     from stub_vllm import stub_vllm
 
     every = {n for n, v in vars(families).items() if isinstance(v, families.Family)}
-    assert every == set(BASES), "a base was added: give its hidden-readout class the tap and list it here"
+    assert every == set(BASES) | {"QWEN3_VL_32B"}
+    assert not families.QWEN3_VL_32B.classes
+    assert sv.resolve_head_mode(None, family=families.QWEN3_VL_32B) == ("view", None)
     with stub_vllm("0.31.0") as registry:
         assert plugin.register()
         for arch in set(BASES.values()):
