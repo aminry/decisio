@@ -2054,7 +2054,7 @@ def resolve_memory_shares(text, image, image_model, one_engine=False, backend="v
     return t, i
 
 
-def resolve_head_mode(model_class, one_engine=False):
+def resolve_head_mode(model_class, one_engine=False, family=None):
     """The text engine's model class and whether the intent head reads its hidden state from it, from the command line.
     Returns (model_class, head_mode), head_mode one of:
 
@@ -2065,6 +2065,10 @@ def resolve_head_mode(model_class, one_engine=False):
                         calibration only"""
     if one_engine:
         return None, None
+    if family is not None and not family.classes:
+        if model_class not in (None, "view"):
+            raise ValueError(f"{family.key} serves its own class (--model-class view), without the intent head")
+        return "view", None
     if model_class is None:
         model_class = "hidden-readout"
     if model_class not in MODEL_CLASSES:
@@ -2121,8 +2125,11 @@ def resolve_images(args) -> int | None:
         budget = fam.image_budget  # Qwen's processor sizes a picture by its pixels: the budget is its upper bound
     if budget is None:
         budget = fam.image_budget or image_marks.DEFAULT_BUDGET
-    if budget not in image_marks.BUDGETS:
-        raise ValueError(f"--image-budget {budget}: one of {', '.join(map(str, image_marks.BUDGETS))}")
+    budgets = image_marks.BUDGETS
+    if route == "qwen" and fam.image_budget not in budgets:
+        budgets = (*budgets, fam.image_budget)
+    if budget not in budgets:
+        raise ValueError(f"--image-budget {budget}: one of {', '.join(map(str, budgets))}")
     image_marks.check_budget_fits_window(
         budget,
         image_marks.image_window_limit(
@@ -3858,7 +3865,7 @@ def main():
     except ValueError as e:
         ap.error(str(e))
     try:
-        args.model_class, head_mode = resolve_head_mode(args.model_class, one)
+        args.model_class, head_mode = resolve_head_mode(args.model_class, one, args.family)
     except ValueError as e:
         ap.error(str(e))
     second = [

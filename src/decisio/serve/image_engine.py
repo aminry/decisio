@@ -80,10 +80,10 @@ class ImageRequests(PlacedImageRequests):
     def images_placed(self) -> bool:
         return self.image_prompt != "legacy"
 
-    def _image_setup(self, model, revision=None):
+    def _image_setup(self, model, revision=None, **processor_options):
         from transformers import AutoProcessor
 
-        self.processor = AutoProcessor.from_pretrained(model, revision=revision)
+        self.processor = AutoProcessor.from_pretrained(model, revision=revision, **processor_options)
         to_id = self.tok.convert_tokens_to_ids
         self.vision_start_id, self.image_token_id, self.vision_end_id = (
             to_id(t) for t in ("<|vision_start|>", "<|image_pad|>", "<|vision_end|>")

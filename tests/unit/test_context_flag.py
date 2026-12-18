@@ -39,6 +39,9 @@ def test_l1_the_default_is_the_largest_that_fits_up_to_the_ceiling():
         "gemma-4-31b": 98304,
         "gemma-4-31b-bf16": 65536,
         "qwen3.5-4b": 32768,
+        "qwen3.5-9b": 32768,
+        "qwen3.8-27b": 32768,
+        "qwen4-35b-a3b": 32768,
     }
 
 

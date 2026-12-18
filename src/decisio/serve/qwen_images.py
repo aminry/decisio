@@ -42,14 +42,14 @@ DEFAULT_MAX_IMAGES = 16
 TOKEN_PIXELS = 32 * 32
 
 
-def budget_bounds(budget: int, min_pixels: int) -> tuple[int, int]:
+def budget_bounds(budget: int, min_pixels: int, default_budget: int | None = None) -> tuple[int, int]:
     """The processor's pixel bounds that read a picture at no more than `budget` tokens: `budget` blocks of 32 by 32
     pixels as the upper, and the processor's own lower bound, kept under three quarters of the upper so that its
     rounding up of a small picture cannot pass it (at 70 tokens, 65,536 pixels is 64 tokens, and a 33 by 17 picture
     scaled up to it rounds to 72). The processor scales a larger picture down, keeping its proportions, to sides that
     are multiples of 32 within the upper bound. A side is never read under 32 pixels, so a picture of an extreme shape
     (over 100 to 1; the processor refuses 200 to 1) can take a few tokens more."""
-    if budget not in marks.BUDGETS:
+    if budget not in marks.BUDGETS and budget != default_budget:
         raise ValueError(f"--image-budget: one of {', '.join(map(str, marks.BUDGETS))}, not {budget}")
     hi = budget * TOKEN_PIXELS
     return min(int(min_pixels), hi * 3 // 4), hi
@@ -83,7 +83,9 @@ class QwenImageRequests(BoxImageRequests, ImageRequests):
         ip = self.processor.image_processor
         if getattr(self, "_processor_min", None) is None:  # the checkpoint's own lower bound, whatever a budget set
             self._processor_min = int(ip.size["shortest_edge"])
-        lo, hi = budget_bounds(int(budget), self._processor_min)
+        lo, hi = budget_bounds(
+            int(budget), self._processor_min, getattr(getattr(self, "family", None), "image_budget", None)
+        )
         self.image_budget = int(budget)
         try:
             ip.size = {"shortest_edge": lo, "longest_edge": hi}  # transformers' image processor
@@ -131,10 +133,12 @@ class QwenImageLettersEngine(QwenImageRequests, LettersEngine):
         family = kw.get("family") or family_of(model, kw.get("revision"))
         self.max_images = int(max_images)
         # the budget's pixel bounds, from the checkpoint's own processor, for vLLM's processor too
-        lo, hi = budget_bounds(
-            image_budget,
-            AutoProcessor.from_pretrained(model, revision=kw.get("revision")).image_processor.size["shortest_edge"],
-        )
+        # Only the operator's engine options can authorize checkpoint processor code.
+        processor_options = {
+            key: value for key, value in (engine_kw or {}).items() if key in ("trust_remote_code", "code_revision")
+        }
+        processor = AutoProcessor.from_pretrained(model, revision=kw.get("revision"), **processor_options)
+        lo, hi = budget_bounds(image_budget, processor.image_processor.size["shortest_edge"], family.image_budget)
         # video and audio stay off; the image limit is the one place a request's pictures are bounded in memory
         engine_kw = {
             "limit_mm_per_prompt": {**family.limit_mm, "image": self.max_images},
@@ -142,7 +146,7 @@ class QwenImageLettersEngine(QwenImageRequests, LettersEngine):
             **(engine_kw or {}),
         }
         LettersEngine.__init__(self, model, engine_kw=engine_kw, **kw)
-        self._image_setup(model, kw.get("revision"))
+        self._image_setup(model, kw.get("revision"), **processor_options)
         self._apply_budget(image_budget)
         # the multimodal path compiles on its first picture: warm it as the text path is
         self.warm_images()

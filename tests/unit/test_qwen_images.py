@@ -356,6 +356,22 @@ def test_q9_the_budget_is_the_processors_upper_pixel_bound():
         budget_bounds(100, 65_536)
 
 
+@pytest.mark.parametrize("key", ["qwen3.5-9b", "qwen3.8-27b", "qwen4-35b-a3b"])
+def test_comparison_profile_keeps_checkpoint_pixel_bounds(key):
+    from decisio.families import BASES
+    from decisio.serve.qwen_images import budget_bounds
+
+    fam = BASES[key]
+    assert sv.resolve_images(parsed("--images", "on", family=fam)) == 16384
+    assert sv.resolve_images(parsed("--images", "on", "--image-budget", "560", family=fam)) == 560
+    assert budget_bounds(16384, 65536, fam.image_budget) == (65536, 16777216)
+    assert sv.resolve_head_mode(None, family=fam) == ("view", None)
+    with pytest.raises(ValueError, match="without the intent head"):
+        sv.resolve_head_mode("hidden-readout", family=fam)
+    with pytest.raises(ValueError):
+        budget_bounds(16384, 65536, QWEN35_4B.image_budget)
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("budget", marks.BUDGETS)
 def test_q9_a_picture_takes_at_most_the_budget_and_the_arithmetic_is_the_processors(engine, budget):

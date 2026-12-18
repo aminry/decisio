@@ -389,7 +389,59 @@ QWEN35_4B = Family(
     mlx_working_images_gb=11,
 )
 
-FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B)
+# The image comparison profiles use each checkpoint's own multimodal class.
+# They have no measured intent head or vision add-on.
+QWEN35_9B = Family(
+    key="qwen3.5-9b",
+    model_types=("qwen3_5",),
+    model="Qwen/Qwen3.5-9B",
+    revision="c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    served_name="decisio-qwen3.5-9b-letters",
+    pad_to="none",
+    limit_mm={"image": 0, "video": 0},
+    system_prompt=True,
+    prompt_tail="spaced",
+    answer_slot="template",
+    label_variants="summed",
+    noul_rendering="letters",
+    layout="header",
+    hidden_size=4096,
+    vllm_only=True,
+    image_budget=16384,
+    image_route="qwen",
+)
+
+QWEN38_27B = replace(
+    QWEN35_9B,
+    key="qwen3.8-27b",
+    model="Qwen/Qwen3.8-27B-FP8",
+    revision="c3a462cc3d38cf351f3b26cbd763469eeb74ef81",
+    served_name="decisio-qwen3.8-27b-letters",
+    hidden_size=5120,
+)
+
+QWEN4_35B = replace(
+    QWEN35_9B,
+    key="qwen4-35b-a3b",
+    model_types=("qwen4_moe",),
+    model="Qwen/Qwen4-35B-A3B-FP8",
+    revision="96ea0a8503cae69ab63ba4710bce595e50d2998e",
+    served_name="decisio-qwen4-35b-a3b-letters",
+    hidden_size=2048,
+    vllm_only=True,
+)
+
+FAMILIES = (
+    QWEN,
+    GEMMA4,
+    GEMMA4_FP8,
+    GEMMA4_31B,
+    GEMMA4_31B_BF16,
+    QWEN35_4B,
+    QWEN35_9B,
+    QWEN38_27B,
+    QWEN4_35B,
+)
 BASES = {f.key: f for f in FAMILIES}
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start
 # and the container served the Qwen base); a --model alone still brings the base its checkpoint declares
