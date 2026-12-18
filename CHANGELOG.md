@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.64.0](https://github.com/aminry/decisio/compare/v0.63.0...v0.64.0) (2026-12-18)
+
+
+### Features
+
+* Qwen3.5-9B and Qwen3.8-27B image bases ([#620](https://github.com/aminry/decisio/issues/620)) ([25ad3c0](https://github.com/aminry/decisio/commit/25ad3c018a82200cfd78a2b8e2bbcd3597489532))
+
 ## [0.63.0](https://github.com/aminry/decisio/compare/v0.62.0...v0.63.0) (2026-12-10)
 
 
