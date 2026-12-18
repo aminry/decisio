@@ -119,6 +119,20 @@ def test_v1_a_conversion_with_the_weights_is_loaded_as_it_is(tmp_path, index):
         mlx_vision.prepare(d, GEMMA4, vision_weights=str(tmp_path))
 
 
+def test_qwen35_9b_conversion_with_vision_is_loaded_as_it_is(tmp_path):
+    from decisio.families import QWEN35_9B
+    from decisio.serve import mlx_vision
+
+    d = vision_dir(tmp_path, model_type="qwen3_5")
+    (d / "model.safetensors.index.json").write_text(
+        json.dumps({"weight_map": {"vision_tower.blocks.0.attn.proj.weight": "model.safetensors"}})
+    )
+    assert mlx_vision.prepare(d, QWEN35_9B) == (d, {"source": "conversion"})
+    other = vision_dir(tmp_path, model_type="qwen3_5", vision=False, name="text-only")
+    with pytest.raises(mlx_vision.ImagesRefused, match="no vision add-on"):
+        mlx_vision.prepare(other, QWEN35_9B)
+
+
 def test_v2_a_conversion_without_them_takes_the_add_on_from_vision_weights(tmp_path, monkeypatch):
     from decisio.serve import mlx_vision
 

@@ -133,12 +133,11 @@ class QwenImageLettersEngine(QwenImageRequests, LettersEngine):
         family = kw.get("family") or family_of(model, kw.get("revision"))
         self.max_images = int(max_images)
         # the budget's pixel bounds, from the checkpoint's own processor, for vLLM's processor too
-        # Only the operator's engine options can authorize checkpoint processor code.
-        processor_options = {
-            key: value for key, value in (engine_kw or {}).items() if key in ("trust_remote_code", "code_revision")
-        }
-        processor = AutoProcessor.from_pretrained(model, revision=kw.get("revision"), **processor_options)
-        lo, hi = budget_bounds(image_budget, processor.image_processor.size["shortest_edge"], family.image_budget)
+        lo, hi = budget_bounds(
+            image_budget,
+            AutoProcessor.from_pretrained(model, revision=kw.get("revision")).image_processor.size["shortest_edge"],
+            family.image_budget,
+        )
         # video and audio stay off; the image limit is the one place a request's pictures are bounded in memory
         engine_kw = {
             "limit_mm_per_prompt": {**family.limit_mm, "image": self.max_images},
@@ -146,7 +145,7 @@ class QwenImageLettersEngine(QwenImageRequests, LettersEngine):
             **(engine_kw or {}),
         }
         LettersEngine.__init__(self, model, engine_kw=engine_kw, **kw)
-        self._image_setup(model, kw.get("revision"), **processor_options)
+        self._image_setup(model, kw.get("revision"))
         self._apply_budget(image_budget)
         # the multimodal path compiles on its first picture: warm it as the text path is
         self.warm_images()

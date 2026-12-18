@@ -389,8 +389,8 @@ QWEN35_4B = Family(
     mlx_working_images_gb=11,
 )
 
-# The image comparison profiles use each checkpoint's own multimodal class.
-# They have no measured intent head or vision add-on.
+# These bases read images through their own multimodal class, without the intent head.
+# The temperature scales and 16,384-token budgets were selected on the calibration half of the image study.
 QWEN35_9B = Family(
     key="qwen3.5-9b",
     model_types=("qwen3_5",),
@@ -399,6 +399,7 @@ QWEN35_9B = Family(
     served_name="decisio-qwen3.5-9b-letters",
     pad_to="none",
     limit_mm={"image": 0, "video": 0},
+    image_temperature_scale=1.20136293325129,
     system_prompt=True,
     prompt_tail="spaced",
     answer_slot="template",
@@ -406,9 +407,12 @@ QWEN35_9B = Family(
     noul_rendering="letters",
     layout="header",
     hidden_size=4096,
-    vllm_only=True,
     image_budget=16384,
     image_route="qwen",
+    # Conservative working-set allowances pending a full 32k-token MLX server measurement.
+    # The 6-bit conversion's 100-image diagnostic peaked at 11.4 GB in MLX.
+    mlx_working_gb=10,
+    mlx_working_images_gb=18,
 )
 
 QWEN38_27B = replace(
@@ -417,18 +421,11 @@ QWEN38_27B = replace(
     model="Qwen/Qwen3.8-27B-FP8",
     revision="c3a462cc3d38cf351f3b26cbd763469eeb74ef81",
     served_name="decisio-qwen3.8-27b-letters",
+    image_temperature_scale=1.0753299664088496,
     hidden_size=5120,
-)
-
-QWEN4_35B = replace(
-    QWEN35_9B,
-    key="qwen4-35b-a3b",
-    model_types=("qwen4_moe",),
-    model="Qwen/Qwen4-35B-A3B-FP8",
-    revision="96ea0a8503cae69ab63ba4710bce595e50d2998e",
-    served_name="decisio-qwen4-35b-a3b-letters",
-    hidden_size=2048,
     vllm_only=True,
+    mlx_working_gb=0,
+    mlx_working_images_gb=0,
 )
 
 FAMILIES = (
@@ -440,7 +437,6 @@ FAMILIES = (
     QWEN35_4B,
     QWEN35_9B,
     QWEN38_27B,
-    QWEN4_35B,
 )
 BASES = {f.key: f for f in FAMILIES}
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start

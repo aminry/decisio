@@ -356,12 +356,21 @@ def test_q9_the_budget_is_the_processors_upper_pixel_bound():
         budget_bounds(100, 65_536)
 
 
-@pytest.mark.parametrize("key", ["qwen3.5-9b", "qwen3.8-27b", "qwen4-35b-a3b"])
-def test_comparison_profile_keeps_checkpoint_pixel_bounds(key):
+@pytest.mark.parametrize(
+    ("key", "model", "revision", "temperature"),
+    [
+        ("qwen3.5-9b", "Qwen/Qwen3.5-9B", "c202236235762e1c871ad0ccb60c8ee5ba337b9a", 1.20136293325129),
+        ("qwen3.8-27b", "Qwen/Qwen3.8-27B-FP8", "c3a462cc3d38cf351f3b26cbd763469eeb74ef81", 1.0753299664088496),
+    ],
+)
+def test_new_image_profiles_keep_the_measured_defaults(key, model, revision, temperature):
     from decisio.families import BASES
     from decisio.serve.qwen_images import budget_bounds
 
     fam = BASES[key]
+    assert (fam.model, fam.revision, fam.image_temperature_scale) == (model, revision, temperature)
+    assert fam.temperature == 1.0 and fam.choice_temperature is None
+    assert fam.image_route == "qwen" and not fam.classes
     assert sv.resolve_images(parsed("--images", "on", family=fam)) == 16384
     assert sv.resolve_images(parsed("--images", "on", "--image-budget", "560", family=fam)) == 560
     assert budget_bounds(16384, 65536, fam.image_budget) == (65536, 16777216)
@@ -370,6 +379,57 @@ def test_comparison_profile_keeps_checkpoint_pixel_bounds(key):
         sv.resolve_head_mode("hidden-readout", family=fam)
     with pytest.raises(ValueError):
         budget_bounds(16384, 65536, QWEN35_4B.image_budget)
+
+
+@pytest.mark.parametrize(
+    ("key", "share", "options", "expected"),
+    [
+        ("qwen3.8-27b", 0.49, {}, 128),
+        ("qwen3.8-27b", 0.49, {"max_num_seqs": 128}, 128),
+        ("qwen3.8-27b", 0.49, {"max_num_seqs": 64}, 64),
+        ("qwen3.8-27b", 0.49, {"max_num_seqs": 256}, None),
+        ("qwen3.8-27b", 0.90, {"gpu_memory_utilization": 0.49}, 128),
+        ("qwen3.8-27b", 0.90, {}, 256),
+        ("qwen3.5-9b", 0.49, {}, 256),
+        ("qwen3.5-4b", 0.49, {}, 256),
+    ],
+)
+def test_qwen_image_start_passes_the_shared_card_sequence_limit_to_vllm(monkeypatch, key, share, options, expected):
+    from decisio.families import BASES
+    from decisio.serve.qwen_images import QwenImageLettersEngine
+
+    captured = {}
+
+    class Stop(Exception):
+        pass
+
+    def llm(**kw):
+        captured.update(kw)
+        raise Stop
+
+    class Processor:
+        @staticmethod
+        def from_pretrained(model, revision=None):
+            return types.SimpleNamespace(image_processor=types.SimpleNamespace(size={"shortest_edge": 65536}))
+
+    monkeypatch.setitem(sys.modules, "vllm", types.SimpleNamespace(LLM=llm))
+    monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(AutoProcessor=Processor))
+    fam = BASES[key]
+    args = parsed("--images", "on", family=fam)
+    budget = sv.resolve_images(args)
+    kw = dict(family=fam, image_budget=budget, max_images=6, gpu_memory_utilization=share, engine_kw=options)
+    if expected is None:
+        with pytest.raises(ValueError, match=r"max_num_seqs.*128"):
+            QwenImageLettersEngine("stand-in", **kw)
+        assert not captured
+    else:
+        with pytest.raises(Stop):
+            QwenImageLettersEngine("stand-in", **kw)
+        assert captured["max_num_seqs"] == expected
+        assert captured["limit_mm_per_prompt"]["image"] == 6
+        assert captured["mm_processor_kwargs"]["size"] == {
+            "shortest_edge": 65536, "longest_edge": budget * 1024,
+        }
 
 
 @pytest.mark.slow

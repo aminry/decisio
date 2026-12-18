@@ -38,7 +38,12 @@ from decisio.serve.mlx_memory import MemoryRefused
 
 ADDON_FILE = "vision.safetensors"
 # the model types of the architectures that read images on a Mac, by base key
-ARCHITECTURES = {"gemma-4-12b": "gemma4_unified", "gemma-4-31b": "gemma4", "qwen3.5-4b": "qwen3_5"}
+ARCHITECTURES = {
+    "gemma-4-12b": "gemma4_unified",
+    "gemma-4-31b": "gemma4",
+    "qwen3.5-4b": "qwen3_5",
+    "qwen3.5-9b": "qwen3_5",
+}
 # the names of vision tensors (Qwen3.5's tower is `model.visual.*` in its checkpoint, `vision_tower.*` once loaded)
 VISION_KEYS = ("vision_embedder", "vision_tower", "embed_vision", "visual.")
 
@@ -79,7 +84,7 @@ def architecture_refusal(model_dir, family) -> str | None:
     config = json.loads((d / "config.json").read_text()) if (d / "config.json").exists() else {}
     kind, want = config.get("model_type"), ARCHITECTURES.get(family.key)
     if want is None:
-        return f"--images on on a Mac is for the Gemma 4 bases and Qwen3.5-4B, not {family.key}"
+        return f"--images on on a Mac is for the Gemma 4 bases and Qwen3.5-4B/9B, not {family.key}"
     if kind != want:
         return (
             f"--images on: this conversion ({d.name}) has model_type {kind!r}, and the {family.key} base reads "

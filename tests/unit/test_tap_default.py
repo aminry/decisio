@@ -46,7 +46,7 @@ def test_d1_every_base_serves_its_class_with_the_tap():
     from stub_vllm import stub_vllm
 
     every = {n for n, v in vars(families).items() if isinstance(v, families.Family)}
-    own_class = {"QWEN35_9B", "QWEN38_27B", "QWEN4_35B"}
+    own_class = {"QWEN35_9B", "QWEN38_27B"}
     assert every == set(BASES) | own_class
     for name in own_class:
         fam = getattr(families, name)

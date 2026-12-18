@@ -182,7 +182,6 @@ def test_b4_bases_resolve(tmp_path, monkeypatch):
         "qwen3.5-9b",
         "qwen3.6-35b-a3b",
         "qwen3.8-27b",
-        "qwen4-35b-a3b",
     ]
 
 
