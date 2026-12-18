@@ -30,6 +30,8 @@ REAL = {
                                                             "hidden_size_per_layer_input": 0}},
     "qwen3.6-35b-a3b": {"model_type": "qwen3_5_moe", "text_config": {"hidden_size": 2048}},
     "qwen3.5-4b": {"model_type": "qwen3_5", "text_config": {"hidden_size": 2560}},
+    "qwen3.5-9b": {"model_type": "qwen3_5", "text_config": {"hidden_size": 4096}},
+    "qwen3.8-27b": {"model_type": "qwen3_5", "text_config": {"hidden_size": 5120}},
     "gemma-4-e4b": {"model_type": "gemma4", "text_config": {"hidden_size": 2560, "enable_moe_block": False,
                                                             "hidden_size_per_layer_input": 256}},
 }  # fmt: skip
@@ -83,7 +85,7 @@ def test_removed_e4b_repository_is_refused_with_migration_hint(tmp_path):
         resolve_base(args_for(base=str(tmp_path)))
 
 
-@pytest.mark.parametrize("key", ["gemma-4-12b", "gemma-4-31b", "qwen3.6-35b-a3b", "qwen3.5-4b"])
+@pytest.mark.parametrize("key", [key for key in REAL if key != "gemma-4-e4b"])
 def test_s1_every_base_is_detected_from_its_config(tmp_path, key):
     assert family_of(checkpoint(tmp_path, REAL[key], key)).key == key
 
@@ -113,7 +115,7 @@ def test_s2_no_per_layer_inputs_is_the_31b(tmp_path, ple):
     [
         {"model_type": "gemma4", "text_config": {"hidden_size": 1536, "hidden_size_per_layer_input": 256}},  # E2B
         {"model_type": "qwen3_5", "text_config": {"hidden_size": 1024}},  # Qwen3.5-0.8B
-        {"model_type": "qwen3_5", "text_config": {"hidden_size": 5120}},  # a larger dense Qwen3.5
+        {"model_type": "qwen3_5", "text_config": {"hidden_size": 6144}},  # an unregistered dense Qwen size
     ],
 )
 def test_s2_other_sizes_are_refused(tmp_path, config):
@@ -135,6 +137,23 @@ def test_s3_base_with_its_own_checkpoint_resolves(tmp_path, key):
     model = checkpoint(tmp_path, REAL[key], key)
     fam, _ = resolve_base(args_for(base=key, model=model))[:2]
     assert fam.key == key
+
+
+def test_qwen4_is_not_a_served_profile(tmp_path):
+    assert "qwen4-35b-a3b" not in BASES
+    model = checkpoint(tmp_path, {"model_type": "qwen4_moe", "text_config": {"hidden_size": 2048}}, "qwen4")
+    with pytest.raises(ValueError, match="no supported base serves"):
+        family_of(model)
+
+
+@pytest.mark.parametrize("key", ["qwen3.5-9b", "qwen3.8-27b"])
+def test_new_qwen_mlx_backend_selection(tmp_path, key):
+    model = checkpoint(tmp_path, {**REAL[key], "quantization": {"bits": 6, "group_size": 64}}, key)
+    if key == "qwen3.8-27b":
+        with pytest.raises(ValueError, match=r"qwen3\.8-27b.*memory guard.*--backend vllm"):
+            resolve_base(args_for(base=key, model=model, backend="mlx"))
+    else:
+        assert resolve_base(args_for(base=key, model=model, backend="mlx"))[0].key == key
 
 
 def test_s4_the_small_profile():

@@ -669,3 +669,88 @@ The sets are the 257 image decision questions of `runs/2026-11-30_qwen35-4b-imag
 - The Mac writes the same boxes: 93.9% of its 358 boxes (4B, 560) agree with the card's at IoU 0.5 or more, the mean edge difference is 0.0085, and the two are right on 241 and 242 of the 326 items whose target is present.
 
 **How the Box is asked.** The instruction is Qwen's own, "Locate X, output its bbox coordinates using JSON format.", with the reply forced to start inside its `bbox_2d` list, x first on a 0-1000 grid. The turn puts the pictures first and has no system turn: on 24 calibration items the mean IoU was 0.78 to 0.80 so, 0.75 with the system turn and 0.51 to 0.53 with a label ("photo:") before the picture, whether the fence and list were forced or written by the model.
+
+### 10.13 Qwen3.5-9B image decisions
+
+Qwen3.5-9B offers a smaller image model that can also run on a Mac.
+On reporting questions it improved most over the tuned 12B on EuroSAT satellite images, German questions and printed-number reading.
+The vLLM system used `Qwen/Qwen3.5-9B` at revision `c202236235762e1c871ad0ccb60c8ee5ba337b9a` in bf16, with vLLM 0.31.0, torch 2.13.0 and transformers 5.17.0 on one RTX PRO 6000 Blackwell (96 GB).
+The tuned 12B used `tachara-ai/Decisio-12b-tuned-v3-fp8-calibrated` at `c564ce953256e9eb5bdb8ba0ec5d040d82d2f78c` with image budget 560.
+Both used one-token letter reads, thinking off, deterministic compile on, context length 32,768 and at most six images per request.
+
+```bash
+python -m decisio.serve.vllm_engine --base qwen3.5-9b --images on --max-images 6 --deterministic-compile on --calculator off
+```
+
+The comparison used disjoint calibration and reporting halves.
+The pooled reporting questions were CORD receipts (362), EuroSAT (318), Fashion-MNIST (321), ImajevBench photographs (106), Open Images photographs (159), printed-number reading (592), Oxford-IIIT Pet (320) and Portuguese invoices (406).
+In the calibration half (2,370 labelled questions), the 9B gave 86.1% accuracy and raw log loss 0.427 at the checkpoint's 16,384-token maximum, versus 83.8% and 0.495 at image budget 560.
+The default budget and temperature scale 1.20136293325129 were fixed on this half alone.
+Use `--image-budget 560` for a smaller image, with calibration at that size still unmeasured on the reporting half.
+The image scale multiplies the text temperature of 1.0.
+On the reporting half of 2,584 labelled image questions, the measured model gave 88.0% accuracy, fitted-temperature log loss 0.367 and ECE 0.0186 (10 bins), compared to 86.5%, 0.412 and 0.0247 for the tuned 12B after its own image temperature fit.
+
+| Reporting set | n | Tuned 12B | Qwen3.5-9B | Paired accuracy change (95% interval, points) |
+| --- | ---: | ---: | ---: | ---: |
+| Pooled image questions | 2,584 | 86.5% | 88.0% | +1.43 (+0.31, +2.55) |
+| EuroSAT satellite images | 318 | 44.7% | 58.8% | +14.15 (+9.12, +19.18) |
+| German questions | 216 | 87.0% | 95.8% | +8.80 (+4.63, +12.96) |
+| Printed-number reading | 592 | 93.1% | 98.0% | +4.90 (+2.87, +6.93) |
+| CORD receipts (Indonesian) | 362 | 100.0% | 94.5% | -5.52 (-8.01, -3.31) |
+| Fashion-MNIST clothing images | 321 | 71.3% | 67.6% | -3.74 (-8.72, +0.93) |
+
+Score questions fell 8.45 points (n=71, interval -16.90 to -1.41) and the generated-scene set fell 4.33 points (n=208, -7.69 to -0.96).
+The intervals are paired 95% bootstrap intervals on the same reporting items.
+On 100 cold one-question reads at concurrency eight, the vLLM median latency was 1,648.4 ms and p90 7,144.6 ms; on 100 cached reads, the median was 437.6 ms and p90 932.7 ms.
+Single-question latency at concurrency one has yet to be measured for this base on vLLM.
+On the 40-question raw-to-served parity check, all top answers agreed and the maximum probability difference was below 3e-16; the 12 repeated cold probes agreed exactly.
+
+The Mac diagnostic used `mlx-community/Qwen3.5-9B-6bit` at `76fe4065e622cf34990d3c13ef80ec8531c9a0f7` on a 64 GB Mac, with its own conversion tokenizer and vision processor, running one-token generation without an HTTP server.
+It agreed on all 100 top answers with vLLM, p50 509.5 ms and p90 17,122.1 ms, peak MLX memory 11.4 GB and peak physical footprint 18.3 GiB.
+All 100 decoded prompts matched, while six had identical unexpanded token IDs due to retokenization of explicit newline padding.
+Cold repeatability was exact on the conversion check.
+For the MLX server start command and limits see [running.md](docs/running.md#images-on-qwen35-9b---images-on).
+
+The tuned 12B remains the recommended model for image decisions.
+The new base has no intent head, and text-only accuracy, Box accuracy, full-context MLX memory and MLX HTTP server latency have yet to be measured.
+
+### 10.14 Qwen3.8-27B image decisions
+
+Qwen3.8-27B gave better-calibrated image probabilities, with strong results on EuroSAT satellite images, German pages and printed-number reading.
+The system used `Qwen/Qwen3.8-27B-FP8` at `c3a462cc3d38cf351f3b26cbd763469eeb74ef81`, with the same vLLM settings, hardware and tuned 12B comparison as section 10.13.
+
+```bash
+python -m decisio.serve.vllm_engine --base qwen3.8-27b --images on --max-images 6 --deterministic-compile on --calculator off
+```
+
+At the checkpoint's default image budget of 16,384 tokens, the calibration half (2,370 labelled questions) gave 88.4% accuracy, raw log loss 0.343 and raw ECE 0.010, compared to 85.8%, 0.458 and 0.043 for the tuned 12B at 560.
+At `--image-budget 560`, Qwen3.8-27B gave 86.4% accuracy and raw log loss 0.394 on that half.
+The default budget and temperature scale of 1.0753299664088496 were fixed on the calibration half.
+The fitted scale multiplies the text temperature of 1.0.
+The reporting half gave accuracy 88.7%, fitted-temperature log loss 0.328 and ECE 0.0124, compared to 86.5%, 0.412 and 0.0247 for the tuned 12B, with a paired 95% interval for the ECE difference of -0.0234 to -0.0004 (n=2,584).
+The printed-number set evaluates recognition of printed numerals on pages using balanced options and independently corroborated OCR labels; it measures a narrower ability than general document understanding.
+
+| Reporting set | n | Tuned 12B | Qwen3.8-27B | Paired accuracy change (95% interval, points) |
+| --- | ---: | ---: | ---: | ---: |
+| Pooled image questions | 2,584 | 86.5% | 88.7% | +2.13 (+1.01, +3.25) |
+| EuroSAT satellite images | 318 | 44.7% | 64.8% | +20.13 (+14.47, +25.79) |
+| German questions | 216 | 87.0% | 96.3% | +9.26 (+5.56, +13.43) |
+| Printed-number reading | 592 | 93.1% | 97.6% | +4.56 (+2.53, +6.76) |
+| Fashion-MNIST clothing images | 321 | 71.3% | 62.3% | -9.03 (-13.71, -4.36) |
+
+| One-question latency at concurrency one | n | Tuned 12B p50 / p90 | Qwen3.8-27B p50 / p90 |
+| --- | ---: | ---: | ---: |
+| Cold image | 100 | 155.9 / 383.6 ms | 757.1 / 3,094.4 ms |
+| Cached image | 100 | 105.6 / 271.1 ms | 114.2 / 288.6 ms |
+
+The first image read was 4.9 times slower at each model's selected size.
+On the 40-question raw-to-served parity check, all top answers agreed and maximum probability difference was below 3e-16; the 12 repeated cold probes agreed exactly.
+For separate text and image servers on the same 96 GB card, the allocation of 0.47 and 0.49 with `max_num_seqs=256` failed with 245 Mamba cache blocks available for the image engine.
+With `max_num_seqs=128` the engines fit (95,366 of 97,887 MiB combined), the text server stayed healthy, and the image engine passed the repeated cold and parity checks again.
+The image server gave p50 765.0 ms cold and 115.9 ms cached in the shared-card test.
+See [running.md](docs/running.md#images-on-qwen38-27b---images-on) for the start commands.
+The 6-bit MLX conversion `lmstudio-community/Qwen3.8-27B-MLX-6bit` at `05f38c1f39e2f39619653616fe8e96a5d676358e` was stopped by the memory guard during weight loading on a 64 GB Mac (16.3 GiB maximum process footprint on the cached-weight retry, zero completed reads).
+The base is vLLM-only.
+
+The tuned 12B remains recommended for image decisions given the loss on Fashion-MNIST and increased first-read latency.
+The new base has no intent head, and text-only accuracy, Box accuracy and reporting-half calibration at the smaller image budget have yet to be measured.

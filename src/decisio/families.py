@@ -389,7 +389,55 @@ QWEN35_4B = Family(
     mlx_working_images_gb=11,
 )
 
-FAMILIES = (QWEN, GEMMA4, GEMMA4_FP8, GEMMA4_31B, GEMMA4_31B_BF16, QWEN35_4B)
+# These bases read images through their own multimodal class, without the intent head.
+# The temperature scales and 16,384-token budgets were selected on the calibration half of the image study.
+QWEN35_9B = Family(
+    key="qwen3.5-9b",
+    model_types=("qwen3_5",),
+    model="Qwen/Qwen3.5-9B",
+    revision="c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    served_name="decisio-qwen3.5-9b-letters",
+    pad_to="none",
+    limit_mm={"image": 0, "video": 0},
+    image_temperature_scale=1.20136293325129,
+    system_prompt=True,
+    prompt_tail="spaced",
+    answer_slot="template",
+    label_variants="summed",
+    noul_rendering="letters",
+    layout="header",
+    hidden_size=4096,
+    image_budget=16384,
+    image_route="qwen",
+    # Conservative working-set allowances pending a full 32k-token MLX server measurement.
+    # The 6-bit conversion's 100-image diagnostic peaked at 11.4 GB in MLX.
+    mlx_working_gb=10,
+    mlx_working_images_gb=18,
+)
+
+QWEN38_27B = replace(
+    QWEN35_9B,
+    key="qwen3.8-27b",
+    model="Qwen/Qwen3.8-27B-FP8",
+    revision="c3a462cc3d38cf351f3b26cbd763469eeb74ef81",
+    served_name="decisio-qwen3.8-27b-letters",
+    image_temperature_scale=1.0753299664088496,
+    hidden_size=5120,
+    vllm_only=True,
+    mlx_working_gb=0,
+    mlx_working_images_gb=0,
+)
+
+FAMILIES = (
+    QWEN,
+    GEMMA4,
+    GEMMA4_FP8,
+    GEMMA4_31B,
+    GEMMA4_31B_BF16,
+    QWEN35_4B,
+    QWEN35_9B,
+    QWEN38_27B,
+)
 BASES = {f.key: f for f in FAMILIES}
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start
 # and the container served the Qwen base); a --model alone still brings the base its checkpoint declares

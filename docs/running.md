@@ -523,6 +523,84 @@ Measured on one RTX PRO 6000 (96 GB) with vLLM 0.31.0, bf16, on 257 image questi
   | Decisio-mini-4b-v1, calibration error | 3.0 | 4.9 | 5.3 | 11.9 |
   | Qwen3.5-4B, calibration error | 12.0 | 8.1 | 16.3 | 17.6 |
 
+## Images on Qwen3.5-9B (`--images on`)
+
+Qwen3.5-9B is a smaller image model that also runs on a Mac with a 6-bit MLX conversion.
+In the image comparison of 2026-12-17, it reached 88.0% accuracy against 86.5% for the tuned 12B across 2,584 reporting questions, a gain of 1.43 percentage points (paired 95% interval +0.31 to +2.55).
+It did particularly well on EuroSAT satellite images (+14.15 points, n=318, interval +9.12 to +19.18) and reading printed numbers on pages (+4.90 points, n=592, interval +2.87 to +6.93).
+
+On a vLLM server, start the pinned bf16 checkpoint with the measured image settings:
+
+```bash
+python -m decisio.serve.vllm_engine --base qwen3.5-9b --images on --max-images 6 --deterministic-compile on --calculator off
+```
+
+On Apple silicon, use a conversion that includes the vision weights:
+
+```bash
+uv sync --extra mlx-images
+uv run python -m decisio.serve.vllm_engine --backend mlx --base qwen3.5-9b \
+  --model mlx-community/Qwen3.5-9B-6bit --revision 76fe4065e622cf34990d3c13ef80ec8531c9a0f7 \
+  --images on --max-images 6 --calculator off
+```
+
+The 6-bit conversion on a 64 GB Mac agreed with the vLLM top answer on all 100 image prompts in the conversion check, with median latency 509.5 ms, p90 17,122.1 ms and peak MLX memory 11.4 GB (18.3 GiB process footprint).
+This timing covers the conversion's own image processing and one-token generation with its own tokenizer.
+HTTP serving latency and the memory required at a full 32,768-token context have yet to be measured on this conversion.
+The server uses conservative working-set allowances for MLX memory planning and requires a conversion with vision weights.
+
+The image budget defaults to the checkpoint's upper pixel bound of 16,777,216 pixels (16,384 tokens maximum).
+Use `--image-budget 560` to cap the picture at 573,440 pixels instead.
+The default size was selected on 2,370 labelled calibration questions, where it gave 86.1% accuracy against 83.8% at 560.
+The default image temperature scale is 1.20136293325129, fitted at that size on the same calibration questions.
+The same engine reads text and images with thinking off, using the checkpoint's own template and letter tokens.
+The intent head is unavailable, and text-only accuracy, Box accuracy and reporting-half calibration at smaller sizes have yet to be measured.
+
+The model lost 5.52 accuracy points on CORD receipts (n=362, paired 95% interval -8.01 to -3.31), 8.45 on score questions (n=71, -16.90 to -1.41) and 4.33 on generated scene questions (n=208, -7.69 to -0.96).
+The single-question cold latency on vLLM has yet to be measured; at concurrency eight, 100 cold one-question reads had median latency 1,648.4 ms.
+The tuned 12B remains the recommended image model.
+See [EVAL_CARD.md](../EVAL_CARD.md#1013-qwen35-9b-image-decisions) for the comparison and its limits.
+
+## Images on Qwen3.8-27B (`--images on`)
+
+Qwen3.8-27B FP8 is an option for better-calibrated image probabilities and strong results on satellite images, German pages and reading numbers on pages.
+Before temperature fitting, its expected calibration error (ECE, 10 bins) was 0.010 against 0.043 for the tuned 12B on 2,370 labelled calibration questions.
+On the separate 2,584-question reporting half after fitting, ECE was 0.0124 against 0.0247, a difference of -0.0123 (paired 95% interval -0.0234 to -0.0004).
+Accuracy rose from 86.5% to 88.7% (+2.13 points, paired 95% interval +1.01 to +3.25), including a gain of 20.13 points on EuroSAT satellite images (n=318, +14.47 to +25.79), 9.26 on German questions (n=216, +5.56 to +13.43) and 4.56 on printed-number reading (n=592, +2.53 to +6.76).
+
+Start the pinned FP8 checkpoint on vLLM:
+
+```bash
+python -m decisio.serve.vllm_engine --base qwen3.8-27b --images on --max-images 6 --deterministic-compile on --calculator off
+```
+
+The measured default is the checkpoint's upper pixel bound of 16,777,216 pixels (16,384 tokens maximum), with `--image-budget 560` as the smaller alternative (573,440 pixels).
+The calibration questions gave 88.4% accuracy at the default and 86.4% at 560.
+The default image temperature scale is 1.0753299664088496, fitted at the default size on the 2,370 labelled calibration questions.
+The intent head is unavailable, and text-only accuracy, Box accuracy and reporting-half calibration at smaller sizes have yet to be measured.
+
+To share a 96 GB GPU with the tuned 12B text server, the measured allocation was 0.47 for text and 0.49 for images, with two separate servers.
+Start them in separate terminals on the same card:
+
+```bash
+python -m decisio.serve.vllm_engine --base tachara-ai/Decisio-12b-tuned-v3-fp8-calibrated \
+  --model-class view --gpu-memory-utilization 0.47 --max-model-len 32768 --port 8000 --deterministic-compile on --calculator off
+python -m decisio.serve.vllm_engine --base qwen3.8-27b --images on --max-images 6 \
+  --gpu-memory-utilization 0.49 --port 8001 --deterministic-compile on --calculator off \
+  --engine '{"compilation_config":{"max_cudagraph_capture_size":4096},"max_num_seqs":128}'
+```
+
+At an image share of 0.49 or less, the server defaults to 128 sequences and refuses an explicit `max_num_seqs` greater than 128, since 256 failed to fit the available Mamba cache blocks at the measured allocation.
+Use the image server's address for image questions.
+The `--image-model` option uses a different prompt for the Qwen MoE and is refused for these two new bases.
+In the measured shared-card start, the combined allocation was 95,366 of 97,887 MiB and the text server stayed healthy.
+
+At the default size, 100 cold one-question reads at concurrency one took a median of 757.1 ms, 4.9 times the tuned 12B's 155.9 ms.
+On Fashion-MNIST clothing images, accuracy fell from 71.3% to 62.3% (n=321, -9.03 points, paired 95% interval -13.71 to -4.36).
+The 6-bit Mac conversion was stopped by the memory guard before any reads on a 64 GB Mac, so this base is vLLM-only.
+The tuned 12B remains the recommended image model.
+See [EVAL_CARD.md](../EVAL_CARD.md#1014-qwen38-27b-image-decisions) for the comparison and its limits.
+
 ## Flavors
 
 A flavor is a named configuration of one base's weights for one job (`--flavor NAME`; design and decisions in [design/flavors.md](design/flavors.md)).

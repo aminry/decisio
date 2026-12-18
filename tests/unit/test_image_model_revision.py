@@ -59,6 +59,15 @@ def test_r3_an_unknown_checkpoint_is_read_at_the_hub_head(reads):
     assert reads == [("someone/qwen-vl", None)]
 
 
+@pytest.mark.parametrize("key", ["qwen3.5-9b", "qwen3.8-27b"])
+def test_new_image_bases_need_their_own_server(monkeypatch, key):
+    family = families.BASES[key]
+    cfg = {"model_type": "qwen3_5", "text_config": {"hidden_size": family.hidden_size}}
+    monkeypatch.setattr(families, "read_config", lambda *_: cfg)
+    with pytest.raises(ValueError, match=f"--base {key} --images on"):
+        sv.resolve_image_model(args(model=family.model))
+
+
 def test_r4_the_hub_lookup_gets_the_revision_and_an_unreadable_config_is_refused(monkeypatch):
     calls = []
 
