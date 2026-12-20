@@ -438,7 +438,8 @@ QWEN38_27B = replace(
 # tower's position grid in the order 1.5 was trained with (`use_ij_pos_encoding`). Its template has no thinking-off
 # level: the prompt is the lowest effort with the answer channel opened (PromptFormat.template "muse"). No intent head
 # (no hidden-readout class): every answer is the engine's own letter log-probabilities, which the class computes from
-# logits scaled by `output_multiplier` and soft-capped at 20. The temperatures are not fitted (1.0).
+# logits scaled by `output_multiplier` and soft-capped at 20. The temperatures are not fitted (1.0). The context
+# ceiling is the 31B's 98,304, so a long-state comparison refuses the same lengths (the checkpoint itself allows more).
 MUSE15 = Family(
     key="muse-glimmer-1.5-30b",
     model_types=("muse_glimmer",),
@@ -458,6 +459,7 @@ MUSE15 = Family(
     image_budget=4096,
     image_route="muse",
     vllm_only=True,
+    context_ceiling=98304,
     template="muse",
 )
 
