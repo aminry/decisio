@@ -361,6 +361,25 @@ def state_prefix(tok, body, fmt=DEFAULT_FORMAT):
     return n, a[:n]
 
 
+def strands_internal_question(q):
+    """An engine-built question (no wire question behind it) in the strands-chat shape of
+    systemone.strands_engine_question: a yes/no as its two sides, false first, with the format's default
+    descriptions; a choice as its bare options."""
+    from decisio.readout.letters import STRANDS_NOUL_DEFAULTS, strands_option
+
+    kind = q.get("kind", "choice")
+    if kind == "noul":
+        options = [strands_option(k, STRANDS_NOUL_DEFAULTS[k]) for k in ("false", "true")]
+        return {
+            **q,
+            "kind": "choice",
+            "strands_kind": "noul",
+            "strands_instructions": q["instructions"],
+            "options": options,
+        }
+    return {**q, "strands_kind": kind, "strands_instructions": q["instructions"], "options": list(q["options"])}
+
+
 def question_text(tok, q, fmt=DEFAULT_FORMAT):
     """A question's own text (no state), as the prompt format renders it after the state (question_body; under the
     default format exactly what letters_prompt writes), and its labels.
@@ -372,8 +391,10 @@ def question_text(tok, q, fmt=DEFAULT_FORMAT):
     if fmt.template == "strands-chat":
         # the engine question of systemone.strands_engine_question: the options written as Strands Decider writes them
         # after their codes, and the question's own type under "strands_kind"
-        kind = q.get("strands_kind", kind)
-        text, cands = strands_question_text(tok, kind, q.get("strands_instructions", ""), list(q["options"]))
+        if "strands_kind" not in q:
+            # a question the engine asks itself (the start-up warm-up): a yes/no as the format's two sides
+            q = strands_internal_question(q)
+        text, cands = strands_question_text(tok, q["strands_kind"], q["strands_instructions"], list(q["options"]))
         return text, cands, list(q["options"])
     if q.get("options_in_state"):
         labs = letter_labels(tok, len(q["options"]))

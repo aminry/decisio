@@ -155,3 +155,21 @@ def test_sd5_conversion(tmp_path):
     assert not (out / "decision_config.json").exists() and not (out / "readout.safetensors").exists()
     linked = out / "model.safetensors"
     assert not linked.is_symlink() and linked.read_bytes() == (tmp_path / "blobs" / "weights").read_bytes()
+
+
+def test_sd6_internal_question(tok):
+    """A question the engine asks itself (the start-up warm-up) renders in the strands-chat shape."""
+    from decisio.readout.letters import PromptFormat
+    from decisio.serve.vllm_engine import question_text
+
+    fam = STRANDS_12B
+    fmt = PromptFormat(
+        tail=fam.prompt_tail,
+        slot=fam.answer_slot,
+        variants=fam.label_variants,
+        system_prompt=fam.system_prompt,
+        template=fam.template,
+    )
+    text, cands, options = question_text(tok, {"kind": "noul", "instructions": "Is this a warm-up request?"}, fmt)
+    assert text.startswith('<question type="noul">') and "Is this a warm-up request?" in text
+    assert len(cands) == 2 and len(options) == 2
