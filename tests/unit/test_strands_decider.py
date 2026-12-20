@@ -130,7 +130,10 @@ def test_sd5_conversion(tmp_path):
         header += b" " * (-len(header) % 8)
         path.write_bytes(len(header).to_bytes(8, "little") + header + words.astype("<u2").tobytes())
 
-    one(src / "model.safetensors", hs.EMBED, embed)
+    # as a Hub snapshot lays it out: the weights file is a relative symlink into blobs/
+    (tmp_path / "blobs").mkdir()
+    one(tmp_path / "blobs" / "weights", hs.EMBED, embed)
+    (src / "model.safetensors").symlink_to("../blobs/weights")
     one(src / "readout.safetensors", "weight", readout)
     (src / "decision_config.json").write_text(
         json.dumps(
@@ -150,3 +153,5 @@ def test_sd5_conversion(tmp_path):
     assert cfg["tie_word_embeddings"] is False and cfg["text_config"]["tie_word_embeddings"] is False
     assert cfg["text_config"]["sliding_window"] == 32768 and rec["window"] == {"from": 1024, "to": 32768}
     assert not (out / "decision_config.json").exists() and not (out / "readout.safetensors").exists()
+    linked = out / "model.safetensors"
+    assert not linked.is_symlink() and linked.read_bytes() == (tmp_path / "blobs" / "weights").read_bytes()
