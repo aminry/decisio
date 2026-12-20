@@ -80,6 +80,8 @@ from decisio.readout.letters import (  # noqa: E402
     layout_header,
     letter_labels,
     question_body,
+    state_body,
+    strands_question_text,
 )
 
 
@@ -335,7 +337,7 @@ def counted_tokens(tok, fmt, state, questions, header_lines=None) -> dict:
     head = 0
     if fmt.layout == "header" and header_lines != 0:
         head = enc(layout_header(header_instructions(questions)[:header_lines]))
-    state_n = enc(fmt_state(state))
+    state_n = enc(state_body(state, fmt))
     asked = [enc(question_text(tok, q, fmt)[0]) for q in questions]
     return {"header": head, "state": state_n, "asked": asked, "total": head + state_n + sum(asked)}
 
@@ -350,8 +352,9 @@ def state_prefix(tok, body, fmt=DEFAULT_FORMAT):
     Depending on the state alone matters: a split computed from the request's questions (their longest
     common prefix) would move with the question mix, and so would any padding inserted there.
     """
-    a = tok.encode(user_turn(tok, f"{body}\n\nA", fmt), add_special_tokens=False)
-    b = tok.encode(user_turn(tok, f"{body}\n\nB", fmt), add_special_tokens=False)
+    lead = '<question type="' if fmt.template == "strands-chat" else ""  # how the dialect's question starts
+    a = tok.encode(user_turn(tok, f"{body}\n\n{lead}A", fmt), add_special_tokens=False)
+    b = tok.encode(user_turn(tok, f"{body}\n\n{lead}B", fmt), add_special_tokens=False)
     n = 0
     while a[n] == b[n]:
         n += 1
@@ -366,6 +369,12 @@ def question_text(tok, q, fmt=DEFAULT_FORMAT):
     so the question is its instruction alone; the labels are the same letters (the shared option
     listing layout)."""
     kind = q.get("kind", "choice")
+    if fmt.template == "strands-chat":
+        # the engine question of systemone.strands_engine_question: the options written as Strands Decider writes them
+        # after their codes, and the question's own type under "strands_kind"
+        kind = q.get("strands_kind", kind)
+        text, cands = strands_question_text(tok, kind, q.get("strands_instructions", ""), list(q["options"]))
+        return text, cands, list(q["options"])
     if q.get("options_in_state"):
         labs = letter_labels(tok, len(q["options"]))
         return f"{q['instructions']}\n{LETTERS_INSTRUCTION}", [" " + x for x in labs], list(q["options"])
@@ -1002,7 +1011,7 @@ class LettersEngine:
             return None
         mode, cap = getattr(self, "header_limit_setting", (header_limit.AUTO, None))
         instructions = header_instructions(questions)
-        body = fmt_state(state)
+        body = state_body(state, fmt)
         texts = [question_text(self.tok, q, fmt)[0] for q in questions]
         reserve = int(getattr(self, "pad_unit", 0) or 0)
         # a token is at least one byte: a request whose bytes fit without being tokenized needs no limit
@@ -1043,7 +1052,7 @@ class LettersEngine:
         plain = longest(0)
         pieces = {
             "header": full_header,
-            "state": len(enc(fmt_state(state))),
+            "state": len(enc(state_body(state, self.fmt))),
             "question": max(len(enc(question_text(self.tok, q, self.fmt)[0])) for q in questions),
             "template": len(enc(user_turn(self.tok, "", self.fmt))),
             "row": full_rows,
@@ -1099,7 +1108,7 @@ class LettersEngine:
         """The rows `_build_rows` builds, for a header that lists `header_lines` of the questions' instruction lines
         (None: all of them; 0: none, the plain layout's row)."""
         enc = lambda s: self.tok.encode(s, add_special_tokens=False)  # noqa: E731
-        body = fmt_state(state)
+        body = state_body(state, self.fmt)
         if self.fmt.layout == "header" and header_lines != 0:
             body = layout_header(header_instructions(questions)[:header_lines]) + body
         tail = self._template_tail()
@@ -2582,6 +2591,7 @@ def resolve_base(args):
         layout=getattr(args, "layout", None) or "plain",
         read_twice_under=getattr(args, "read_twice_under", None) or 0,
         read_twice_max_questions=getattr(args, "read_twice_max_questions", None) or 0,
+        template=fam.template,
     )
     if args.pad_to is None:
         args.pad_to = fam.pad_to

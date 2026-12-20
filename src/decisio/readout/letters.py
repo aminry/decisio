@@ -19,6 +19,7 @@ single tokens, so 255 labels exist without adding to the vocabulary.
 
 from __future__ import annotations
 
+import json
 import string
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -245,6 +246,81 @@ def layout_header(instructions) -> str:
     return QUESTIONS_HEAD + "".join(f"- {text}\n" for text in instructions) + "\n"
 
 
+# chat template dialects (PromptFormat.template): "" renders the checkpoint's own chat template; "strands-chat" writes
+# the prompt a Strands Decider checkpoint was trained on (its decision_config.json `"prompt": "strands-chat"`) without
+# any chat template: "<bos><|turn>user\n<state>\n{state}\n</state>\n<question ...>...</question><turn|>\n<|turn>model\n"
+TEMPLATE_DIALECTS = ("", "strands-chat")
+STRANDS_CHAT = "strands-chat"
+STRANDS_HEAD = "<bos><|turn>user\n"
+STRANDS_TAIL = "<turn|>\n<|turn>model\n"
+STRANDS_QUESTION = '<question type="'
+STRANDS_HEADERS = {
+    "noul": "Decide whether the statement is true of the state.",
+    "choice": "Select exactly one option.",
+    "score": "Rate the state against the ordered levels below (lowest first).",
+}
+STRANDS_ANSWER = "Answer with the code of one option.\n</question>"
+# a yes/no side without a description, as Strands Decider describes it
+STRANDS_NOUL_DEFAULTS = {
+    "false": "the statement does not hold for this state",
+    "true": "the statement holds for this state",
+}
+
+
+def strands_content(x) -> str:
+    """A state, an instruction or a description as Strands Decider writes it: a string stripped, structured content as
+    indented JSON in its own key order, nothing for None."""
+    if x is None:
+        return ""
+    if isinstance(x, str):
+        return x.strip()
+    return json.dumps(x, indent=2, ensure_ascii=False)
+
+
+def strands_option(name: str, description: str) -> str:
+    """One option's text after its code ("A."): a space and the name, then a space, an em dash (U+2014) and a space and
+    the description, each part on one line, either part left out when empty."""
+    name, description = " ".join(name.split()), " ".join(description.split())
+    return (f" {name}" if name else "") + (f" \u2014 {description}" if description else "")
+
+
+def strands_question_text(tok, kind, instructions, options):
+    """A question's part of a strands-chat prompt and its labels: `kind` is the question's own type (noul, choice,
+    score), `options` each option's text after its code (`strands_option`), in the order shown. The codes are the bare
+    single-token letter codes (A .. Z, AA ..), read in the template slot."""
+    codes = letter_labels(tok, len(options), "bare")
+    listing = "".join(f"{c}.{o}\n" for c, o in zip(codes, options))
+    head = f'{STRANDS_QUESTION}{kind}">\n{STRANDS_HEADERS[kind]}\n' + (f"{instructions}\n" if instructions else "")
+    return f"{head}<options>\n{listing}</options>\n{STRANDS_ANSWER}", list(codes)
+
+
+def state_body(state, fmt: "PromptFormat") -> str:
+    """A request's state as the format writes it into the prompt: `strands_content` under strands-chat, `fmt_state`
+    under every other format."""
+    return strands_content(state) if fmt.template == STRANDS_CHAT else fmt_state(state)
+
+
+def strands_turn(content: str) -> str:
+    """The strands-chat prompt of `content`, which is a state, a blank line and a strands question
+    (`strands_question_text`): the state inside <state> tags, the question after them, then the model's turn opened. The
+    blank line before the question is the one place the state ends; a request whose state or question also holds it is
+    refused, not guessed. Content without a question (the engine's probes of the template's head and tail) is written
+    between the head and the tail as it is."""
+    marker = "\n\n" + STRANDS_QUESTION
+    n = content.count(marker) + content.startswith(STRANDS_QUESTION)
+    if n == 0:
+        return STRANDS_HEAD + content + STRANDS_TAIL
+    if n > 1:
+        raise ValueError("strands-chat: the state or a question holds the text that starts a question; refused")
+    if content.startswith(STRANDS_QUESTION):
+        state, question = "", content
+    else:
+        i = content.index(marker)
+        state, question = content[:i], content[i + 2 :]
+    state_part = "<state>\n" + (f"{state}\n" if state else "") + "</state>\n"
+    return STRANDS_HEAD + state_part + question + STRANDS_TAIL
+
+
 # thinking blocks a chat template may write; with thinking off each must be closed
 THINK_MARKERS = (("<think>", "</think>"), ("<|channel>", "<channel|>"))
 
@@ -274,6 +350,8 @@ class PromptFormat:
     read_twice_max_questions  0: no cap; R: a request with more than R questions is read once, whatever its size
              (--read-twice-max-questions R): the cost of a doubled request grows with its questions, which the token
              count does not see
+    template the prompt dialect: "" (the checkpoint's chat template, thinking disabled) or "strands-chat" (the
+             Strands Decider prompt, written without a chat template: `strands_turn`, `strands_question_text`)
 
     The default is the compact layout, the served prompt before 2026-10-03, token for token, so tasks fitted under it
     keep their fingerprint; the server's own default is the spaced layout (--prompt-tail)."""
@@ -285,6 +363,7 @@ class PromptFormat:
     layout: str = "plain"
     read_twice_under: int = 0
     read_twice_max_questions: int = 0
+    template: str = ""
 
     def __post_init__(self):
         for value, allowed, what in (
@@ -292,6 +371,7 @@ class PromptFormat:
             (self.slot, ANSWER_SLOTS, "slot"),
             (self.variants, LABEL_VARIANTS, "variants"),
             (self.layout, LAYOUTS, "layout"),
+            (self.template, TEMPLATE_DIALECTS, "template"),
         ):
             if value not in allowed:
                 raise ValueError(f"PromptFormat.{what} must be one of {allowed}, not {value!r}")
@@ -339,6 +419,8 @@ class PromptFormat:
             **({"layout": self.layout} if self.layout != "plain" else {}),
             **({"read_twice_under": self.read_twice_under} if self.read_twice_under else {}),
             **({"read_twice_max_questions": self.read_twice_max_questions} if self.read_twice_max_questions else {}),
+            # the dialect enters only when set, so the facts of every other base are unchanged
+            **({"template": self.template} if self.template else {}),
         }
 
 
@@ -392,6 +474,8 @@ def chat_turn(tok, content, fmt: PromptFormat = DEFAULT_FORMAT) -> str:
     chat_wrap(tok, content + "\nAnswer:", "chat"), the prompt evaluation scores, by construction."""
     if fmt.core().is_default():
         return chat_wrap(tok, content + "\nAnswer:", "chat")
+    if fmt.template == STRANDS_CHAT:
+        return strands_turn(content)
     messages = [{"role": "user", "content": content}]
     if fmt.system_prompt:
         from decisio.readout.system_prompt import SYSTEM_PROMPT
