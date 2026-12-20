@@ -394,6 +394,40 @@ def to_engine_question(
     return {"kind": "score", "instructions": instr, "options": levels}, [str(i) for i in range(len(levels))]
 
 
+def strands_engine_question(q) -> tuple[dict, list[str], bool]:
+    """(engine question, keys in engine order, swapped) for one wire question under the strands-chat prompt
+    (decisio.readout.letters.STRANDS_CHAT), as Strands Decider asks it: every option shown as its key and its
+    description (`strands_option`), a yes/no question as its two sides, false first (read back false first, so
+    `swapped`), a score question as its levels 0 .. L-1 described by their labels. The instructions are written as
+    given (nothing for none) and the question keeps its own type for the prompt ("strands_kind")."""
+    from decisio.readout.letters import STRANDS_NOUL_DEFAULTS, strands_content, strands_option
+
+    instr = strands_content(q.instructions)
+    if q.type == "noul":
+        crit = q.criteria
+        sides = {"false": crit.false if crit else None, "true": crit.true if crit else None}
+        options = [
+            strands_option(k, strands_content(v) if v is not None else STRANDS_NOUL_DEFAULTS[k])
+            for k, v in sides.items()
+        ]
+        kind, keys, swapped = "choice", ["no", "yes"], True
+    elif q.type == "choice":
+        options = [strands_option(k, strands_content(d)) for k, d in q.criteria.items()]
+        kind, keys, swapped = "choice", list(q.criteria), False
+    else:
+        levels = [strands_content(c) for c in q.criteria]
+        options = [strands_option(str(i), lv) for i, lv in enumerate(levels)]
+        kind, keys, swapped = "score", [str(i) for i in range(len(levels))], False
+    eq = {
+        "kind": kind,
+        "strands_kind": q.type,
+        "strands_instructions": instr,
+        "instructions": instr,
+        "options": options,
+    }
+    return eq, keys, swapped
+
+
 UNKNOWN_KEY = "__unknown__"
 
 
@@ -2414,7 +2448,10 @@ class SystemOne:
         """(engine question, keys in engine order, swapped) for one wire question as this server asks it. A yes/no
         question under --noul-rendering letters or letters-keys is asked as a two-option choice whose readout comes
         back false first: `swapped` says to reverse it to (yes, no) before anything else reads it. `words` asks yes/no
-        questions in words whatever the setting (abstention and two-order mode, whose arithmetic assumes it)."""
+        questions in words whatever the setting (abstention and two-order mode, whose arithmetic assumes it). Under
+        the strands-chat prompt every question is asked as Strands Decider asks it (`strands_engine_question`)."""
+        if getattr(getattr(self.engine, "fmt", None), "template", "") == "strands-chat":
+            return strands_engine_question(q)
         if q.type == "noul" and self.noul_rendering != "words" and not words:
             got = noul_as_letters(q, keys_shown=self.noul_rendering == "letters-keys")
             if got is not None:

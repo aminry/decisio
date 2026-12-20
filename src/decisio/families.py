@@ -177,6 +177,9 @@ class Family:
     # Every other question, and every task below that count, keeps the gated bias. Measured cell by cell on the 12B;
     # empty for the bases not measured yet
     large_calibration_types: tuple = ()
+    # the prompt dialect (decisio.readout.letters.PromptFormat.template): "" for the bases read through their own chat
+    # template, "strands-chat" for a Strands Decider checkpoint
+    template: str = ""
 
 
 QWEN = Family(
@@ -428,6 +431,49 @@ QWEN38_27B = replace(
     mlx_working_images_gb=0,
 )
 
+# Strands Decider v2 12B (StrandsAgents/strands-decider-12B-gemma4-v2-2611), a draft profile for a serving comparison:
+# Gemma 4 12B with its decoder fine-tuned and a 255-row answer-code readout in place of the LM head. decisio reads it
+# causally on vLLM from a conversion (`python -m decisio.hub_strands convert`) that writes the readout rows into an
+# untied LM head at the 255 code token ids and opens every layer's window to the context (the checkpoint was trained
+# with no window), and serves it with the Strands prompt (PromptFormat.template "strands-chat"): no system turn, the
+# codes read bare in the model's turn, one form per code, yes/no as its two sides false first. Its own temperature
+# (decision_config.json), after vLLM's soft cap of 30 as Strands Decider applies it. No intent head, no images. Served
+# with --base only (its model type is the 12B's).
+STRANDS_12B = Family(
+    key="strands-decider-12b",
+    model_types=("gemma4_unified",),
+    model="StrandsAgents/strands-decider-12B-gemma4-v2-2611",
+    revision="41d5dc0d20a4deb2835690eb7529ee92463f6c9f",
+    served_name="decisio-strands-decider-12b-letters",
+    pad_to="none",
+    limit_mm={"image": 0, "video": 0, "audio": 0},
+    classes={"text-only": None},
+    head_rows=("lm_head.weight",),
+    softcap=30.0,
+    head_label_logprobs="engine",
+    hidden_start=170_000,
+    temperature=1.5571,
+    system_prompt=False,
+    prompt_tail="spaced",
+    answer_slot="template",
+    label_variants="single",
+    noul_rendering="letters",
+    layout="plain",
+    register_state_boundary=True,
+    precision="bf16",
+    detected=False,
+    vllm_only=True,
+    template="strands-chat",
+)
+
+STRANDS_12B_FP8 = replace(
+    STRANDS_12B,
+    key="strands-decider-12b-fp8",
+    served_name="decisio-strands-decider-12b-fp8-letters",
+    quantization="fp8",
+    precision="fp8",
+)
+
 FAMILIES = (
     QWEN,
     GEMMA4,
@@ -437,6 +483,8 @@ FAMILIES = (
     QWEN35_4B,
     QWEN35_9B,
     QWEN38_27B,
+    STRANDS_12B,
+    STRANDS_12B_FP8,
 )
 BASES = {f.key: f for f in FAMILIES}
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start
@@ -536,6 +584,11 @@ def family_of(model: str | None, revision: str | None = None, lenient: bool = Fa
         return QWEN
     cfg = read_config(model, revision)
     refuse_e4b(model, cfg)
+    # a checkpoint named by the hub id of a base served with --base only, whose model type is another base's (Strands
+    # Decider's is the 12B's), is that base, where no detected base has the same checkpoint (the 31B in bf16 and FP8)
+    named = [f for f in FAMILIES if f.model == model and not f.detected]
+    if named and not any(f.detected and f.model == model for f in FAMILIES) and matches(named[0], cfg):
+        return as_loaded(named[0], cfg)
     mt = cfg.get("model_type")
     found = [f for f in FAMILIES if f.detected and matches(f, cfg)]
     if len(found) > 1:  # one checkpoint in two precisions (the 12B): the one the checkpoint declares, bf16 unless FP8

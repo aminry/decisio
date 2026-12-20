@@ -47,6 +47,11 @@ def test_d1_every_base_serves_its_class_with_the_tap():
 
     every = {n for n, v in vars(families).items() if isinstance(v, families.Family)}
     own_class = {"QWEN35_9B", "QWEN38_27B"}
+    # the Strands Decider profiles: vLLM's own class, no hidden-readout class (no intent head)
+    no_head = {"STRANDS_12B", "STRANDS_12B_FP8"}
+    every -= no_head
+    for name in no_head:
+        assert getattr(families, name).classes == {"text-only": None}
     assert every == set(BASES) | own_class
     for name in own_class:
         fam = getattr(families, name)
