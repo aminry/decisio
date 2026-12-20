@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the decisio project
-"""A Strands Decider checkpoint as a folder vLLM serves under `--base strands-decider-12b`.
+"""A Strands Decider checkpoint as a folder vLLM serves under `--base strands-decider-12b` (or `-31b`).
 
     python -m decisio.hub_strands convert --source DIR --out DIR [--window N]
 
-A Strands Decider v2 checkpoint holds Gemma 4's own decoder (`model.safetensors`, the fine-tuned weights merged in) and
+A Strands Decider v2 checkpoint holds Gemma 4's own decoder (`model.safetensors`, or shards named by
+`model.safetensors.index.json`, the fine-tuned weights merged in) and
 a readout of 255 rows, one per answer code (`readout.safetensors`, `weight` [255, hidden], bf16), that takes the place
 of the LM head; its `decision_config.json` names the codes' token ids. The conversion writes:
 
-- `model.safetensors`, unchanged (a hard link where the file system allows one, else a copy);
+- the weights, unchanged: `model.safetensors`, or a sharded checkpoint's every shard (a hard link where the file
+  system allows one, else a copy) and its `model.safetensors.index.json` with the LM head's file added, since vLLM
+  loads only the files a checkpoint's index names;
 - `lm_head.safetensors`: an untied LM head, `lm_head.weight` [vocab, hidden] in bf16: the input embeddings, with the
   rows of the 255 code token ids replaced by the readout's rows, bit for bit. decisio reads only the code tokens, so
   the other rows never enter an answer;
@@ -63,6 +66,23 @@ def read_tensor(path: Path, name: str):
         return t["dtype"], t["shape"], f.read(end - start)
 
 
+INDEX = "model.safetensors.index.json"
+
+
+def weight_files(source: Path) -> tuple[dict | None, list[str], str]:
+    """(the index or None, the weights files in order, the file that holds the input embeddings): a sharded
+    checkpoint's files as its index names them, else the one `model.safetensors`."""
+    if (source / INDEX).exists():
+        index = json.loads((source / INDEX).read_text())
+        wm = index.get("weight_map") or {}
+        if EMBED not in wm:
+            raise ValueError(f"{INDEX} names no {EMBED}")
+        if HEAD in wm:
+            raise ValueError(f"{INDEX} already names an {HEAD}; this checkpoint is not a tied Strands Decider")
+        return index, sorted(set(wm.values())), wm[EMBED]
+    return None, ["model.safetensors"], "model.safetensors"
+
+
 def head_rows(source: Path) -> tuple[list[int], "np.ndarray", "np.ndarray"]:  # noqa: F821
     """(code token ids, the readout [255, hidden] and the LM head [vocab, hidden] as bf16 words)."""
     import numpy as np
@@ -77,7 +97,7 @@ def head_rows(source: Path) -> tuple[list[int], "np.ndarray", "np.ndarray"]:  # 
     if dt != "BF16" or shape[0] != len(ids):
         raise ValueError(f"readout.safetensors weight: {dt} {shape}, expected BF16 [{len(ids)}, hidden]")
     readout = bf16_rows(raw, shape)
-    dt, eshape, raw = read_tensor(source / "model.safetensors", EMBED)
+    dt, eshape, raw = read_tensor(source / weight_files(source)[2], EMBED)
     if dt != "BF16" or eshape[1] != shape[1]:
         raise ValueError(f"{EMBED}: {dt} {eshape} against the readout's {shape}")
     head = np.array(bf16_rows(raw, eshape))  # a writable copy
@@ -102,22 +122,30 @@ def convert(source: Path, out: Path, window: int) -> dict:
     import numpy as np
 
     out.mkdir(parents=True, exist_ok=True)
-    for stray in ("decision_config.json", "readout.safetensors", "model.safetensors.index.json"):
+    for stray in ("decision_config.json", "readout.safetensors", INDEX):
         if (out / stray).exists():
             raise ValueError(f"{out} already holds {stray}; convert into an empty folder")
+    index, files, embed_file = weight_files(source)
     ids, readout, head = head_rows(source)
-    dst = out / "model.safetensors"
-    if not dst.exists():
-        real = (source / "model.safetensors").resolve()  # a Hub snapshot entry is a relative symlink into blobs/
-        try:
-            os.link(real, dst)
-        except OSError:
-            shutil.copyfile(real, dst)
+    for name in files:
+        dst = out / name
+        if not dst.exists():
+            real = (source / name).resolve()  # a Hub snapshot entry is a relative symlink into blobs/
+            try:
+                os.link(real, dst)
+            except OSError:
+                shutil.copyfile(real, dst)
     write_head(out / "lm_head.safetensors", head)
+    if index is not None:
+        index = {**index, "weight_map": {**index["weight_map"], HEAD: "lm_head.safetensors"}}
+        meta = index.get("metadata")
+        if isinstance(meta, dict) and isinstance(meta.get("total_size"), int):
+            index["metadata"] = {**meta, "total_size": meta["total_size"] + head.nbytes}
+        (out / INDEX).write_text(json.dumps(index, indent=2) + "\n")
     # the head as written, read back: the code rows are the readout's, every other row the embeddings'
     _, _, raw = read_tensor(out / "lm_head.safetensors", HEAD)
     back = bf16_rows(raw, head.shape)
-    _, eshape, eraw = read_tensor(source / "model.safetensors", EMBED)
+    _, eshape, eraw = read_tensor(source / embed_file, EMBED)
     embed = bf16_rows(eraw, eshape)
     others = np.ones(eshape[0], dtype=bool)
     others[ids] = False
@@ -142,11 +170,12 @@ def convert(source: Path, out: Path, window: int) -> dict:
         "window": windows,
         "tie_word_embeddings": False,
         "sha256": {
-            "source_model": sha256(source / "model.safetensors"),
+            "source_model": {name: sha256(source / name) for name in files},
             "source_readout": sha256(source / "readout.safetensors"),
             "source_decision_config": sha256(source / "decision_config.json"),
             "lm_head": sha256(out / "lm_head.safetensors"),
             "config": sha256(out / "config.json"),
+            **({"index": sha256(out / INDEX)} if index is not None else {}),
         },
     }
     (out / "STRANDS_CONVERT.json").write_text(json.dumps(record, indent=2) + "\n")

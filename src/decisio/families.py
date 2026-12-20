@@ -474,6 +474,37 @@ STRANDS_12B_FP8 = replace(
     precision="fp8",
 )
 
+# Strands Decider v2 31B (StrandsAgents/strands-decider-31B-gemma4-v2-2611), the same draft profile on Gemma 4 31B: the
+# prompt, the codes and their token ids are the 12B's (the same tokenizer), its own temperature from its
+# decision_config.json. The checkpoint is sharded (two files and an index), and its layout is the 31B's
+# (Gemma4ForConditionalGeneration), so the text model loads through decisio's text-only class of that layout. Served
+# with --base only (its model type is the 31B's). In bf16 the weights (about 58 GiB) leave room for a context of about
+# 16,384 tokens on one 96 GB card with every window opened; the FP8 profile quantizes on load, as the 31B does.
+STRANDS_31B = replace(
+    STRANDS_12B,
+    key="strands-decider-31b",
+    model_types=("gemma4",),
+    model="StrandsAgents/strands-decider-31B-gemma4-v2-2611",
+    revision="ddaf9e068f5277e17a3e1d7ae7ffdecbd67fbebb",
+    served_name="decisio-strands-decider-31b-letters",
+    limit_mm={"image": 0, "video": 0},
+    classes={"text-only": "DecisioGemma4TextOnly"},
+    head_rows=GEMMA4_31B.head_rows,
+    # as the 31B: the 12B's 170,000 would put a label form inside 5,376 dimensions
+    hidden_start=210_000,
+    temperature=1.6186,
+    moe=False,
+    per_layer_inputs=False,
+)
+
+STRANDS_31B_FP8 = replace(
+    STRANDS_31B,
+    key="strands-decider-31b-fp8",
+    served_name="decisio-strands-decider-31b-fp8-letters",
+    quantization="fp8",
+    precision="fp8",
+)
+
 FAMILIES = (
     QWEN,
     GEMMA4,
@@ -485,6 +516,8 @@ FAMILIES = (
     QWEN38_27B,
     STRANDS_12B,
     STRANDS_12B_FP8,
+    STRANDS_31B,
+    STRANDS_31B_FP8,
 )
 BASES = {f.key: f for f in FAMILIES}
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start
