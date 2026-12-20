@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: Copyright contributors to the decisio project -->
+
 # Strands Decider 12B on the vLLM path (draft)
 
 This draft lets decisio serve StrandsAgents/strands-decider-12B-gemma4-v2-2611 on its own vLLM engine, so the two serving stacks can be compared on the same weights.
