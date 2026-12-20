@@ -249,7 +249,11 @@ def weights_of(base: str, quantization: str | None = None) -> dict:
 def profile_of(fam: Family) -> dict:
     """The profile sections of the file, from a base's profile in code."""
     fmt = PromptFormat(
-        tail=fam.prompt_tail, slot=fam.answer_slot, variants=fam.label_variants, system_prompt=fam.system_prompt
+        tail=fam.prompt_tail,
+        slot=fam.answer_slot,
+        variants=fam.label_variants,
+        system_prompt=fam.system_prompt,
+        template=fam.template,
     )
     from decisio.vllm_plugin import SUPPORTED_VLLM
 

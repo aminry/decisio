@@ -245,6 +245,17 @@ def layout_header(instructions) -> str:
     return QUESTIONS_HEAD + "".join(f"- {text}\n" for text in instructions) + "\n"
 
 
+# chat template dialects (PromptFormat.template)
+TEMPLATE_DIALECTS = ("", "muse")
+# Muse Glimmer: the template's generation prompt ends "<|start|>assistant"; the model then names a recipient, "self"
+# for private reasoning or "user" for the answer. The prompt names "user", so the next token is the answer itself, as
+# the template renders a finished answer turn ("<|start|>assistant to=user<|message|>A<|eot|>")
+MUSE_GENERATION_PROMPT = "<|start|>assistant"
+MUSE_ANSWER_CHANNEL = " to=user<|message|>"
+# its template kwargs: the lowest reasoning effort ("Reasoning strength: 8." in the system turn; there is no off level)
+# and a fixed date, so a prompt does not change with the day it is read (the template's default is today's date)
+MUSE_TEMPLATE_KWARGS = {"reasoning_effort": "low", "current_date": "2026-12-19"}
+
 # thinking blocks a chat template may write; with thinking off each must be closed
 THINK_MARKERS = (("<think>", "</think>"), ("<|channel>", "<channel|>"))
 
@@ -274,6 +285,9 @@ class PromptFormat:
     read_twice_max_questions  0: no cap; R: a request with more than R questions is read once, whatever its size
              (--read-twice-max-questions R): the cost of a doubled request grows with its questions, which the token
              count does not see
+    template the chat template's dialect: "" (the template rendered with thinking disabled, every base before Muse) or
+             "muse" (Muse Glimmer: no thinking-off level, so the lowest reasoning effort and the assistant turn opened
+             in the final-answer channel, `MUSE_ANSWER_CHANNEL`, so no reasoning token is read; the date line pinned)
 
     The default is the compact layout, the served prompt before 2026-10-03, token for token, so tasks fitted under it
     keep their fingerprint; the server's own default is the spaced layout (--prompt-tail)."""
@@ -285,6 +299,7 @@ class PromptFormat:
     layout: str = "plain"
     read_twice_under: int = 0
     read_twice_max_questions: int = 0
+    template: str = ""
 
     def __post_init__(self):
         for value, allowed, what in (
@@ -292,6 +307,7 @@ class PromptFormat:
             (self.slot, ANSWER_SLOTS, "slot"),
             (self.variants, LABEL_VARIANTS, "variants"),
             (self.layout, LAYOUTS, "layout"),
+            (self.template, TEMPLATE_DIALECTS, "template"),
         ):
             if value not in allowed:
                 raise ValueError(f"PromptFormat.{what} must be one of {allowed}, not {value!r}")
@@ -339,6 +355,8 @@ class PromptFormat:
             **({"layout": self.layout} if self.layout != "plain" else {}),
             **({"read_twice_under": self.read_twice_under} if self.read_twice_under else {}),
             **({"read_twice_max_questions": self.read_twice_max_questions} if self.read_twice_max_questions else {}),
+            # the dialect enters only when set, so the facts of every earlier base are unchanged
+            **({"template": self.template} if self.template else {}),
         }
 
 
@@ -397,8 +415,16 @@ def chat_turn(tok, content, fmt: PromptFormat = DEFAULT_FORMAT) -> str:
         from decisio.readout.system_prompt import SYSTEM_PROMPT
 
         messages.insert(0, {"role": "system", "content": SYSTEM_PROMPT})
-    out = tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False, enable_thinking=False)
-    check_thinking_closed(out, content)
+    if fmt.template == "muse":
+        out = tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False, **MUSE_TEMPLATE_KWARGS)
+        if not out.endswith(MUSE_GENERATION_PROMPT):
+            raise AssertionError(f"the Muse template's generation prompt changed: {out[-40:]!r}")
+        if "to=self" in template_text(out, content):
+            raise AssertionError("the Muse prompt opens the reasoning channel")
+        out += MUSE_ANSWER_CHANNEL
+    else:
+        out = tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False, enable_thinking=False)
+        check_thinking_closed(out, content)
     return out + ("Answer:" if fmt.slot == "prefill" else "")
 
 

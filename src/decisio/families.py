@@ -177,6 +177,9 @@ class Family:
     # Every other question, and every task below that count, keeps the gated bias. Measured cell by cell on the 12B;
     # empty for the bases not measured yet
     large_calibration_types: tuple = ()
+    # the chat template's dialect (decisio.readout.letters.PromptFormat.template): "" for every base before Muse
+    # Glimmer, "muse" for its template (lowest reasoning effort, the answer channel opened, the date pinned)
+    template: str = ""
 
 
 QWEN = Family(
@@ -428,6 +431,36 @@ QWEN38_27B = replace(
     mlx_working_images_gb=0,
 )
 
+# Muse Glimmer 1.5 30B (meta-models/Muse-Glimmer-1.5-30B, the bf16 master), a draft profile for a base comparison:
+# dense attention (three sliding-window layers of 2,048 tokens to one full layer), read through the checkpoint's own
+# multimodal class and quantized to FP8 on load, as the 31B. vLLM 0.31.0 cannot load the NVFP4 repository (its token
+# embeddings and vision tower are quantized, which 0.31.0's class builds unquantized), and it reads the 1.5 vision
+# tower's position grid in the order 1.5 was trained with (`use_ij_pos_encoding`). Its template has no thinking-off
+# level: the prompt is the lowest effort with the answer channel opened (PromptFormat.template "muse"). No intent head
+# (no hidden-readout class): every answer is the engine's own letter log-probabilities, which the class computes from
+# logits scaled by `output_multiplier` and soft-capped at 20. The temperatures are not fitted (1.0).
+MUSE15 = Family(
+    key="muse-glimmer-1.5-30b",
+    model_types=("muse_glimmer",),
+    model="meta-models/Muse-Glimmer-1.5-30B",
+    revision="4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+    served_name="decisio-muse-glimmer-1.5-30b-letters",
+    pad_to="none",
+    limit_mm={"image": 0, "video": 0},
+    system_prompt=True,
+    prompt_tail="spaced",
+    answer_slot="template",
+    label_variants="summed",
+    noul_rendering="letters",
+    layout="header",
+    quantization="fp8",
+    hidden_size=6656,
+    image_budget=4096,
+    image_route="muse",
+    vllm_only=True,
+    template="muse",
+)
+
 FAMILIES = (
     QWEN,
     GEMMA4,
@@ -437,6 +470,7 @@ FAMILIES = (
     QWEN35_4B,
     QWEN35_9B,
     QWEN38_27B,
+    MUSE15,
 )
 BASES = {f.key: f for f in FAMILIES}
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start

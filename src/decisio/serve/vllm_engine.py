@@ -521,7 +521,7 @@ class LettersEngine:
             if "max_num_seqs" in (engine_kw or {}) and kw["max_num_seqs"] > 128:
                 raise ValueError(
                     'qwen3.8-27b at this GPU share needs --engine JSON with "max_num_seqs": 128 or less '
-                    '(Mamba cache blocks)'
+                    "(Mamba cache blocks)"
                 )
             kw["max_num_seqs"] = min(kw["max_num_seqs"], 128)
         # the adapters' names are checked, and mapped to the served class's layout, before the engine is built: a
@@ -2035,7 +2035,7 @@ def resolve_image_model(args):
         return None
     revision = pinned_revision(args.image_model, getattr(args, "image_model_revision", None))
     family = family_of(args.image_model, revision, lenient=args.backend == "hf")
-    if family.key in ("qwen3.5-9b", "qwen3.8-27b"):
+    if family.key in ("qwen3.5-9b", "qwen3.8-27b", "muse-glimmer-1.5-30b"):
         raise ValueError(
             f"--image-model: {family.key} uses its own prompt and image temperature; "
             f"start a separate server with --base {family.key} --images on"
@@ -2137,12 +2137,15 @@ def resolve_images(args) -> int | None:
     ):
         if given:
             raise ValueError(f"--images on does not combine with {flag}: one engine reads text and images")
-    if budget is None and route == "qwen":
-        budget = fam.image_budget  # Qwen's processor sizes a picture by its pixels: the budget is its upper bound
+    if args.backend == "mlx" and route == "muse":
+        raise ValueError(f"--images on for {fam.key} is on the vLLM server only")
+    if budget is None and route in ("qwen", "muse"):
+        # Qwen's and Muse's processors size a picture by its pixels: the budget is the most tokens it may take
+        budget = fam.image_budget
     if budget is None:
         budget = fam.image_budget or image_marks.DEFAULT_BUDGET
     budgets = image_marks.BUDGETS
-    if route == "qwen" and fam.image_budget not in budgets:
+    if route in ("qwen", "muse") and fam.image_budget not in budgets:
         budgets = (*budgets, fam.image_budget)
     if budget not in budgets:
         raise ValueError(f"--image-budget {budget}: one of {', '.join(map(str, budgets))}")
@@ -2582,6 +2585,7 @@ def resolve_base(args):
         layout=getattr(args, "layout", None) or "plain",
         read_twice_under=getattr(args, "read_twice_under", None) or 0,
         read_twice_max_questions=getattr(args, "read_twice_max_questions", None) or 0,
+        template=fam.template,
     )
     if args.pad_to is None:
         args.pad_to = fam.pad_to
@@ -3003,7 +3007,8 @@ def build_parser():
     # served default: CUDA graphs captured up to 4,096 tokens halve one question's latency at 500-2,000 token
     # states (236 -> 119 ms), answers bit-identical; engine start +105 s (+11 min with an adapter loaded)
     ap.add_argument(
-        "--engine", default=json.dumps(SERVED_ENGINE),
+        "--engine",
+        default=json.dumps(SERVED_ENGINE),
         help="extra LLM(...) keyword arguments as JSON; qwen3.8-27b at a GPU share of 0.49 or less "
         "defaults to max_num_seqs 128 and refuses an explicit larger setting",
     )
@@ -4038,7 +4043,15 @@ def main():
             revision=args.revision,
         )
     else:
-        if args.images == "on" and args.family.image_route == "qwen":
+        if args.images == "on" and args.family.image_route == "muse":
+            from decisio.serve.muse_images import DEFAULT_MAX_IMAGES, MuseImageLettersEngine
+
+            make = functools.partial(
+                MuseImageLettersEngine,
+                image_budget=args.image_budget,
+                max_images=args.max_images if args.max_images is not None else DEFAULT_MAX_IMAGES,
+            )
+        elif args.images == "on" and args.family.image_route == "qwen":
             from decisio.serve.qwen_images import DEFAULT_MAX_IMAGES, QwenImageLettersEngine
 
             make = functools.partial(
