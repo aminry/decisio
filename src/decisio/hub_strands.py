@@ -108,10 +108,11 @@ def convert(source: Path, out: Path, window: int) -> dict:
     ids, readout, head = head_rows(source)
     dst = out / "model.safetensors"
     if not dst.exists():
+        real = (source / "model.safetensors").resolve()  # a Hub snapshot entry is a relative symlink into blobs/
         try:
-            os.link(source / "model.safetensors", dst)
+            os.link(real, dst)
         except OSError:
-            shutil.copyfile(source / "model.safetensors", dst)
+            shutil.copyfile(real, dst)
     write_head(out / "lm_head.safetensors", head)
     # the head as written, read back: the code rows are the readout's, every other row the embeddings'
     _, _, raw = read_tensor(out / "lm_head.safetensors", HEAD)
