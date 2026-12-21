@@ -184,6 +184,8 @@ def test_b4_bases_resolve(tmp_path, monkeypatch):
         "qwen3.8-27b",
         "strands-decider-12b",
         "strands-decider-12b-fp8",
+        "strands-decider-31b",
+        "strands-decider-31b-fp8",
     ]
 
 
@@ -333,6 +335,8 @@ def test_b8_the_pin_follows_the_checkpoint(fam, base, backend, monkeypatch):
     want = GEMMA4 if fam.precision == "fp8" and not base else fam
     if fam is families.STRANDS_12B_FP8 and not base:
         want = families.STRANDS_12B  # Strands Decider's hub id names its bf16 profile; FP8 is chosen with --base
+    if fam is families.STRANDS_31B_FP8 and not base:
+        want = families.STRANDS_31B  # as the 12B's
     if fam is GEMMA4_31B_BF16 and not base:
         want = GEMMA4_31B  # the 31B's detection stays the default 31B (FP8 on load); the bf16 31B is chosen with --base
     assert got is want and (a.model, a.revision) == (fam.model, fam.revision)

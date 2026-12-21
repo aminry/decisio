@@ -56,6 +56,8 @@ def test_d1_the_gemma_bases_default_to_the_header_and_qwen_to_plain():
         "qwen3.8-27b": "header",
         "strands-decider-12b": "plain",
         "strands-decider-12b-fp8": "plain",
+        "strands-decider-31b": "plain",
+        "strands-decider-31b-fp8": "plain",
     }
     d = decide()
     assert (d["value"], d["held_by"], d["notes"]) == ("header", [], [])

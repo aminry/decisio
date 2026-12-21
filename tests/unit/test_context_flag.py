@@ -43,6 +43,8 @@ def test_l1_the_default_is_the_largest_that_fits_up_to_the_ceiling():
         "qwen3.8-27b": 32768,
         "strands-decider-12b": 32768,
         "strands-decider-12b-fp8": 32768,
+        "strands-decider-31b": 32768,
+        "strands-decider-31b-fp8": 32768,
     }
 
 
