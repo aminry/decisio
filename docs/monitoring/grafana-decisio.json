@@ -2,7 +2,7 @@
   "title": "decisio",
   "uid": "decisio-monitoring",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "15s",
   "time": {
     "from": "now-30m",
@@ -34,8 +34,9 @@
       },
       "targets": [
         {
-          "expr": "sum by (route)(rate(decisio_requests_total[5m]))",
-          "refId": "A"
+          "expr": "label_replace(sum by (route)(rate(decisio_requests_total[5m])), \"route\", \"other\", \"route\", \"^none$\")",
+          "refId": "A",
+          "legendFormat": "{{route}}"
         }
       ],
       "fieldConfig": {
@@ -61,12 +62,14 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le,route)(rate(decisio_server_seconds_bucket[5m])))",
-          "refId": "A"
+          "expr": "label_replace(histogram_quantile(0.95, sum by (le,route)(rate(decisio_server_seconds_bucket[5m]))), \"route\", \"other\", \"route\", \"^none$\")",
+          "refId": "A",
+          "legendFormat": "{{route}} p95"
         },
         {
-          "expr": "histogram_quantile(0.50, sum by (le,route)(rate(decisio_server_seconds_bucket[5m])))",
-          "refId": "B"
+          "expr": "label_replace(histogram_quantile(0.50, sum by (le,route)(rate(decisio_server_seconds_bucket[5m]))), \"route\", \"other\", \"route\", \"^none$\")",
+          "refId": "B",
+          "legendFormat": "{{route}} p50"
         }
       ],
       "fieldConfig": {
@@ -93,7 +96,8 @@
       "targets": [
         {
           "expr": "histogram_quantile(0.95, sum by (le,stage)(rate(decisio_stage_seconds_bucket[5m])))",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "{{stage}}"
         }
       ],
       "fieldConfig": {
@@ -120,7 +124,8 @@
       "targets": [
         {
           "expr": "decisio_engine_queue_waiting",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "Waiting"
         }
       ],
       "fieldConfig": {
@@ -133,7 +138,7 @@
     {
       "id": 5,
       "title": "Engine alive",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -147,14 +152,62 @@
       "targets": [
         {
           "expr": "decisio_engine_alive",
-          "refId": "A"
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Engine"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "none",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Alive",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     },
     {
@@ -174,7 +227,8 @@
       "targets": [
         {
           "expr": "sum by (reason)(rate(decisio_errors_total[5m]))",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "{{reason}}"
         }
       ],
       "fieldConfig": {
@@ -201,7 +255,8 @@
       "targets": [
         {
           "expr": "sum by (type)(rate(decisio_questions_total[5m]))",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "{{type}}"
         }
       ],
       "fieldConfig": {
@@ -213,8 +268,8 @@
     },
     {
       "id": 8,
-      "title": "Features",
-      "type": "timeseries",
+      "title": "Feature answers since start",
+      "type": "bargauge",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -227,15 +282,37 @@
       },
       "targets": [
         {
-          "expr": "sum by (feature)(rate(decisio_feature_answers_total[5m]))",
-          "refId": "A"
+          "expr": "sum by (feature)(decisio_feature_answers_total{feature!=\"calculator_declined\"})",
+          "refId": "A",
+          "legendFormat": "{{feature}}",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
         },
         "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "namePlacement": "left",
+        "valueMode": "color",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
       }
     },
     {
@@ -255,7 +332,8 @@
       "targets": [
         {
           "expr": "decisio_prefix_cache_hit_ratio",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "Cache hit"
         }
       ],
       "fieldConfig": {
@@ -282,7 +360,8 @@
       "targets": [
         {
           "expr": "decisio_gpu_utilization_ratio",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "GPU {{gpu}}"
         }
       ],
       "fieldConfig": {
@@ -309,7 +388,8 @@
       "targets": [
         {
           "expr": "decisio_gpu_memory_used_bytes",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "GPU {{gpu}}"
         }
       ],
       "fieldConfig": {
@@ -336,7 +416,8 @@
       "targets": [
         {
           "expr": "decisio_gpu_temperature_celsius",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "GPU {{gpu}}"
         }
       ],
       "fieldConfig": {
@@ -363,7 +444,8 @@
       "targets": [
         {
           "expr": "decisio_gpu_power_watts",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "GPU {{gpu}}"
         }
       ],
       "fieldConfig": {
@@ -390,7 +472,8 @@
       "targets": [
         {
           "expr": "vllm:kv_cache_usage_perc",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "Engine {{engine}}"
         }
       ],
       "fieldConfig": {
@@ -403,7 +486,7 @@
     {
       "id": 15,
       "title": "Suspended certificates",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -417,20 +500,63 @@
       "targets": [
         {
           "expr": "decisio_certificates_suspended",
-          "refId": "A"
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Certificates"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "none",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "None",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     },
     {
       "id": 16,
       "title": "Suspended tables",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -444,14 +570,57 @@
       "targets": [
         {
           "expr": "decisio_fast_tables_suspended",
-          "refId": "A"
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Tables"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "none",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "None",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     },
     {
@@ -471,7 +640,8 @@
       "targets": [
         {
           "expr": "{__name__=~\"(decisio_)?process_resident_memory_bytes\"}",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "RSS"
         }
       ],
       "fieldConfig": {
@@ -484,7 +654,7 @@
     {
       "id": 18,
       "title": "Shared store",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -497,15 +667,72 @@
       },
       "targets": [
         {
-          "expr": "decisio_task_store_ok",
-          "refId": "A"
+          "expr": "decisio_task_store_ok or on() vector(-1)",
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Store"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "none",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Not configured",
+                  "color": "gray",
+                  "index": 0
+                },
+                "0": {
+                  "text": "Unavailable",
+                  "color": "red",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Reachable",
+                  "color": "green",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "gray",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     }
   ]

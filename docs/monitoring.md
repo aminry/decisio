@@ -12,6 +12,9 @@ The shared-store and aggregate certificate and feature metrics still appear.
 
 ## Metrics
 
+The `route="none"` label means there was no selected text or image decision route, such as a monitoring, health or registration request, or a request refused before route selection.
+The dashboard displays this route as `other`.
+
 All times are seconds, and token and question counts are dimensionless.
 Counters accumulate since the server started, unless described as gauges.
 Histogram buckets are 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 15, 30, 60 and +Inf seconds.
@@ -25,7 +28,7 @@ The Prometheus client also exports `_created` timestamps for its counters and hi
 | `decisio_uptime_seconds` | gauge | | Elapsed time since monitoring startup. |
 | `decisio_engine_alive` | gauge | | 1 while the engine is alive and 0 after a confirmed failure. |
 | `decisio_engine_deaths_total` | counter | reason | Confirmed engine deaths, by `engine_flag`, `engine_error`, `probe_failed` or `other`. |
-| `decisio_requests_total` | counter | endpoint, route, status | Completed HTTP requests by route template, text or image or none, and HTTP status. |
+| `decisio_requests_total` | counter | endpoint, route, status | Completed HTTP requests by endpoint template, decision route (`text`, `image`, or `none`), and HTTP status. |
 | `decisio_requests_in_flight` | gauge | | HTTP requests currently being handled. |
 | `decisio_errors_total` | counter | reason | HTTP errors by `validation`, `over_limit`, `engine_dead`, `store_unavailable`, `unavailable` or `server`. |
 | `decisio_server_seconds` | histogram | endpoint, route | HTTP request duration through sending the response. |
@@ -181,5 +184,7 @@ rule_files:
 ```
 
 Import the [Grafana dashboard](monitoring/grafana-decisio.json) and select your Prometheus data source.
+The Feature answers since start panel shows cumulative counts and excludes the frequently counted `calculator_declined` series so other features are visible; the metric remains available for queries.
+The shared store stat displays `Not configured` when the store metric is absent.
 The [alert rules](monitoring/alerts.yml) cover engine failure, queue growth, cache pressure, GPU temperature and throttling, errors, certificate and table suspension and shared-store failure.
 Adjust the alert thresholds to match your service's workload and hardware.
