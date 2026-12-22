@@ -3,6 +3,8 @@
 
 # Running decisio
 
+See [monitoring](monitoring.md) for the Prometheus endpoint, JSON summary, request logs, dashboard and alerts.
+
 Every way to run the server, in the order of the README's chooser ("Install and run").
 The README has the short version of each; this page has what it leaves out.
 Every number names the record it comes from.

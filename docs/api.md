@@ -15,7 +15,8 @@ A malformed request is answered with status 422 and a `detail` naming what is wr
 | `POST /v1/tasks`, `GET /v1/tasks`, `DELETE /v1/tasks/{id}` | registers, lists and removes per-task calibration and intent heads |
 | `POST /v1/tasks/import` | loads tasks exported with `GET /v1/tasks?full=1` |
 | `GET /v1/tasks/{id}`, `POST /v1/tasks/{id}/certify` | one task with its status; makes a certified task's certificate again on new labelled examples |
-| `GET /metrics` | Prometheus text: per certified task its state, answers, certified answers and answer-mix distance |
+| `GET /metrics` | Prometheus metrics for the service, engine, features, hardware and certified tasks |
+| `GET /v1/metrics/summary` | Recent latency, feature use, cache and engine statistics in JSON |
 | `POST /v1/abstention/tasks`, `GET /v1/abstention/tasks`, `DELETE /v1/abstention/tasks/{id}` | registers, lists (the export form) and removes per-task abstention thresholds |
 | `POST /v1/abstention/tasks/import` | loads abstention tasks exported with `GET /v1/abstention/tasks` |
 | `GET /health` | what the server is serving |
@@ -382,7 +383,10 @@ A client of this server sends `Content-Type: application/json`; every client the
 - **`GET /health`.** The HTTP status is the contract: 200 while the server is serving, 503 with `{"ok": false, "engine": "dead", ...}` from the moment the engine is declared dead. Alert on anything but 200. The other fields describe the running server (listed below) and can gain fields between releases; read them for what is being served, not as an alert signal.
 - **The process exit code.** 70 means the engine died and the server ended itself; a restart policy acts on the exit (`docs/running.md`, "When the engine dies"; `docs/operating.md`).
 - **Per request**, in the response headers: `x-decisio-server-ms` (the server's time), `x-decisio-stages` (`prepare`, `warm`, `engine`, `wait`, and `context`, `task`, `head` and `think` when the request used them) and `x-decisio-wait-behind` when the request waited behind a registration. A `wait` that grows is requests queueing behind the engine.
-- **Metrics only for certified tasks, and no structured log.** `GET /metrics` serves Prometheus text for certified tasks (state, answers, certified answers and the answer-mix distance: [`tasks.md`](tasks.md), "Certified answers"); the server exposes no Prometheus metrics for the engine, and its output is the plain text of its start-up lines and uvicorn's warnings. Take latency and queueing from the headers above, in your client or your proxy's log.
+- **Monitoring.** `GET /metrics` serves Prometheus metrics for the server, engine, features and hardware, including the existing certified-task series.
+  `GET /v1/metrics/summary` gives a recent view in JSON.
+  `--log-format json` writes a request record with timings and bounded counts.
+  See [monitoring](monitoring.md) for settings and examples.
 
 ## Tasks
 

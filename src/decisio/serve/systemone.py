@@ -550,7 +550,7 @@ class NonFiniteReadout(RuntimeError):
     profile), not in the request, so the route answers 500 with a message that says so (`add_routes`), never 400."""
 
 
-def prompt_figures(infos) -> dict:
+def prompt_figures(infos, totals=False) -> dict:
     """The x-decisio-prompt figures over several engine reads: the mean prompt tokens per question, and the mean the
     prefix cache served (each read's per-row `cached_tokens`, or its `cached_tokens_mean` for every row). {} when no
     read reported its prompt tokens."""
@@ -569,6 +569,7 @@ def prompt_figures(infos) -> dict:
         return {}
     return {
         "prompt_tokens_mean": float(np.mean(tokens)),
+        **({"prompt_tokens_total": sum(tokens), "cached_tokens_total": sum(cached)} if totals else {}),
         **({"cached_tokens_mean": float(np.mean(cached))} if cached else {}),
     }
 
@@ -1508,8 +1509,11 @@ class SystemOne:
         if timing is not None:
             if decision.warning:
                 timing["warning"] = "; ".join(w for w in (timing.get("warning"), decision.warning) if w)
-            if decision.header_value():
-                timing["calculator"] = decision.header_value()
+            if value := decision.header_value():
+                timing["calculator"] = value
+                if getattr(self, "observe_requests", False):
+                    feature = "calculator" if value.startswith("shown") else "calculator_declined"
+                    timing.setdefault("features", {})[feature] = len(req.questions)
             if decision.ms is not None and isinstance(timing.get("stages"), dict):  # the cascade reader's time
                 timing["stages"]["calculator"] = decision.ms
         return out
@@ -2022,10 +2026,19 @@ class SystemOne:
                             str(k): (v.tolist() if hasattr(v, "tolist") else v) for k, v in per.items()
                         }
         answers, log = {}, []
+        observing = getattr(self, "observe_requests", False)
+        abstained_count = 0
+        calibrated_count = 0
         for i, (name, q, (eq, keys)) in enumerate(zip(names, wire, mapped)):
             t = rts[i]
             if i in served:  # a certified task's question: the registration's own function, already applied
                 p = served[i]
+                if observing and via.get(i) not in ("table", "learn:table", "learn:spot_check"):
+                    calibrated_count += int(
+                        bool(t.get("calibration", {}).get("applied"))
+                        and not head_applies(t) and not self.head_stale(t)
+                        and not self.calibration_stale(t, q.type, len(p))
+                    )
                 if swapped[i]:
                     keys = ["yes", "no"]
                 if debug:
@@ -2100,6 +2113,8 @@ class SystemOne:
                     if debug:
                         dbg[name].update(path="calibration", task=t["id"])
                     corrected = True
+                    if observing:
+                        calibrated_count += 1
                 if p2 is not None:
                     p = (p + p2) / 2
                 # the global temperature, where no task correction applied; after two-order averaging, so the most
@@ -2126,9 +2141,16 @@ class SystemOne:
                         dbg[name].update(head_v2=t["id"])
             if plans[i]:
                 answers[name] = self.abstention_answer(q, keys, p, plans[i], imajev_ext)
+                if observing:
+                    abstained_count += int(
+                        answers[name]["abstained"] if "abstained" in answers[name]
+                        else answers[name].get("choice") == keys[plans[i][0]]
+                    )
                 continue
             if abstain:
                 answers[name] = abstain_answer(q, keys, p)
+                if observing:
+                    abstained_count += int(answers[name].get("abstained", False))
                 continue
             # certification from traffic labels (decisio.serve.labels): once its certificate is in force, an answer
             # whose label-free score reaches its threshold is certified under it and served with the label-free readout
@@ -2300,11 +2322,37 @@ class SystemOne:
                 "route": "image" if use_image or with_images else "text",
                 "layout": "plain" if hl is not None and hl["listed"] == 0 else self.request_layout,
                 "tasks": sorted({t["id"] for t in rts if t is not None}),
+                **(
+                    {
+                        "features": {
+                            "teach": calibrated_count,
+                            "dynamic": sum(bool(t and t.get("dynamic")) for t in rts),
+                            "intent_head": len(hidden) + sum(
+                                i in served and head_applies(t) and not self.head_stale(t)
+                                for i, t in enumerate(rts)
+                                if t is not None and via.get(i) not in ("table", "learn:table", "learn:spot_check")
+                                and self.hidden_engine is not None
+                            ),
+                            "context": len(wire) if context is not None else 0,
+                            "abstention": sum(bool(p) or bool(abstain) for p in plans),
+                            "abstained": abstained_count,
+                            "table_answered": sum(
+                                v in ("table", "learn:table", "learn:spot_check") for v in via.values()
+                            ),
+                            "table_deferred": sum(v in ("deferred", "learn:deferred") for v in via.values()),
+                            "table_inactive": sum(v in ("alone", "learn:no_table") for v in via.values()),
+                            "table_explored": sum(v in ("explored", "learn:explored") for v in via.values()),
+                            "layout_header": len(wire) if self.request_layout == "header" else 0,
+                        }
+                    }
+                    if observing
+                    else {}
+                ),
                 **({"warning": warning} if warning else {}),
                 **({"note": header_note} if header_note else {}),
                 # the mean prompt the engine computed or read per question, and how much of it the cache served, for the
                 # x-decisio-prompt header: over the request's engine call and a certified task's own reads
-                **prompt_figures([info, *task_reads]),
+                **prompt_figures([info, *task_reads], totals=observing),
                 **{k: v for k, v in info.items() if k in ("image_tokens", "waited_behind_registration", "batch")},
                 # where the engine's time went, for the x-decisio-stages header (milliseconds)
                 "stages": {
@@ -4800,11 +4848,11 @@ class SystemOne:
         L.rollback(version)
         return t
 
-    def metrics_text(self) -> str:
+    def metrics_text(self, task_labels=True) -> str:
         """Per certified task, in Prometheus text format: its state, answers, certified answers and the answer-mix
         distance."""
         rows = []
-        for t in self.task_store.by_key.values() if self.task_store else []:
+        for t in list(self.task_store.by_key.values()) if self.task_store and task_labels else []:
             st = self.task_status(t)
             if st is None:
                 continue
@@ -4839,12 +4887,11 @@ class SystemOne:
             "decisio_task_confidence_limit": "gauge",
             "decisio_task_confidence_alerts_total": "counter",
         }
-        out, seen = [], set()
-        for name, labels, value in rows:
-            if name not in seen:
-                seen.add(name)
-                out.append(f"# TYPE {name} {helps[name]}")
-            out.append(f"{name}{{{labels}}} {value}")
+        out = []
+        for name, kind in helps.items():
+            samples = [f"{name}{{{labels}}} {value}" for metric, labels, value in rows if metric == name]
+            if samples:
+                out += [f"# TYPE {name} {kind}", *samples]
         metrics = getattr(self.task_backend, "metrics", None)
         if metrics is not None:  # a shared store: is it reachable, how stale is this replica (per replica, as the rest)
             out += metrics()
@@ -5240,7 +5287,7 @@ def coverage_digest(state) -> str:
     return stack_sha256(LB.canonical_text(LB.state_text(state)))[:16]
 
 
-def add_routes(app, systemone: SystemOne):
+def add_routes(app, systemone: SystemOne, legacy_metrics=True):
     """Mount POST /v1/systemone and GET /v1/models on a FastAPI app. The body is exactly the wire object (plus imajev's
     two answer fields when a request uses its `images` extension); the server time and the route taken go in
     `x-decisio-server-ms` and `x-decisio-route` headers, never in the body.
@@ -5388,6 +5435,7 @@ def add_routes(app, systemone: SystemOne):
             if from_assets:
                 raise ImageRequestError(f"at most {limit} images per request; the placeholders make {len(blobs)}.")
             raise HTTPException(422, f"at most {limit} images per request; got {len(blobs)}")
+        image_load_start = time.perf_counter()
         try:
             images = [load_image(b) for b in blobs]
             check = getattr(
@@ -5399,6 +5447,7 @@ def add_routes(app, systemone: SystemOne):
             if from_assets:
                 raise ImageRequestError(f"Invalid image: {e}")
             raise HTTPException(422, f"bad image: {e}")
+        image_load_seconds = time.perf_counter() - image_load_start
         route = request_header(request.headers, "route")
         if route not in (None, "text", "image"):
             raise HTTPException(422, "x-decisio-route must be 'text' or 'image'")
@@ -5450,8 +5499,10 @@ def add_routes(app, systemone: SystemOne):
             )  # fmt: skip
         except UnknownAdapter as e:
             raise HTTPException(404, str(e))
+        except over.OverLimit as e:
+            request.scope["decisio_observation"] = {"error": "over_limit"}
+            raise HTTPException(422, str(e))
         except (
-            over.OverLimit,
             thinking.ThinkUnavailable,
             lay.LayoutRefused,
             TaskSelectionError,
@@ -5468,6 +5519,12 @@ def add_routes(app, systemone: SystemOne):
             raise_client_error(e)
             raise
         timing = out.pop("_timing")
+        if getattr(app.state, "observe_requests", False):
+            from decisio.serve.metrics import answer_metadata
+
+            request.scope["decisio_observation"] = answer_metadata(
+                timing, out, [q.type for q in req.questions.values()], len(images), image_load_seconds
+            )
         for qname, levels in legends.items():  # a score's legend shows the levels as the caller wrote them
             ans = out["answers"].get(qname)
             if ans and ans.get("type") == "score":
@@ -6360,12 +6417,14 @@ def add_routes(app, systemone: SystemOne):
             headers=headers,
         )
 
-    @app.get("/metrics")
     def metrics():
         """Per certified task, in Prometheus text format: state, answers, certified answers, answer-mix distance."""
         from fastapi.responses import PlainTextResponse
 
         return PlainTextResponse(systemone.metrics_text(), media_type="text/plain; version=0.0.4")
+
+    if legacy_metrics:
+        app.get("/metrics")(metrics)
 
     def import_readout_tasks(body: dict, request: Request):
         """Load tasks as `GET /v1/tasks?full=1` returns them (no re-scoring); refused when fitted under another model or

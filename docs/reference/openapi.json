@@ -1270,23 +1270,6 @@
         }
       }
     },
-    "/metrics": {
-      "get": {
-        "summary": "Prometheus metrics (including the traffic monitor's)",
-        "description": "Per certified task, in Prometheus text format: state, answers, certified answers, answer-mix distance.",
-        "operationId": "metrics_metrics_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/tasks/import": {
       "post": {
         "summary": "Load tasks exported with `GET /v1/tasks?full=1`",
@@ -1318,6 +1301,40 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Prometheus metrics (including the traffic monitor's)",
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/metrics/summary": {
+      "get": {
+        "summary": "Summary",
+        "operationId": "summary_v1_metrics_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
