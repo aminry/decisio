@@ -511,10 +511,13 @@ class ObjectBackend:
         d = self.describe()
         age = d["last_sync_age_s"] if d["last_sync_age_s"] is not None else -1
         return [
+            "# HELP decisio_task_store_ok Whether the shared task store is reachable",
             "# TYPE decisio_task_store_ok gauge",
             f"decisio_task_store_ok {1 if d['ok'] else 0}",
+            "# HELP decisio_task_store_last_sync_age_seconds Time since the last successful synchronization",
             "# TYPE decisio_task_store_last_sync_age_seconds gauge",
             f"decisio_task_store_last_sync_age_seconds {age}",
+            "# HELP decisio_task_store_manifest_version Replica task store manifest version",
             "# TYPE decisio_task_store_manifest_version gauge",
             f"decisio_task_store_manifest_version {d['manifest_version']}",
         ]

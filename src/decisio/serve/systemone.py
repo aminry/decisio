@@ -4876,22 +4876,22 @@ class SystemOne:
                     ("decisio_task_confidence_alerts_total", f'task="{tid}"', f["confidence"]["alerts"]),
                 ]
         helps = {
-            "decisio_task_state": "gauge",
-            "decisio_task_answers_total": "counter",
-            "decisio_task_certified_answers_total": "counter",
-            "decisio_task_mix_alerts_total": "counter",
-            "decisio_task_window_answers": "gauge",
-            "decisio_task_mix_line": "gauge",
-            "decisio_task_mix_distance": "gauge",
-            "decisio_task_confidence_statistic": "gauge",
-            "decisio_task_confidence_limit": "gauge",
-            "decisio_task_confidence_alerts_total": "counter",
+            "decisio_task_state": ("gauge", "Current certified task state"),
+            "decisio_task_answers_total": ("counter", "Monitored task answers"),
+            "decisio_task_certified_answers_total": ("counter", "Monitored certified task answers"),
+            "decisio_task_mix_alerts_total": ("counter", "Answer mix alerts"),
+            "decisio_task_window_answers": ("gauge", "Answers in the current mix window"),
+            "decisio_task_mix_line": ("gauge", "Answer mix alert threshold"),
+            "decisio_task_mix_distance": ("gauge", "Answer mix total variation distance"),
+            "decisio_task_confidence_statistic": ("gauge", "Confidence drift statistic"),
+            "decisio_task_confidence_limit": ("gauge", "Confidence drift alert threshold"),
+            "decisio_task_confidence_alerts_total": ("counter", "Confidence drift alerts"),
         }
         out = []
-        for name, kind in helps.items():
+        for name, (kind, description) in helps.items():
             samples = [f"{name}{{{labels}}} {value}" for metric, labels, value in rows if metric == name]
             if samples:
-                out += [f"# TYPE {name} {kind}", *samples]
+                out += [f"# HELP {name} {description}", f"# TYPE {name} {kind}", *samples]
         metrics = getattr(self.task_backend, "metrics", None)
         if metrics is not None:  # a shared store: is it reachable, how stale is this replica (per replica, as the rest)
             out += metrics()
