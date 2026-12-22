@@ -228,7 +228,13 @@ def test_learning_and_fixed_table_metrics():
     so.learning.learners["fake"] = learner
     so.learning.encoder_dropped = 2
     so.learning.worker["refits"] = 1
-    so._ft_runtime = {"fixed": SimpleNamespace(state="suspended", table_ms=[1, 2, 3])}
+    table = {"record": True}
+    so.task_store = SimpleNamespace(by_key={"key": {"id": "fixed", "fast_table": table}})
+    so.task_status = lambda _: None
+    so._ft_runtime = {
+        "fixed": SimpleNamespace(rec=table, state="suspended", table_ms=[1, 2, 3]),
+        "deleted": SimpleNamespace(rec={}, state="suspended", table_ms=[900]),
+    }
     m = samples(monitor.exposition().decode())
     assert m["decisio_learning_rows_logged", ()] == 42
     assert m["decisio_learning_rows_dropped_total", ()] == 2
@@ -236,6 +242,10 @@ def test_learning_and_fixed_table_metrics():
     assert m["decisio_learning_tables_certified", ()] == 1
     assert m["decisio_fast_tables_suspended", ()] == 1
     assert m["decisio_fast_table_latency_seconds", ()] == 0.002
+    so.task_store.by_key.clear()
+    m = samples(monitor.exposition().decode())
+    assert m["decisio_fast_tables_suspended", ()] == 0
+    assert ("decisio_fast_table_latency_seconds", ()) not in m
 
 
 def test_stats_and_flags():

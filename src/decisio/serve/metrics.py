@@ -241,8 +241,7 @@ class Monitoring:
             metrics["learning_refits_total"] = learning.worker["refits"]
             metrics["learning_tables_certified"] = sum(x.serving() is not None for x in learners)
             metrics["fast_tables_suspended"] = sum(x.state() == "suspended" for x in learners)
-            runtimes = list(getattr(so, "_ft_runtime", {}).values())
-            metrics["fast_tables_suspended"] += sum(x.state == "suspended" for x in runtimes)
+            tasks = list(so.task_store.by_key.values()) if so.task_store else []
             metrics["certificates_suspended"] = (
                 sum(
                     bool(
@@ -256,13 +255,19 @@ class Monitoring:
                             )
                         )
                     )
-                    for t in list(so.task_store.by_key.values())
-                    if so.task_store
+                    for t in tasks
                     for st in [so.task_status(t)]
                 )
                 if so.task_store
                 else 0
             )
+            cache = getattr(so, "_ft_runtime", {})
+            runtimes = [
+                cache[t["id"]]
+                for t in tasks
+                if t.get("fast_table") and t["id"] in cache and cache[t["id"]].rec is t["fast_table"]
+            ]
+            metrics["fast_tables_suspended"] += sum(x.state == "suspended" for x in runtimes)
             table_times = [ms for rt in runtimes for ms in list(rt.table_ms)]
             if table_times:
                 metrics["fast_table_latency_seconds"] = sorted(table_times)[len(table_times) // 2] / 1000
