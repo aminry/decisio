@@ -2,7 +2,7 @@
   "title": "decisio",
   "uid": "decisio-monitoring",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "15s",
   "time": {
     "from": "now-30m",
@@ -226,14 +226,15 @@
       },
       "targets": [
         {
-          "expr": "sum by (reason)(rate(decisio_errors_total[5m]))",
+          "expr": "sum by (reason)(rate(decisio_errors_total[5m])) or on() label_replace(vector(0), \"reason\", \"No errors\", \"__name__\", \".*\")",
           "refId": "A",
           "legendFormat": "{{reason}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0
         },
         "overrides": []
       }
@@ -395,7 +396,9 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "bytes",
+          "decimals": 2,
+          "min": 0
         },
         "overrides": []
       }
