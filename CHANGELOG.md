@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.0](https://github.com/aminry/decisio/compare/v0.64.0...v0.65.0) (2026-12-23)
+
+
+### Features
+
+* monitoring: engine, latency, feature, hardware and vLLM metrics ([#627](https://github.com/aminry/decisio/issues/627)) ([faacf36](https://github.com/aminry/decisio/commit/faacf36d14b85c566270e5b2dfbd94e034788f00))
+
 ## [0.64.0](https://github.com/aminry/decisio/compare/v0.63.0...v0.64.0) (2026-12-18)
 
 
