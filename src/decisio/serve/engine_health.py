@@ -169,6 +169,7 @@ class EngineHealth:
         self._lock = threading.Lock()
         self.reason: str | None = None
         self.dead_since: float | None = None
+        self.death_kind = "other"
         self._recent = deque(maxlen=50)  # the durations of the last successful engine calls, in seconds
         self._in_flight = 0
 
@@ -203,12 +204,13 @@ class EngineHealth:
     def dead(self) -> bool:
         return self.reason is not None
 
-    def mark_dead(self, reason: str) -> None:
+    def mark_dead(self, reason: str, kind: str = "other") -> None:
         """Record the death once, and end the process after the grace period (so the requests failing now get their
         answer first)."""
         with self._lock:
             if self.reason is not None:
                 return
+            self.death_kind = kind
             self.reason, self.dead_since = reason, time.time()
         print(f"ENGINE DEAD {reason}; exiting with code {self.exit_code} in {self.grace_s} s", file=sys.stderr)
         threading.Thread(target=self._exit_later, daemon=True, name="decisio-engine-dead-exit").start()
@@ -264,7 +266,7 @@ class EngineHealth:
                 why = self.confirm(engine, e)
                 if why is None:
                     raise
-                self.mark_dead(why)
+                self.mark_dead(why, "engine_error" if is_engine_dead_error(e) else "probe_failed")
             raise EngineDead(self.reason) from e
         self._recent.append(time.perf_counter() - t0)
         return out
@@ -284,7 +286,7 @@ class EngineHealth:
                         logger.debug("reading the engine's flags failed: %r", err)
                         why = None
                     if why:
-                        self.mark_dead(why)
+                        self.mark_dead(why, "engine_flag")
                         return
                 time.sleep(interval_s)
 

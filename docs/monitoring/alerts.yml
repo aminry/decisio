@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the decisio project
+groups:
+  - name: decisio
+    rules:
+      - alert: DecisioEngineDead
+        expr: decisio_engine_alive == 0 or up{job="decisio"} == 0
+        for: 30s
+      - alert: DecisioQueueGrowing
+        expr: decisio_engine_queue_waiting > 3 and delta(decisio_engine_queue_waiting[5m]) > 0
+        for: 2m
+      - alert: DecisioKVCacheNearFull
+        expr: vllm:kv_cache_usage_perc > 0.9
+        for: 2m
+      - alert: DecisioGPUHot
+        expr: decisio_gpu_temperature_celsius > 85
+        for: 2m
+      - alert: DecisioGPUThrottled
+        expr: decisio_gpu_throttled > 0
+        for: 2m
+      - alert: DecisioErrorRate
+        expr: sum by(instance)(rate(decisio_errors_total[5m])) / clamp_min(sum by(instance)(rate(decisio_requests_total[5m])), 0.001) > 0.05
+        for: 2m
+      - alert: DecisioCertificateSuspended
+        expr: decisio_certificates_suspended > 0
+      - alert: DecisioFastTableSuspended
+        expr: decisio_fast_tables_suspended > 0
+      - alert: DecisioTaskStoreUnavailable
+        expr: decisio_task_store_ok == 0
+        for: 30s

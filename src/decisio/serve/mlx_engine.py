@@ -307,7 +307,9 @@ class MLXLettersEngine(LettersEngine):
         self.pad_unit = None if not pad_to else (self.block_size if pad_to == "block" else int(pad_to))
         self.prefill_step = int(prefill_step)
         self.prefix_cache = PrefixCache(prefix_cache_mb * 2**20) if prefix_cache_mb else None
-        self._lock = threading.Lock()
+        from decisio.serve.combine import FairLock
+
+        self._lock = FairLock()
         self._mx = mx
         if warm_up:
             self._warm_up()

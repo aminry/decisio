@@ -660,6 +660,7 @@ class LettersEngine:
         return {
             "vllm": vllm.__version__,
             "gpu": torch.cuda.get_device_name(0),
+            "dtype": str(c.model_config.dtype),
             "engine_process": self.engine_process,
             "mode": self.mode,
             "block_size": self.block_size,
@@ -1695,11 +1696,12 @@ def split_info(info, first, last, rows_total):
 # ---- HTTP endpoint ------------------------------------------------------------------------------
 
 
-def make_app(engine, systemone=None, health=None):
+def make_app(engine, systemone=None, health=None, *, monitoring=None, metrics_port=None):
     """`/health` and `/v1/answer`; with `systemone` (decisio.serve.systemone.SystemOne) also TypeSafe's wire format,
     `POST /v1/systemone` and `GET /v1/models`, on the same engine. With `health` (decisio.serve.engine_health; by
     default the engine's own), a dead engine makes `/health` answer 503 and every request 503 with the reason."""
     from fastapi import FastAPI, HTTPException
+    from fastapi import Request as HttpRequest
     from fastapi.responses import JSONResponse
     from pydantic import BaseModel
 
@@ -1865,7 +1867,9 @@ def make_app(engine, systemone=None, health=None):
             **so,
         }
 
-    def answer(req: Request):  # sync: FastAPI runs it in a thread; the engine lock serialises
+    def answer(
+        req: Request, http_request: HttpRequest
+    ):  # FastAPI runs this in a thread
         if req.task is not None:
             raise HTTPException(
                 422,
@@ -1885,7 +1889,10 @@ def make_app(engine, systemone=None, health=None):
                     questions = header_questions.stamp(questions, declared)
                 probs, info = engine.answer(req.state, questions, req.adapter)
                 used = getattr(engine, "fmt", DEFAULT_FORMAT).layout
-        except (layout.LayoutRefused, over.OverLimit) as e:
+        except over.OverLimit as e:
+            http_request.scope["decisio_observation"] = {"error": "over_limit"}
+            raise HTTPException(422, str(e))
+        except layout.LayoutRefused as e:
             raise HTTPException(422, str(e))
         except (KeyError, ValueError, AssertionError) as e:
             raise HTTPException(400, str(e))
@@ -1899,18 +1906,56 @@ def make_app(engine, systemone=None, health=None):
             opts = ["yes", "no"] if q.get("kind", "choice") == "noul" else list(q["options"])
             answers.append({"options": opts, "probs": [float(x) for x in p]})
         timing = {**info, "layout": used}  # the layout the rows were built under
+        if app.state.observe_requests:
+            from decisio.serve.metrics import answer_metadata
+            from decisio.serve.systemone import prompt_figures
+
+            stage_names = {
+                "server_ms": "engine",
+                "waited_ms": "wait",
+                "prepare_ms": "prepare",
+                "warm_ms": "warm",
+                "questions_ms": "questions",
+                "readout_ms": "readout",
+                "context_ms": "context",
+            }
+            metadata = {
+                "route": "text", "stages": {v: info[k] for k, v in stage_names.items() if k in info},
+                **info, **prompt_figures([info], totals=True),
+            }
+            http_request.scope["decisio_observation"] = answer_metadata(
+                metadata,
+                {"answers": {}, "adapter": req.adapter},
+                [q.get("kind", "choice") for q in req.questions],
+                0,
+                0,
+            )
         return {"answers": answers, "timing": timing, **({"adapter": req.adapter} if req.adapter else {})}
 
     # this module has `from __future__ import annotations`, so `req: Request` is the string "Request", which FastAPI
     # cannot resolve for a class local to make_app and reads as a missing query parameter: every POST /v1/answer got
     # a 422 (found by the CPU smoke test; the benches call the engine in-process). Give it the class.
     answer.__annotations__["req"] = Request
+    answer.__annotations__["http_request"] = HttpRequest
     app.post("/v1/answer")(answer)
 
     if systemone is not None:
         from decisio.serve.systemone import add_routes
 
-        add_routes(app, systemone)
+        add_routes(app, systemone, legacy_metrics=False)
+    from decisio.serve.metrics import Monitoring, ObserveRequests, add_monitoring_routes
+
+    if monitoring is None and systemone is not None:
+        monitoring = getattr(systemone, "monitoring", None)
+        metrics_port = getattr(systemone, "metrics_port", metrics_port)
+    monitor = monitoring if monitoring is not None else Monitoring(engine, systemone, health)
+    app.state.observe_requests = monitor.enabled or monitor.log_json
+    if systemone is not None:
+        systemone.observe_requests = app.state.observe_requests
+    if app.state.observe_requests:
+        app.add_middleware(ObserveRequests, monitoring=monitor)
+    if monitor.enabled and metrics_port is None:
+        add_monitoring_routes(app, monitor)
     return app
 
 
@@ -2166,10 +2211,18 @@ def resolve_images(args) -> int | None:
     return budget
 
 
+def metrics_engine_kwargs(args, primary=True):
+    kw = json.loads(args.engine)
+    if hasattr(args, "vllm_metrics"):
+        # A second LLM's Prometheus logger unregisters the first LLM's metrics in this process.
+        kw["disable_log_stats"] = not (primary and args.metrics == "on" and args.vllm_metrics == "on")
+    return kw
+
+
 def engine_kwargs(args) -> dict:
     """`LLM(...)` keyword arguments of the text engine: --engine's JSON, plus decisio's model class when one is chosen
     (registered here for this process; vLLM's engine processes load the plugin through its entry point)."""
-    kw = json.loads(args.engine)
+    kw = metrics_engine_kwargs(args)
     if args.model_class == "view":
         return kw
     import decisio.vllm_plugin as plugin
@@ -2884,6 +2937,13 @@ def build_parser():
     import argparse
 
     ap = argparse.ArgumentParser()
+    ap.add_argument("--metrics", choices=("on", "off"), default="on", help="serve Prometheus metrics and summary")
+    ap.add_argument("--metrics-port", type=int, help="serve monitoring on a separate HTTP port")
+    ap.add_argument("--metrics-task-labels", choices=("on", "off"), default="on", help="export per-task metrics")
+    ap.add_argument(
+        "--vllm-metrics", choices=("on", "off"), default="on", help="export vLLM metrics and enable its stats"
+    )
+    ap.add_argument("--log-format", choices=("text", "json"), default="text", help="request log format")
     ap.add_argument(
         "--base",
         default=None,
@@ -3765,6 +3825,8 @@ def resolve_layout(args, fmt, sources, adapter_layouts):
 def main():
     ap = build_parser()
     args = ap.parse_args()
+    if args.metrics_port is not None and (not 1 <= args.metrics_port <= 65535 or args.metrics_port == args.port):
+        ap.error("--metrics-port must be a different port in 1..65535")
     if args.head_engine or args.head_gpu_memory_utilization is not None:
         ap.error(
             "--head-engine and --head-gpu-memory-utilization were removed with two-engine mode: the intent head reads "
@@ -3987,7 +4049,7 @@ def main():
                 pad_to=pad_to,
                 pad_where=args.pad_where,
                 gpu_memory_utilization=args.gpu_memory_utilization,
-                engine_kw=json.loads(args.engine),
+                engine_kw=metrics_engine_kwargs(args),
             )
     elif args.backend == "hf":
         from decisio.serve.hf_letters import HFLettersEngine
@@ -4147,7 +4209,7 @@ def main():
                 pad_to=pad_to,
                 pad_where=args.pad_where,
                 gpu_memory_utilization=args.image_gpu_memory_utilization,
-                engine_kw=json.loads(args.engine),
+                engine_kw=metrics_engine_kwargs(args, primary=False),
             )
         print("IMAGE ENGINE", json.dumps(image_engine.facts()), flush=True)
     if getattr(image_engine, "image_prompt", "placed") == "legacy":
@@ -4179,7 +4241,6 @@ def main():
     # the calculator's reader, loaded once, after the engine: on CUDA the tagger takes its memory from the headroom vLLM
     # leaves under --gpu-memory-utilization (about 0.5 GB for a base-size encoder), so it never shrinks the KV cache
     calc_reader = load_calculator_reader(args, calc_fallback, store, fmt)
-    import uvicorn
 
     from decisio.serve.systemone import SystemOne
 
@@ -4246,7 +4307,19 @@ def main():
     health.watch(engines)
     probe_ms = health.calibrate(engines)  # one timed probe per engine: the first request's probe allows for a slow one
     print("ENGINE PROBE", json.dumps({"ms": probe_ms, "deadline_s": health.probe_deadline_s()}), flush=True)
-    uvicorn.run(make_app(engine, so), host=args.host, port=args.port, log_level="warning")
+    from decisio.serve.metrics import Monitoring, run_server
+
+    monitor = Monitoring(
+        engine,
+        so,
+        health,
+        enabled=args.metrics == "on",
+        log_json=args.log_format == "json",
+        task_labels=args.metrics_task_labels == "on",
+        vllm=args.vllm_metrics == "on",
+    )
+    so.monitoring, so.metrics_port = monitor, args.metrics_port
+    run_server(make_app(engine, so), monitor, args.host, args.port, args.metrics_port)
 
 
 if __name__ == "__main__":

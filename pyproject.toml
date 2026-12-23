@@ -25,6 +25,7 @@ dependencies = [
     "numpy>=2.2",
     "pillow>=11",
     "psutil>=7",
+    "prometheus-client>=0.20",
     "pydantic>=2.12",
     "python-multipart>=0.0.20",
     "safetensors>=0.6.2",

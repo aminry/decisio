@@ -268,6 +268,9 @@ class Combiner:
                         self.sizes[n] += 1
                     for w in batch:
                         w.done.set()
+            observe = getattr(self.engine, "observe_batch", None)
+            if observe is not None:
+                observe(n, sum(len(qs) for w in batch for _, qs in w.requests))
 
     def close(self) -> None:
         """At exit: no call starts any more, the waiting requests fail, and a call in progress is waited for (at most

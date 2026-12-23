@@ -3,6 +3,8 @@
 
 # Running the server under a restart policy
 
+See [monitoring](monitoring.md) for the Prometheus endpoint, JSON summary, request logs, dashboard and alerts.
+
 The server ends itself with exit code 70 when its engine dies, and leaves the restart to whatever runs it ([`running.md`](running.md#when-the-engine-dies)).
 This page has one complete file for each of the three usual supervisors.
 Each one restarts on the exit, and each one waits long enough for a first start, which includes the checkpoint download (the 31B's first start took 7 min 54 s with the download and 4 min 3 s with the weights on disk, [`README.md`](overview.md#gpu-server); the image's own health check allows 45 minutes).
