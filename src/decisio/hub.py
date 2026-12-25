@@ -176,8 +176,9 @@ PINNED_REVISIONS: dict[str, str] = {
     # RTX 5090), every file read back by sha256; made for 0.24.0
     "tachara-ai/decisio-gemma-4-12b-fp8": "eed25b6fab0d4903392536230c8837b6a0dcfa77",
     # Qwen/Qwen3.8-27B-FP8 at c3a462cc byte for byte (every source file's sha256 or git blob id equals the Hub's), with
-    # decision_config.json exported for 0.65.0; uploaded 2026-12-24, every file read back by sha256
-    "tachara-ai/decisio-qwen3.8-27b": "69e29445e99c6246829cc8358d434cafda54ed8e",
+    # decision_config.json exported for 0.65.0; uploaded 2026-12-24 (69e29445), the card corrected at this commit, every
+    # file read back by sha256 at it
+    "tachara-ai/decisio-qwen3.8-27b": "d4a6156ae8062502a5c21f189fd49565c8583875",
 }
 # the tuned 31B, Decisio 31B (`Decisio-31b-tuned-v1`): an FP8 repository for vLLM and a 6-bit MLX repository for a Mac,
 # each in the calibrated and the commit flavor; pinned below at commits whose every file was read back by sha256
