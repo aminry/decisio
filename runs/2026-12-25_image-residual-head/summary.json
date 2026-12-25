@@ -1,0 +1,316 @@
+{
+ "cells": [
+  {
+   "task": "Oxford-IIIT Pet: is the animal a cat (yes/no)",
+   "cell": "pet",
+   "labels": 100,
+   "seeds": 20,
+   "audit_rows": 320,
+   "head_kept": 20,
+   "mean_weight": 0.643,
+   "without_head": {
+    "accuracy": 1.0,
+    "log_loss": 0.0156,
+    "ece": 0.01539,
+    "certified_share_alpha_0.1": 0.9742
+   },
+   "with_head": {
+    "accuracy": 1.0,
+    "log_loss": 0.00231,
+    "ece": 0.0023,
+    "certified_share_alpha_0.1": 0.9736
+   },
+   "difference_95ci": {
+    "accuracy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "log_loss": [
+     -0.01329,
+     -0.01374,
+     -0.01284
+    ],
+    "ece": [
+     -0.01309,
+     -0.01353,
+     -0.01264
+    ]
+   },
+   "max_certified_error_with_head": 0.0
+  },
+  {
+   "task": "Oxford-IIIT Pet: is the animal a cat (yes/no)",
+   "cell": "pet",
+   "labels": 200,
+   "seeds": 20,
+   "audit_rows": 320,
+   "head_kept": 20,
+   "mean_weight": 1.955,
+   "without_head": {
+    "accuracy": 1.0,
+    "log_loss": 0.01409,
+    "ece": 0.01391,
+    "certified_share_alpha_0.1": 0.9942
+   },
+   "with_head": {
+    "accuracy": 1.0,
+    "log_loss": 8e-05,
+    "ece": 8e-05,
+    "certified_share_alpha_0.1": 0.9956
+   },
+   "difference_95ci": {
+    "accuracy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "log_loss": [
+     -0.01401,
+     -0.01407,
+     -0.01395
+    ],
+    "ece": [
+     -0.01383,
+     -0.01389,
+     -0.01377
+    ]
+   },
+   "max_certified_error_with_head": 0.0
+  },
+  {
+   "task": "Fashion-MNIST: is the item footwear (yes/no)",
+   "cell": "footwear",
+   "labels": 100,
+   "seeds": 20,
+   "audit_rows": 319,
+   "head_kept": 20,
+   "mean_weight": 0.643,
+   "without_head": {
+    "accuracy": 0.96238,
+    "log_loss": 0.10637,
+    "ece": 0.03456,
+    "certified_share_alpha_0.1": 0.6837
+   },
+   "with_head": {
+    "accuracy": 0.98762,
+    "log_loss": 0.03251,
+    "ece": 0.01315,
+    "certified_share_alpha_0.1": 0.9335
+   },
+   "difference_95ci": {
+    "accuracy": [
+     0.02524,
+     0.02147,
+     0.029
+    ],
+    "log_loss": [
+     -0.07386,
+     -0.08246,
+     -0.06525
+    ],
+    "ece": [
+     -0.02142,
+     -0.02505,
+     -0.01778
+    ]
+   },
+   "max_certified_error_with_head": 0.022
+  },
+  {
+   "task": "Fashion-MNIST: is the item footwear (yes/no)",
+   "cell": "footwear",
+   "labels": 200,
+   "seeds": 20,
+   "audit_rows": 319,
+   "head_kept": 20,
+   "mean_weight": 1.928,
+   "without_head": {
+    "accuracy": 0.96238,
+    "log_loss": 0.10536,
+    "ece": 0.03445,
+    "certified_share_alpha_0.1": 0.9901
+   },
+   "with_head": {
+    "accuracy": 0.99718,
+    "log_loss": 0.00841,
+    "ece": 0.003,
+    "certified_share_alpha_0.1": 0.9923
+   },
+   "difference_95ci": {
+    "accuracy": [
+     0.0348,
+     0.03309,
+     0.03651
+    ],
+    "log_loss": [
+     -0.09695,
+     -0.10436,
+     -0.08953
+    ],
+    "ece": [
+     -0.03145,
+     -0.03382,
+     -0.02908
+    ]
+   },
+   "max_certified_error_with_head": 0.0157
+  },
+  {
+   "task": "Fashion-MNIST: garment type (choice of 10)",
+   "cell": "fashion",
+   "labels": 100,
+   "seeds": 20,
+   "audit_rows": 321,
+   "head_kept": 19,
+   "mean_weight": 0.296,
+   "without_head": {
+    "accuracy": 0.70935,
+    "log_loss": 0.8351,
+    "ece": 0.05294,
+    "certified_share_alpha_0.1": 0.0
+   },
+   "with_head": {
+    "accuracy": 0.72975,
+    "log_loss": 0.76874,
+    "ece": 0.05113,
+    "certified_share_alpha_0.1": 0.0
+   },
+   "difference_95ci": {
+    "accuracy": [
+     0.0204,
+     0.01145,
+     0.02936
+    ],
+    "log_loss": [
+     -0.06636,
+     -0.08441,
+     -0.04832
+    ],
+    "ece": [
+     -0.0018,
+     -0.00952,
+     0.00591
+    ]
+   },
+   "max_certified_error_with_head": 0.0
+  },
+  {
+   "task": "Fashion-MNIST: garment type (choice of 10)",
+   "cell": "fashion",
+   "labels": 200,
+   "seeds": 20,
+   "audit_rows": 321,
+   "head_kept": 20,
+   "mean_weight": 1.053,
+   "without_head": {
+    "accuracy": 0.71308,
+    "log_loss": 0.81296,
+    "ece": 0.05285,
+    "certified_share_alpha_0.1": 0.0
+   },
+   "with_head": {
+    "accuracy": 0.7676,
+    "log_loss": 0.67292,
+    "ece": 0.04733,
+    "certified_share_alpha_0.1": 0.0354
+   },
+   "difference_95ci": {
+    "accuracy": [
+     0.05452,
+     0.04393,
+     0.0651
+    ],
+    "log_loss": [
+     -0.14004,
+     -0.16479,
+     -0.11529
+    ],
+    "ece": [
+     -0.00551,
+     -0.01548,
+     0.00445
+    ]
+   },
+   "max_certified_error_with_head": 0.1101
+  },
+  {
+   "task": "EuroSAT RGB: land use (choice of 10)",
+   "cell": "eurosat",
+   "labels": 100,
+   "seeds": 20,
+   "audit_rows": 320,
+   "head_kept": 20,
+   "mean_weight": 0.317,
+   "without_head": {
+    "accuracy": 0.47109,
+    "log_loss": 1.48985,
+    "ece": 0.11196,
+    "certified_share_alpha_0.1": 0.0
+   },
+   "with_head": {
+    "accuracy": 0.66797,
+    "log_loss": 0.95539,
+    "ece": 0.10831,
+    "certified_share_alpha_0.1": 0.0
+   },
+   "difference_95ci": {
+    "accuracy": [
+     0.19687,
+     0.17863,
+     0.21512
+    ],
+    "log_loss": [
+     -0.53446,
+     -0.58887,
+     -0.48005
+    ],
+    "ece": [
+     -0.00365,
+     -0.03247,
+     0.02517
+    ]
+   },
+   "max_certified_error_with_head": 0.0
+  },
+  {
+   "task": "EuroSAT RGB: land use (choice of 10)",
+   "cell": "eurosat",
+   "labels": 200,
+   "seeds": 20,
+   "audit_rows": 320,
+   "head_kept": 20,
+   "mean_weight": 0.972,
+   "without_head": {
+    "accuracy": 0.50719,
+    "log_loss": 1.39693,
+    "ece": 0.07143,
+    "certified_share_alpha_0.1": 0.0
+   },
+   "with_head": {
+    "accuracy": 0.86062,
+    "log_loss": 0.43619,
+    "ece": 0.04319,
+    "certified_share_alpha_0.1": 0.2731
+   },
+   "difference_95ci": {
+    "accuracy": [
+     0.35344,
+     0.3396,
+     0.36728
+    ],
+    "log_loss": [
+     -0.96074,
+     -0.97768,
+     -0.94379
+    ],
+    "ece": [
+     -0.02824,
+     -0.04006,
+     -0.01642
+    ]
+   },
+   "max_certified_error_with_head": 0.0695
+  }
+ ]
+}

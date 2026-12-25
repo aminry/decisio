@@ -4078,6 +4078,7 @@ def main():
                 max_images=args.max_images if args.max_images is not None else DEFAULT_MAX_IMAGES,
             )
         elif args.images == "on":
+            from decisio.readout import residual_head
             from decisio.serve.gemma_images import DEFAULT_MAX_IMAGES
             from decisio.serve.mlx_images import MLXGemmaImageLettersEngine
 
@@ -4086,6 +4087,9 @@ def main():
                 vision_weights=args.vision_weights,
                 image_budget=args.image_budget,
                 max_images=args.max_images if args.max_images is not None else DEFAULT_MAX_IMAGES,
+                # the residual head's input on an image task: the state's layer mean comes out of the prefix's own
+                # forward on the Mac, so the base the head is tested on always reads it (docs/tasks.md)
+                state_mean_layers=(residual_head.LAYER,) if args.family.key in residual_head.BASES else (),
             )
         engine = make(
             args.model,

@@ -164,7 +164,8 @@ def test_i1_examples_with_images_register_an_image_task():
     assert out["fingerprint"] == so.task_store.image_fingerprint
     gate = out["calibration"]["gate"]
     assert gate["folds"] == 5 and gate["n"] == 60 and set(gate) >= {"base", "calibrated", "passed", "reason", "rule"}
-    assert out["head"]["applied"] is False and "calibration only" in out["head"]["reason"]
+    assert out["head"]["applied"] is False and "no intent head" in out["head"]["reason"]
+    assert out["head_v2"]["applied"] is False and "Gemma 4 12B" in out["head_v2"]["reason"]  # a fake base
     assert eng.image_reads == 60  # each example read alone, with its images
     listed = client.get("/v1/tasks").json()
     assert [t["route"] for t in listed["tasks"] if t["id"] == "animals"] == [IMAGE_ROUTE]

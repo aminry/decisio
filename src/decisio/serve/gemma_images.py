@@ -43,6 +43,18 @@ IMAGE_TOKEN = "<|image|>"
 DEFAULT_MAX_IMAGES = 16
 
 
+def state_key(prefix_ids, picture_ids) -> bytes:
+    """The key of an image state's mean: the shared prefix's sent ids and its pictures' content ids
+    (`placed_images.image_id`), which together fix the expanded prefix the mean is read from."""
+    from hashlib import sha256
+
+    import numpy as np
+
+    h = sha256(np.asarray(list(prefix_ids), dtype="<i8").tobytes())
+    h.update("|".join(picture_ids).encode())
+    return h.digest()
+
+
 class GemmaImageRequests(BoxImageRequests, PlacedImageRequests):
     """Mixin for a LettersEngine on a Gemma 4 base: `answer(..., images=[...])` for a text that carries marks. Needs
     `self.tok` and the LettersEngine request-building attributes; the engine's `score_prompts` takes `row_mm`."""
@@ -76,6 +88,48 @@ class GemmaImageRequests(BoxImageRequests, PlacedImageRequests):
     def expanded_tokens(self, img) -> int:
         """One `<|image|>` placeholder becomes the begin token, the image's soft tokens and the end token."""
         return self.image_tokens(img)
+
+    def state_image_blocks(self, ids, n_sent, state_images) -> list[tuple[int, int]]:
+        """[(start, end)] of each of the state's image blocks in the engine's expanded prompt: from the begin-of-image
+        token to the end-of-image token, inclusive, for the placeholders in `ids[:n_sent]` (the shared prefix, as
+        `_prepare_images` returns it) and `state_images`, the state's pictures in order. The positions the residual
+        head's state mean of an image state is taken over (docs/tasks.md, "The residual head")."""
+        if self.placeholder_ids != [self.image_token_id]:
+            raise ValueError("the image blocks are located for a one-token placeholder (the Gemma 4 bases)")
+        out, extra = [], 0
+        for j, t in enumerate(ids[:n_sent]):
+            if t == self.image_token_id:
+                if len(out) == len(state_images):
+                    raise ValueError("the prefix has more image placeholders than the state has pictures")
+                e = self.expanded_tokens(state_images[len(out)])
+                out.append((j + extra, j + extra + e))
+                extra += e - 1
+        if len(out) != len(state_images):
+            raise ValueError("the prefix's image placeholders and the state's pictures differ")
+        return out
+
+    def image_state_row(self, state, images, questions, tag) -> dict:
+        """What a state-mean read of an image state needs, built as `answer` builds the request (the standalone prompt
+        of `questions`, the residual head's one question): the first row, the shared prefix's sent length, the state's
+        pictures and their content ids, the image blocks (`state_image_blocks`) and a key of the expanded prefix (its
+        sent ids and the pictures' ids), which equals for two requests whose prefixes the engine expands alike. The
+        caller holds the engine's lock."""
+        from decisio.serve.placed_images import image_id
+
+        rows, p_sent, _, state_found, _, _, _ = self._prepare_images(state, images, questions, tag)
+        if not state_found:
+            raise ValueError("the state carries no image")
+        pictures = [images[i - 1] for i in state_found]
+        ident = [image_id(img) for img in pictures]
+        ids = rows[0][0]
+        return {
+            "row": rows[0],
+            "prefix": p_sent,
+            "pictures": pictures,
+            "ids": ident,
+            "blocks": self.state_image_blocks(ids, p_sent, pictures),
+            "key": state_key(ids[:p_sent], ident),
+        }
 
 
 class GemmaImageLettersEngine(GemmaImageRequests, LettersEngine):

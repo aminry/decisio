@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import contextlib
 import time
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -49,9 +50,10 @@ from decisio.readout.letters import allowed_ids, is_grouped, label_log_softmax
 from decisio.serve import image_marks as marks
 from decisio.serve import mlx_vision
 from decisio.serve.engine_health import guarded
-from decisio.serve.gemma_images import DEFAULT_MAX_IMAGES, GemmaImageRequests
+from decisio.serve.gemma_images import DEFAULT_MAX_IMAGES, GemmaImageRequests, state_key
 from decisio.serve.mlx_engine import MLXLettersEngine, _cache_arrays, copy_cache
 from decisio.serve.mlx_vision import ImagesRefused  # noqa: F401  (the refusal, re-exported)
+from decisio.serve.placed_images import image_id
 
 BEGIN_IMAGE, END_IMAGE = "<|image>", "<image|>"
 BOX_REFUSED = (
@@ -78,6 +80,7 @@ class MLXGemmaImageLettersEngine(GemmaImageRequests, MLXLettersEngine):
         max_images=DEFAULT_MAX_IMAGES,
         random=None,
         vision_weights=None,
+        state_mean_layers=(),
         **kw,
     ):
         if image_budget not in marks.BUDGETS:
@@ -107,6 +110,11 @@ class MLXGemmaImageLettersEngine(GemmaImageRequests, MLXLettersEngine):
         if self._random is None:  # a tiny test model has a window of its own
             marks.check_budget_fits_window(image_budget, self.image_window)
         self._embed_scale = lm.embed_scale
+        n_layers = len(lm.layers)
+        self.state_mean_layers = tuple(sorted({int(x) for x in state_mean_layers}))
+        if any(not 1 <= x <= n_layers for x in self.state_mean_layers):
+            raise ValueError(f"state-mean layers {list(self.state_mean_layers)}: this model has layers 1 to {n_layers}")
+        self._state_means = OrderedDict()  # an image state's key (gemma_images.state_key) -> {layer: mean}
         self.warm_images(rounds=1)  # the first picture compiles the vision path: before the first request
 
     # ---- loading -------------------------------------------------------------------------------
@@ -298,10 +306,14 @@ class MLXGemmaImageLettersEngine(GemmaImageRequests, MLXLettersEngine):
             a = b
         return out
 
-    def _feed_images(self, ids, cache, images):
+    def _feed_images(self, ids, cache, images, sink=None):
         """Feed the expanded `ids` into `cache`; the final-norm hidden state at the last position. `images`: the PIL
-        pictures of the image blocks in `ids`, in order."""
+        pictures of the image blocks in `ids`, in order. `sink`: a list that gets, per chunk, the outputs of the
+        `state_mean_layers` (tap numbering: layer L is decoder layer L's output, mlx-vlm's `capture_layer_ids` L - 1),
+        in that order, or None."""
         import mlx.core as mx
+
+        capture = {"capture_layer_ids": [x - 1 for x in self.state_mean_layers]} if sink is not None else {}
 
         tid, h, used = self.image_token_id, None, 0
         for a, b in self._chunks(ids):
@@ -332,10 +344,17 @@ class MLXGemmaImageLettersEngine(GemmaImageRequests, MLXLettersEngine):
             used += len(runs)
             pieces.append(emb[:, at:])
             x = mx.concatenate(pieces, axis=1) if runs else emb
+            got = [] if sink is not None else None
             with self._vision_masks(cache, block) if runs else contextlib.nullcontext():
-                out = self._backbone(None, inputs_embeds=x, cache=cache)
+                out = self._backbone(
+                    None, inputs_embeds=x, cache=cache, **capture, **({"hidden_sink": got} if got is not None else {})
+                )
             h = out[0, -1]
-            mx.eval(h, *_cache_arrays(cache))
+            if got is not None:
+                if len(got) != len(self.state_mean_layers):
+                    raise RuntimeError(f"the model returned {len(got)} of {len(self.state_mean_layers)} layers")
+                sink.append(got)
+            mx.eval(h, *_cache_arrays(cache), *(got or ()))
         if used != len(images):
             raise ValueError("the prompt's image blocks and its pictures differ")
         return h
@@ -375,10 +394,72 @@ class MLXGemmaImageLettersEngine(GemmaImageRequests, MLXLettersEngine):
         hit = base is not None
         if not hit:
             base = self.model.make_cache()
-            self._feed_images(pre, base, state_images)
+            sink = [] if self.state_mean_layers and state_images else None
+            self._feed_images(pre, base, state_images, sink=sink)
+            if sink is not None:  # the state's mean comes out of the prefix's own forward: kept for the residual head
+                self._keep_state_mean(
+                    state_key(rows[0][0][:prefix], [image_id(i) for i in state_images]),
+                    self._block_means(sink, pre, self.state_image_blocks(rows[0][0], prefix, state_images)),
+                )
             if cache is not None:
                 cache.put(pre, base, 0, salt=salt)
         return base, (time.perf_counter() - t0) * 1000, hit, pre
+
+    # ---- the residual head's state mean ----------------------------------------------------------------------------
+
+    STATE_MEANS_KEPT = 4096
+
+    def _keep_state_mean(self, key, means):
+        self._state_means[key] = means
+        self._state_means.move_to_end(key)
+        while len(self._state_means) > self.STATE_MEANS_KEPT:
+            self._state_means.popitem(last=False)
+
+    def _block_means(self, sink, pre, blocks):
+        """{layer: mean over the image blocks' positions} (float32 numpy) from a cold feed's captured outputs."""
+        mx = self._mx
+        for a, b in blocks:
+            if pre[a] != self.boi or pre[b - 1] != self.eoi:
+                raise RuntimeError(f"the image block [{a}, {b}) is not a begin-to-end image block of the prompt")
+        at = mx.array(np.concatenate([np.arange(a, b) for a, b in blocks]))
+        out = {}
+        for j, layer in enumerate(self.state_mean_layers):
+            h = mx.concatenate([chunk[j] for chunk in sink], axis=1)[0]
+            if h.shape[0] != len(pre):
+                raise RuntimeError(f"layer {layer} returned {h.shape[0]} positions of a {len(pre)}-token prefix")
+            m = h[at].astype(mx.float32).mean(axis=0)
+            mx.eval(m)
+            out[layer] = np.array(m, dtype=np.float32)
+        return out
+
+    def image_state_mean_read(self, state, questions, images, tag):
+        """{layer: mean state over the state's image blocks} (float32) for an image state asked about by `questions`
+        (the residual head's standalone prompt): kept when the request's own read fed the same prefix cold, else read
+        by feeding the prefix from an empty cache, with the layers captured. As `TapHidden.image_state_mean_read` on
+        the vLLM path; {"error": why} when it cannot be read."""
+        if not self.state_mean_layers:
+            return {"error": "this engine reads no state-mean layers"}
+        with self._lock:
+            try:
+                got = self.image_state_row(state, images, questions, tag)
+            except ValueError as e:
+                return {"error": str(e)}
+            kept = self._state_means.get(got["key"])
+            if kept is not None:
+                self._state_means.move_to_end(got["key"])
+                return kept
+            pictures = got["pictures"]
+            pre = self._expand(got["row"][0][: got["prefix"]], [self._count(i) for i in pictures])
+            sink = []
+
+            def read():
+                self._feed_images(pre, self.model.make_cache(), pictures, sink=sink)
+                return self._block_means(sink, pre, got["blocks"])
+
+            means = guarded(self, read)
+            self._mx.clear_cache()
+            self._keep_state_mean(got["key"], means)
+            return means
 
     def _score_images(self, rows, prefix, row_images, state_n, state_ids=None):
         """[(label log-probabilities float64, hidden state float32)] per row, the prompts' expanded lengths, the

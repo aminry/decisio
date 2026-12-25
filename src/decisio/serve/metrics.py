@@ -154,6 +154,10 @@ class Monitoring:
         self.teach = self.counter("teach_answers", ["route", "calibration"])
         # task registrations by route and by what the calibration decided ("applied", "gate_kept_base", "not_applied")
         self.teach_registrations = self.counter("teach_registrations", ["route", "calibration"])
+        # answers served with a task's residual head (decisio.readout.residual_head), and registrations by whether the
+        # head was kept ("true") or not ("false"), by route
+        self.teach_head = self.counter("teach_residual_head_answers", ["route"])
+        self.teach_head_registrations = self.counter("teach_residual_head_registrations", ["route", "applied"])
         self.certificates = self.counter("certificate_answers", ["certified", "reason"])
         self.adapters = self.counter("adapter_answers", ["adapter"])
         self.tokens = self.counter("prompt_tokens")
@@ -354,9 +358,13 @@ class Monitoring:
             for outcome, count in (teach.get("calibration") or {}).items():
                 if count and outcome in TEACH_OUTCOMES and teach.get("route") in ROUTES:
                     self.teach.labels(teach["route"], outcome).inc(count)
+            if teach.get("route") in ROUTES and teach.get("residual_head"):
+                self.teach_head.labels(teach["route"]).inc(int(teach["residual_head"]))
             reg = data.get("teach_registration") or {}
             if status < 400 and reg.get("route") in ROUTES and reg.get("calibration") in TEACH_OUTCOMES:
                 self.teach_registrations.labels(reg["route"], reg["calibration"]).inc()
+                if "residual_head" in reg:
+                    self.teach_head_registrations.labels(reg["route"], str(bool(reg["residual_head"])).lower()).inc()
             for reason, count in data.get("certificates", {}).items():
                 self.certificates.labels(str(reason == "certified").lower(), reason).inc(count)
             if data.get("adapter"):
@@ -404,7 +412,13 @@ def answer_metadata(timing, out, kinds, image_count, image_load_seconds):
         "questions": dict(Counts(k for k in kinds if isinstance(k, str) and k in KINDS)),
         "features": {k: v for k, v in features.items() if v},
         **(
-            {"teach": {"route": timing["teach"]["route"], "calibration": dict(timing["teach"]["calibration"])}}
+            {
+                "teach": {
+                    "route": timing["teach"]["route"],
+                    "calibration": dict(timing["teach"]["calibration"]),
+                    "residual_head": int(timing["teach"].get("residual_head") or 0),
+                }
+            }
             if isinstance(timing.get("teach"), dict) and timing["teach"].get("calibration")
             else {}
         ),

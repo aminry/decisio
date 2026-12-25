@@ -81,7 +81,8 @@ def head_v2_applies(task) -> bool:
     (`applied`), for a question type it is fitted for, and that the intent head does not replace. A record without one
     (a task stored before it existed) has none: it serves as it did."""
     rec = task.get("head_v2") or {}
-    return bool(rec.get("applied")) and task.get("type") == "choice" and not head_applies(task)
+    types = IMAGE_HEAD_V2_TYPES if route_of(task) == IMAGE_ROUTE else ("choice",)
+    return bool(rec.get("applied")) and task.get("type") in types and not head_applies(task)
 
 
 def check_table_settings(rec: dict, what: str) -> None:
@@ -151,7 +152,10 @@ IMAGE_TASK_BASE_KEYS = (
     "qwen3.8-27b",
 )
 IMAGE_TASK_BASES = "a Gemma 4 base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B with --images on"
-IMAGE_HEAD_REASON = "an image task gets calibration only: the intent head and the residual head read text requests"
+IMAGE_HEAD_REASON = "an image task has no intent head: it reads text requests (the residual head can apply)"
+# the image tasks the residual head serves when it can be read: yes/no as well as the choice tasks a text task's head
+# serves (measured on images, docs/tasks.md "The residual head"); a two-option choice and letter-choice options are out
+IMAGE_HEAD_V2_TYPES = ("choice", "noul")
 IMAGE_REVIEW_REASON = "label review is not available for image tasks: it was measured on text tasks"
 
 
@@ -470,6 +474,14 @@ def head_v2_reason(q, options, head) -> str | None:
     return None
 
 
+def image_head_v2_reason(q, options, head) -> str | None:
+    """`head_v2_reason` for an image task: a yes/no question is in scope as well (measured on images, not on text);
+    a choice question follows the text rule (three or more options with contents of their own)."""
+    if q.type == "noul":
+        return None
+    return head_v2_reason(q, options, head)
+
+
 def head_v2_base(probs, prior, temperature) -> np.ndarray:
     """The distributions a task serves without the residual head, for its examples' plain readouts `probs`: its
     calibration where it is applied, else the question's temperature."""
@@ -483,13 +495,27 @@ def head_v2_base(probs, prior, temperature) -> np.ndarray:
 
 
 def fit_head_v2(
-    q0, options, labels, pairs, probs, prior, temperature, head, n_request, state_fn, scope, fingerprint="", task_id=""
+    q0,
+    options,
+    labels,
+    pairs,
+    probs,
+    prior,
+    temperature,
+    head,
+    n_request,
+    state_fn,
+    scope,
+    fingerprint="",
+    task_id="",
+    reason_fn=None,
 ):
     """(record, state means) of a registration's residual head: fitted for a choice question in scope, whose intent head
     does not serve, from more than `residual_head.WEIGHT_FLOOR` labelled examples; otherwise a record that is not
-    applied and says why. The state means are the examples' (None when they were not read)."""
+    applied and says why. The state means are the examples' (None when they were not read). `reason_fn`: the scope
+    rule (`head_v2_reason`, or an image task's `image_head_v2_reason`)."""
     base = {"fingerprint": fingerprint, "task_id": task_id, "K": len(options)}
-    why = scope or head_v2_reason(q0, options, head)
+    why = scope or (reason_fn or head_v2_reason)(q0, options, head)
     if why is None and state_fn is None:
         why = "this server reads no state mean (the residual head's input)"
     if why is not None:

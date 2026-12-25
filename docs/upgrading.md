@@ -8,6 +8,15 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## Unreleased: the residual head on image tasks
+
+- On Gemma 4 12B with `--images on`, an image task registered from more than 50 labelled examples can now get a residual head, as a text task can: for choice questions of 3 or more options and, on images only, yes/no questions (`docs/tasks.md`, "On image tasks").
+  Cross-validation keeps it only where it helps, and its record (`head_v2`) says why when it does not.
+- On vLLM it needs the same engine setting as the text head: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`; on a Mac it needs nothing.
+- Image tasks registered before serve exactly as they did, with no head, until they are registered again.
+- Text tasks are unchanged: a text yes/no task still gets no residual head.
+- Two counters are added: `decisio_teach_residual_head_answers_total` and `decisio_teach_residual_head_registrations_total` (`docs/monitoring.md`).
+
 ## Unreleased: qwen3.8-27b from its decisio repository
 
 - `--base qwen3.8-27b` with no checkpoint named now downloads `tachara-ai/decisio-qwen3.8-27b` at the revision this release pins, instead of `Qwen/Qwen3.8-27B-FP8`.
