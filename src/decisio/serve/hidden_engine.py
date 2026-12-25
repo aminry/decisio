@@ -31,6 +31,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from decisio.serve import layout
+from decisio.serve.combine import MAX_REQUESTS, Combiner, reads_serial
 from decisio.serve.engine_health import guarded
 from decisio.serve.vllm_engine import ContextRegistrations, LettersEngine
 
@@ -352,6 +354,7 @@ class SingleEngineHidden(HiddenReadout):
 class StateSpan(NamedTuple):
     digest: bytes
     start: int
+    batched: bool
 
 
 class TapHidden(HiddenReadout):
@@ -386,6 +389,9 @@ class TapHidden(HiddenReadout):
         self._state_means = OrderedDict()
         self._state_mean_requests = OrderedDict()
         self._state_means_lock = threading.Lock()
+        self._state_mean_combiner = Combiner(self, getattr(engine, "batch_max_requests", MAX_REQUESTS))
+        self.state_mean_batch_fallbacks = 0
+        self.state_mean_batch_last_error = None
         self._state_mean_slots = {layer: self.layers.index(layer) for layer in self.state_mean_layers}
         self.mode = "hidden (serving engine, tap in the same request)"
         self.reader = "tap"  # stored with every head fitted on this reader's reads (SystemOne.head_stale)
@@ -433,14 +439,14 @@ class TapHidden(HiddenReadout):
                 while len(self._state_mean_requests) > self.STATE_MEANS_KEPT:
                     self._state_mean_requests.popitem(last=False)
 
-    def _state_span(self, ids, labels, shared, state):
+    def _state_span(self, ids, labels, shared, state, *, batched=False):
         from hashlib import sha256
 
         from decisio.readout.state_span import state_span, state_text_of
 
         start, end = state_span(self.tok, ids, state_text_of(state), within=shared, occurrence="last")
         prefix = ids[:end]
-        key = StateSpan(sha256(np.asarray(prefix, dtype="<i8").tobytes()).digest(), start)
+        key = StateSpan(sha256(np.asarray(prefix, dtype="<i8").tobytes()).digest(), start, batched)
         return key, (list(prefix), labels)
 
     def _read_state_span(self, span, row):
@@ -472,6 +478,63 @@ class TapHidden(HiddenReadout):
         self._keep_state_mean(span, means, request)
         return means
 
+    def _combined_call(self, waiting):
+        """Read the waiting requests on the combiner thread under the engine lock."""
+        from decisio.readout.state_span import StateSpanError
+
+        out, missing, requests = {}, {}, {}
+        with layout.using(waiting[0].layout):
+            for w in waiting:
+                ((state, questions, request),) = w.requests
+                got = self._kept_state_mean(request=request)
+                if got is not None:
+                    out[w] = got
+                    continue
+                rows, shared = self._prepare_separate(state, questions)
+                try:
+                    span, row = self._state_span(*rows[0], shared, state, batched=True)
+                except StateSpanError as e:
+                    out[w] = {"error": str(e)}
+                    continue
+                got = self._kept_state_mean(span)
+                if got is not None:
+                    self._keep_state_mean(span, got, request)
+                    out[w] = got
+                else:
+                    missing.setdefault(span, row)
+                    requests[w] = (span, request)
+        if missing:
+            means = self._read_state_span_batch(missing)
+            for w, (span, request) in requests.items():
+                out[w] = means[span]
+                self._keep_state_mean(span, out[w], request)
+        return [out[w] for w in waiting]
+
+    def _read_state_span_batch(self, missing):
+        from uuid import uuid4
+
+        from decisio.vllm_plugin import tap
+
+        if len(missing) > 1:
+            names = {span: uuid4().hex for span in missing}
+            spans = {names[span]: (span.start, row[0]) for span, row in missing.items()}
+            with tap.SpanBatch(spans, self._state_mean_slots) as batch:
+                self.engine.score_prompts(
+                    list(missing.values()),
+                    skip_cache=True,
+                    cache_salt=tap.STATE_MEAN_SALT,
+                    extra_args=[{tap.SPAN_KEY: name} for name in names.values()],
+                )
+                try:
+                    means = batch.means()
+                except tap.SpanError as e:
+                    # A runner that cannot report every token can still read each state on its own.
+                    self.state_mean_batch_fallbacks += 1
+                    self.state_mean_batch_last_error = str(e)
+                else:
+                    return {span: means[name] for span, name in names.items()}
+        return {span: self._read_state_span(span, row) for span, row in missing.items()}
+
     def state_mean_read(self, state, questions, *, prepared=None):
         """{layer: mean state over the state's tokens} (float32) for a state asked about by `questions`, without a
         readout request: the span read alone (`state_means`, kept per state, so a state read before costs nothing). A
@@ -487,11 +550,18 @@ class TapHidden(HiddenReadout):
         # The same rendered prompt request maps to the same token span. Keep the layout and the context boundary
         # here too: either can change the span and its padding even when the state text itself matches.
         fmt = getattr(self.engine, "fmt", None)
+        batched = (
+            getattr(self.engine, "concurrency", None) == "batched"
+            and self.state_mean_cache == "isolated"
+            and not reads_serial()
+        )
         encoded = json.dumps((fmt_state(state), getattr(state, "context", None), questions)).encode()
-        request = (fmt, sha256(encoded).digest())
+        request = (fmt, sha256(encoded).digest(), batched)
         got = self._kept_state_mean(request=request)
         if got is not None:
             return got
+        if batched:
+            return self._state_mean_combiner.submit([(state, questions, request)], None, None, layout=fmt.layout)
         if prepared is not None:
             rows, shared = prepared
             try:
@@ -578,7 +648,15 @@ class TapHidden(HiddenReadout):
             "mode": self.mode,
             "layers": list(self.layers),
             "state_mean_layers": list(self.state_mean_layers),
-            **({"state_mean_cache": self.state_mean_cache} if self.state_mean_layers else {}),
+            **(
+                {
+                    "state_mean_cache": self.state_mean_cache,
+                    "state_mean_batch_fallbacks": self.state_mean_batch_fallbacks,
+                    "state_mean_batch_last_error": self.state_mean_batch_last_error,
+                }
+                if self.state_mean_layers
+                else {}
+            ),
             "label_logprobs": "engine",
             "requests_per_question": 1,
             "reader": "tap",
