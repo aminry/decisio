@@ -19,6 +19,8 @@ from decisio import __version__
 BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 15, 30, 60)
 STAGES = frozenset("prepare wait warm questions engine readout task head context think calculator box".split())
 KINDS = frozenset(("noul", "choice", "score", "box"))
+ROUTES = frozenset(("text", "image"))
+TEACH_OUTCOMES = frozenset(("applied", "gate_kept_base", "not_applied"))
 REASONS = frozenset(
     "below_threshold nothing_certified serving_stack_changed traffic_changed state_truncated "
     "header_limited orders_changed think_mode_changed concurrency_changed layout_mismatch "
@@ -148,6 +150,10 @@ class Monitoring:
         self.errors = self.counter("errors", ["reason"])
         self.questions = self.counter("questions", ["type"])
         self.features = self.counter("feature_answers", ["feature"])
+        # answers through a registered task, by route (text or image) and calibration outcome (`teach_outcomes`)
+        self.teach = self.counter("teach_answers", ["route", "calibration"])
+        # task registrations by route and by what the calibration decided ("applied", "gate_kept_base", "not_applied")
+        self.teach_registrations = self.counter("teach_registrations", ["route", "calibration"])
         self.certificates = self.counter("certificate_answers", ["certified", "reason"])
         self.adapters = self.counter("adapter_answers", ["adapter"])
         self.tokens = self.counter("prompt_tokens")
@@ -344,6 +350,13 @@ class Monitoring:
             for feature, count in features.items():
                 if count:
                     self.features.labels(feature).inc(count)
+            teach = data.get("teach") or {}
+            for outcome, count in (teach.get("calibration") or {}).items():
+                if count and outcome in TEACH_OUTCOMES and teach.get("route") in ROUTES:
+                    self.teach.labels(teach["route"], outcome).inc(count)
+            reg = data.get("teach_registration") or {}
+            if status < 400 and reg.get("route") in ROUTES and reg.get("calibration") in TEACH_OUTCOMES:
+                self.teach_registrations.labels(reg["route"], reg["calibration"]).inc()
             for reason, count in data.get("certificates", {}).items():
                 self.certificates.labels(str(reason == "certified").lower(), reason).inc(count)
             if data.get("adapter"):
@@ -390,6 +403,11 @@ def answer_metadata(timing, out, kinds, image_count, image_load_seconds):
         "route": timing["route"],
         "questions": dict(Counts(k for k in kinds if isinstance(k, str) and k in KINDS)),
         "features": {k: v for k, v in features.items() if v},
+        **(
+            {"teach": {"route": timing["teach"]["route"], "calibration": dict(timing["teach"]["calibration"])}}
+            if isinstance(timing.get("teach"), dict) and timing["teach"].get("calibration")
+            else {}
+        ),
         "certificates": dict(certificates),
         "stages": {k: v / 1000 for k, v in timing.get("stages", {}).items() if k in STAGES},
         "prompt_tokens": max(0, timing.get("prompt_tokens_total", timing.get("prompt_tokens_mean", 0) * len(kinds))),

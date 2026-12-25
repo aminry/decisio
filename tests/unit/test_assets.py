@@ -316,9 +316,10 @@ def test_a9_task_examples_carry_assets_only_where_images_are_served():
     r = c.post("/v1/abstention/tasks", json=body)
     assert r.status_code == 200, r.text
     assert img.calls and all(len(call["images"]) == 1 for call in img.calls) and text.calls == []
-    # a calibration or head task is fitted on text: an example with assets is refused, not answered without its image
+    # an image task is served by a base that reads images itself (--images on): on the --image-model route an example
+    # with assets is refused, not answered without its image
     r = c.post("/v1/tasks", json={"id": "t", "examples": ex[:1]})
-    assert r.status_code == 422 and "text requests only" in r.text
+    assert r.status_code == 422 and "--images on" in r.text and img.calls and text.calls == []
 
 
 def test_a10_no_image_engine():
