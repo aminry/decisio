@@ -24,6 +24,7 @@ H7  the reader's state-span mean: the state's text at its last occurrence in the
 
 import os
 import sys
+import threading
 import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -465,3 +466,116 @@ def test_prepared_answer_row_matches_standalone_with_context_and_calculator(layo
         standalone = eng._prepare_separate(state, [question])
     assert prepared == standalone
     assert prepared.context == standalone.context
+
+
+@pytest.mark.parametrize("source", ["prefill", "answer"])
+def test_cold_answer_captures_the_state_mean_without_an_extra_read(source):
+    from transformers import AutoTokenizer
+
+    from decisio.serve.hidden_engine import TapHidden
+    from decisio.vllm_plugin import tap
+
+    tok = AutoTokenizer.from_pretrained(os.environ.get("DECISIO_STAND_IN_MODEL", "Qwen/Qwen3-0.6B-Base"))
+    state = "The parcel arrived three days late."
+    shared = state + "\n\n"
+    engine = _SpanEngine(tok, shared + "Which issue?", shared, np.zeros((1, 3 * D), dtype=np.float32))
+    reader = TapHidden(engine, layers=LAYERS, state_mean_layers=(5,), state_mean_from_answer=True)
+    question = {"instructions": "Which issue?", "options": ["a", "b"]}
+    prepared = engine._prepare_separate(state, [question])
+    capture = reader.answer_state_mean_capture(state, question)
+
+    with engine._lock:
+        assert capture.prepare(prepared)
+        positions = torch.arange(len(engine.ids))
+        with capture.forward(source):
+            tap.span_add(_rows_at(positions.numpy(), 2), positions, D, input_ids=torch.tensor(engine.ids))
+    assert not engine.span_reads
+    assert capture.means is not None
+    assert reader.answer_state_mean_capture(state, question).means is capture.means
+    # A captured answer mean is not a cached result for registration or certification.
+    reference = reader.state_mean_read(state, [question], prepared=prepared)
+    assert len(engine.span_reads) == 1
+    np.testing.assert_array_equal(capture.means[5], reference[5])
+
+
+@pytest.mark.parametrize("failure", ["partial", "wrong_tokens"])
+def test_unverified_answer_span_leaves_the_isolated_fallback_available(failure):
+    from transformers import AutoTokenizer
+
+    from decisio.serve.hidden_engine import TapHidden
+    from decisio.vllm_plugin import tap
+
+    tok = AutoTokenizer.from_pretrained(os.environ.get("DECISIO_STAND_IN_MODEL", "Qwen/Qwen3-0.6B-Base"))
+    state = "The parcel arrived three days late."
+    shared = state + "\n\n"
+    engine = _SpanEngine(tok, shared + "Which issue?", shared, np.zeros((1, 3 * D), dtype=np.float32))
+    reader = TapHidden(engine, layers=LAYERS, state_mean_layers=(5,), state_mean_from_answer=True)
+    question = {"instructions": "Which issue?", "options": ["a", "b"]}
+    prepared = engine._prepare_separate(state, [question])
+    capture = reader.answer_state_mean_capture(state, question)
+
+    with engine._lock:
+        assert capture.prepare(prepared)
+        with capture.forward("answer"):
+            start = 2 if failure == "partial" else 0
+            positions = torch.arange(start, len(engine.ids))
+            input_ids = torch.tensor(engine.ids[start:])
+            if failure == "wrong_tokens":
+                input_ids += 1
+            tap.span_add(_rows_at(positions.numpy(), 2), positions, D, input_ids=input_ids)
+    assert capture.means is None
+    assert reader.answer_state_mean_capture(state, question).means is None
+    assert 5 in reader.state_mean_read(state, [question], prepared=prepared)
+    assert len(engine.span_reads) == 1
+
+
+@pytest.mark.parametrize("boundary", ["before", "off"])
+def test_answer_wiring_uses_the_existing_generate_calls(boundary):
+    import importlib
+
+    from test_standin_head import Text
+    from transformers import AutoTokenizer
+
+    from decisio.serve.hidden_engine import TapHidden
+    from decisio.serve.vllm_engine import LettersEngine
+
+    class LLM:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, prompts, params, **kwargs):
+            self.calls += 1
+            (prompt,) = prompts
+            positions = torch.arange(len(prompt.prompt_token_ids))
+            tap.span_add(_rows_at(positions.numpy(), 2), positions, D, input_ids=torch.tensor(prompt.prompt_token_ids))
+            sp = params[0] if isinstance(params, list) else params
+            scores = {i: types.SimpleNamespace(logprob=-1.) for i in getattr(sp, "allowed_token_ids", [])}
+            output = types.SimpleNamespace(logprobs=[scores])
+            return [
+                types.SimpleNamespace(num_cached_tokens=0, prompt_token_ids=prompt.prompt_token_ids, outputs=[output])
+            ]
+
+    tok = AutoTokenizer.from_pretrained(os.environ.get("DECISIO_STAND_IN_MODEL", "Qwen/Qwen3-0.6B-Base"))
+    with stub_vllm(with_models=False):
+        tap = importlib.import_module("decisio.vllm_plugin.tap")
+        engine = Text(tok, pad_unit=None)
+        engine.mode, engine.register_boundary = "separate", boundary
+        engine.family = types.SimpleNamespace(register_state_boundary=True)
+        engine.llm, engine._lock = LLM(), threading.Lock()
+        engine.cache_hit_unit, engine.adapters = 16, {}
+        engine.bind_stream = lambda: None
+        reader = TapHidden(engine, layers=LAYERS, state_mean_layers=(5,), state_mean_from_answer=True)
+        state = ("The parcel arrived late. " * 20).strip()
+        question = {"kind": "choice", "instructions": "Which issue?", "options": ["billing", "shipping"]}
+        assert engine._answer_separate.__func__ is LettersEngine._answer_separate
+        capture = reader.answer_state_mean_capture(state, question)
+        p, _, prepared = engine.answer_with_prepared(state, question, state_mean_capture=capture)
+        assert p[0].shape == (2,)
+        assert 5 in capture.means
+        count = 2 if boundary == "before" else 1
+        assert engine.llm.calls == count
+        source = "prefill" if boundary == "before" else "answer"
+        assert reader.facts()["state_mean_answer_reads"] == {source: 1}
+        got = reader.state_mean_read(state, [question], prepared=prepared)
+        assert engine.llm.calls == count + 1
+        np.testing.assert_array_equal(capture.means[5], got[5])

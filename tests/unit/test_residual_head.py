@@ -671,3 +671,35 @@ def test_r11_certification_from_traffic_labels_never_reads_the_head():
     x = Tap.vec(state["message"]).astype(np.float32).astype(np.float64)
     want = RH.apply_residual_head(served_base(so, task, state, question3()), x, task["head_v2"], task["options"])
     assert np.allclose([low["probabilities"][k] for k in task["options"]], want, atol=1e-6)
+
+
+def test_r10_applies_the_captured_mean_without_requesting_an_isolated_read():
+    class Capture:
+        def layer_or_fallback(self, layer):
+            assert layer == 36
+            return Tap.vec("2:0.8:900").astype(np.float32)
+
+    reader = Tap()
+    client, so = fleet(tap=reader)
+    assert post_task(client, {"id": "routing", "examples": labelled(120)}).status_code == 200
+    task = so.task_store.by_id("routing")
+    assert task["head_v2"]["applied"]
+    capture = Capture()
+    reader.answer_state_mean_capture = lambda state, question, adapter: capture
+
+    def ready(state, question, adapter, *, state_mean_capture=None):
+        assert state_mean_capture is capture
+        probs, info = so.engine.answer(state, [question], adapter)
+        return probs, info, None
+
+    so.engine.answer_with_prepared = ready
+    reader.reads.clear()
+    out = client.post("/v1/systemone", json=wire("2:0.8:900"))
+    state = {"message": "2:0.8:900"}
+    reference = RH.apply_residual_head(
+        served_base(so, task, state, question3()), capture.layer_or_fallback(36), task["head_v2"], task["options"]
+    )
+    assert out.status_code == 200
+    probs = out.json()["answers"]["q1"]["probabilities"]
+    np.testing.assert_array_equal([probs[k] for k in task["options"]], reference)
+    assert reader.reads == []
