@@ -129,8 +129,9 @@ OVER_LIMIT_TOKENS_MIN, OVER_LIMIT_TOKENS_MAX = (
     1024,
     1_000_000,
 )  # defaults.over_limit_tokens: the ceiling a state is cut to
-LICENSE = "apache-2.0"  # Qwen3.6 and Gemma 4
+LICENSE = "apache-2.0"  # Qwen3.6, Qwen3.8 and Gemma 4
 QWEN = "qwen3.6-35b-a3b"
+QWEN38 = "qwen3.8-27b"
 
 # the sections of the file that are the profile; the others describe the repository
 PROFILE_KEYS = ("model_types", "moe", "classes", "prompt", "readout", "temperatures", "serving", "engine")
@@ -145,6 +146,8 @@ REPOSITORIES = {
     # `--base tachara-ai/decisio-gemma-4-12b-fp8` once its revision is pinned (the bare key quantizes on load)
     "gemma-4-12b-fp8": "tachara-ai/decisio-gemma-4-12b-fp8",
     QWEN: "tachara-ai/decisio-qwen3.6-35b-a3b",
+    # a byte-for-byte copy of Qwen's own FP8 checkpoint, the tensors every qwen3.8-27b figure was measured on
+    QWEN38: "tachara-ai/decisio-qwen3.8-27b",
 }
 # the repositories were made under aminry/ for 0.10.0 and moved to tachara-ai/ (Tachara AI Lab) for 0.11.0; the Hub
 # redirects the old names, and a server given one serves the repository under its new name, at the new pin
@@ -172,6 +175,9 @@ PINNED_REVISIONS: dict[str, str] = {
     # uploaded private 2026-10-21 after the card checks (identity of the engine's FP8 tensors and a served read, on an
     # RTX 5090), every file read back by sha256; made for 0.24.0
     "tachara-ai/decisio-gemma-4-12b-fp8": "eed25b6fab0d4903392536230c8837b6a0dcfa77",
+    # Qwen/Qwen3.8-27B-FP8 at c3a462cc byte for byte (every source file's sha256 or git blob id equals the Hub's), with
+    # decision_config.json exported for 0.65.0; uploaded 2026-12-24, every file read back by sha256
+    "tachara-ai/decisio-qwen3.8-27b": "69e29445e99c6246829cc8358d434cafda54ed8e",
 }
 # the tuned 31B, Decisio 31B (`Decisio-31b-tuned-v1`): an FP8 repository for vLLM and a 6-bit MLX repository for a Mac,
 # each in the calibrated and the commit flavor; pinned below at commits whose every file was read back by sha256
@@ -195,9 +201,11 @@ TUNED_REVISIONS: dict[str, str] = {
 }
 # the bases whose own key is served from a decisio repository rather than from the source's weights, once that
 # repository's revision is pinned: the 31B's FP8 checkpoint saves quantizing Google's bf16 weights at every start
-# (2026-10-07; the others are byte-for-byte copies and keep their sources). `--model google/gemma-4-31B-it`
-# serves Google's weights, quantized on load, as before.
-DEFAULT_SOURCES = {"gemma-4-31b": REPOSITORIES["gemma-4-31b"]}
+# (2026-10-07), and qwen3.8-27b is served from decisio's byte-for-byte copy of Qwen's FP8 checkpoint (2026-12-24; the
+# other copies keep their sources). `--model google/gemma-4-31B-it` serves Google's weights, quantized on load, and
+# `--model Qwen/Qwen3.8-27B-FP8` Qwen's own repository, as before; tasks are named for the source, so a task fitted on
+# either serves on both.
+DEFAULT_SOURCES = {"gemma-4-31b": REPOSITORIES["gemma-4-31b"], QWEN38: REPOSITORIES[QWEN38]}
 
 
 def default_source(base: str) -> str | None:
@@ -235,7 +243,7 @@ def weights_of(base: str, quantization: str | None = None) -> dict:
             ),
             "quantized_on_load": False,
         }
-    if base == QWEN:
+    if base in (QWEN, QWEN38):
         return {
             "modified": False,
             "dtype": "fp8_e4m3",

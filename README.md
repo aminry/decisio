@@ -108,7 +108,7 @@ The training data is not disclosed.
 python -m decisio.serve.vllm_engine --base tachara-ai/Decisio-31b-tuned-v1-fp8-calibrated --images on
 ```
 
-The untrained bases are one flag away, with the same routes and features: `--base gemma-4-31b` (the default, FP8, the most accurate base), `--base gemma-4-12b`, `--base qwen3.6-35b-a3b`, and the small `--base qwen3.5-4b` ([choosing a base](docs/overview.md#choosing-a-base)).
+The untrained bases are one flag away, with the same routes and features: `--base gemma-4-31b` (the default, FP8, the most accurate base), `--base gemma-4-12b`, `--base qwen3.6-35b-a3b`, `--base qwen3.8-27b` (for images, decisio's copy of Qwen's FP8 weights), and the small `--base qwen3.5-4b` ([choosing a base](docs/overview.md#choosing-a-base)).
 
 ## Run it
 

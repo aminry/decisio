@@ -43,12 +43,15 @@ FINGERPRINTS = {
     "gemma-4-12b": '{"base": "gemma-4-12b", "desnake_labels": true, "hide_index_keys": true, "model": "gemma-4-12B-it", "pad_to": "none", "pad_where": "front", "prompt_format": {"slot": "template", "system_prompt": true, "tail": "spaced", "variants": "summed"}, "served_name": "decisio-gemma-4-12b-it-letters"}',  # noqa: E501
     "gemma-4-12b-fp8": '{"base": "gemma-4-12b-fp8", "desnake_labels": true, "hide_index_keys": true, "model": "gemma-4-12B-it", "pad_to": "none", "pad_where": "front", "prompt_format": {"slot": "template", "system_prompt": true, "tail": "spaced", "variants": "summed"}, "served_name": "decisio-gemma-4-12b-it-fp8-letters"}',  # noqa: E501
     "gemma-4-31b": '{"base": "gemma-4-31b", "desnake_labels": true, "hide_index_keys": true, "model": "gemma-4-31B-it", "pad_to": "none", "pad_where": "front", "prompt_format": {"slot": "template", "system_prompt": true, "tail": "spaced", "variants": "summed"}, "served_name": "decisio-gemma-4-31b-it-letters"}',  # noqa: E501
+    # decisio 0.65.0's, the release that added the base: named for Qwen's checkpoint, which the repository copies
+    "qwen3.8-27b": '{"base": "qwen3.8-27b", "desnake_labels": true, "hide_index_keys": true, "model": "Qwen3.8-27B-FP8", "pad_to": "none", "pad_where": "front", "prompt_format": {"slot": "template", "system_prompt": true, "tail": "spaced", "variants": "summed"}, "served_name": "decisio-qwen3.8-27b-letters"}',  # noqa: E501
 }
 MODEL_TYPE = {
     "qwen3.6-35b-a3b": "qwen3_5_moe",
     "gemma-4-12b": "gemma4_unified",
     "gemma-4-12b-fp8": "gemma4_unified",
     "gemma-4-31b": "gemma4",
+    "qwen3.8-27b": "qwen3_5",
 }
 
 
@@ -61,6 +64,8 @@ def repo_dir(tmp_path, base, mutate=None, name="repo"):
         mutate(config)
     (d / hub.FILE).write_text(json.dumps(config))
     cfg = {"model_type": MODEL_TYPE[base]}
+    if BASES[base].hidden_size:  # one size of a model type is served (qwen3.8-27b beside qwen3.5-9b)
+        cfg["hidden_size"] = BASES[base].hidden_size
     if BASES[base].precision == "fp8":  # the 12B's FP8 repository holds `hub_fp8 convert`'s checkpoint, which says so
         cfg["quantization_config"] = {
             "quant_method": "compressed-tensors",
@@ -139,6 +144,8 @@ def test_t1_the_weights_of_each_repository():
     assert "nothing was trained" in w["gemma-4-31b"]["method"]
     assert not w["gemma-4-12b"]["modified"] and w["gemma-4-12b"]["dtype"] == "bfloat16"
     assert not w[hub.QWEN]["modified"] and w[hub.QWEN]["quantization"] == "fp8"
+    # Qwen's own FP8 checkpoint, copied byte for byte: the tensors the base's figures were measured on
+    assert w[hub.QWEN38] == w[hub.QWEN]
     assert all(not v["quantized_on_load"] for v in w.values())  # a stored checkpoint is not quantized again
     assert hub.weights_of("gemma-4-31b", "fp8")["quantization"] == "fp8"  # the identity gate's fallback format
 

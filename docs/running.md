@@ -143,8 +143,11 @@ uv run python -m decisio.serve.vllm_engine --base tachara-ai/decisio-gemma-4-31b
 - The Gemma 4 31B repository holds FP8 weights, made from Google's bf16 ones by `python -m decisio.hub_fp8 convert` exactly as the server quantizes them on load: one scale per fused layer, `float32(amax) / 448`, the weight times the fp32 reciprocal of the scale, round to nearest even.
   The conversion also runs vLLM's loader step (its requantization is the same code in 0.30.0 and 0.31.0; the identity gate has been run on a card with 0.30.0 only) (it requantizes a layer's shards with the largest of their scales, through float16) and reports how many weights loading would change; zero means the loaded tensors equal the ones made on load.
   `tests/gpu/fp8_fingerprints.py` reads the FP8 weights an engine holds, and `python -m decisio.hub_fp8 expected|compare` predict and compare them.
-- The three repositories are public on the Hub, at revisions pinned in `decisio.hub.PINNED_REVISIONS`: `tachara-ai/decisio-gemma-4-31b`, `tachara-ai/decisio-gemma-4-12b` and `tachara-ai/decisio-qwen3.6-35b-a3b`.
+- The four base repositories are public on the Hub, at revisions pinned in `decisio.hub.PINNED_REVISIONS`: `tachara-ai/decisio-gemma-4-31b`, `tachara-ai/decisio-gemma-4-12b`, `tachara-ai/decisio-qwen3.6-35b-a3b` and `tachara-ai/decisio-qwen3.8-27b`.
   Each carries the licence, a card and `SHA256SUMS`; the 12B and Qwen files are byte-for-byte copies of Google's and Qwen's, and the 31B's text model is quantized to FP8 (its card says so).
+- `--base qwen3.8-27b` with no checkpoint named is served from `tachara-ai/decisio-qwen3.8-27b`, a byte-for-byte copy of `Qwen/Qwen3.8-27B-FP8` at the base's pinned revision; the server checks its `decision_config.json` against its own profile as above.
+  `--model Qwen/Qwen3.8-27B-FP8` (or a `--revision`) serves Qwen's repository instead, with the same tensors.
+  Tasks are named for Qwen's checkpoint either way, so a task registered under one serves on the other.
 - The 12B's FP8 conversion has a repository of its own, `tachara-ai/decisio-gemma-4-12b-fp8`, served with `--base tachara-ai/decisio-gemma-4-12b-fp8` at the revision this release pins ([The 12B in two precisions](#the-12b-in-two-precisions)).
   `--base gemma-4-12b-fp8` alone keeps quantizing Google's bf16 weights on load, to the same tensors (checked on a card: below).
 
@@ -570,7 +573,7 @@ Before temperature fitting, its expected calibration error (ECE, 10 bins) was 0.
 On the separate 2,584-question reporting half after fitting, ECE was 0.0124 against 0.0247, a difference of -0.0123 (paired 95% interval -0.0234 to -0.0004).
 Accuracy rose from 86.5% to 88.7% (+2.13 points, paired 95% interval +1.01 to +3.25), including a gain of 20.13 points on EuroSAT satellite images (n=318, +14.47 to +25.79), 9.26 on German questions (n=216, +5.56 to +13.43) and 4.56 on printed-number reading (n=592, +2.53 to +6.76).
 
-Start the pinned FP8 checkpoint on vLLM:
+Start the pinned FP8 checkpoint on vLLM (served from `tachara-ai/decisio-qwen3.8-27b`, a byte-for-byte copy of Qwen's `Qwen/Qwen3.8-27B-FP8`):
 
 ```bash
 python -m decisio.serve.vllm_engine --base qwen3.8-27b --images on --max-images 6 --deterministic-compile on --calculator off
