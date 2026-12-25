@@ -36,7 +36,7 @@ Check which server a client is pointed at before comparing confidences or sendin
 | `state` | string, object or array | the text the questions are about; an object is rendered as `key: value` lines |
 | `questions` | object, at least one entry | the questions, by name; the names are the keys of the response's `answers` |
 | `model` | string, optional | TypeSafe's API requires it; decisio accepts a request without it. The response's `model` is the name the request sent, or the served model's name when it sent none |
-| `images` | array of data URLs, optional | images for the image route (a server started with `--image-model`, or a Gemma base or Qwen3.5-4B with `--images on`) |
+| `images` | array of data URLs, optional | images for the image route (a server started with `--image-model`, or a Gemma base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B with `--images on`) |
 | `assets` | object, optional | System One's images: placeholder names mapped to images, each placeholder found in the state or a question's text is replaced by its image (below) |
 
 A prompt, the state with one question, can hold 32,768 tokens on the Qwen base. On a Gemma base it can hold the largest length that fits the card (at least 32,768, at most 98,304 on the 31B and 65,536 on the 12B), which the server chooses at start-up and `/health` reports as `max_model_len` with its reason, unless `--max-model-len` fixed it; with `--image-model` it is 32,768 ([`running.md`](running.md#the-context-length)). Every measured record in `EVAL_CARD.md` is at 32,768.
@@ -59,7 +59,7 @@ A request of either layout is built token for token as a server started with tha
 - An adapter, a tuned repository, the temperatures file (`--temperatures-file`) or a flavor that recorded another layout than the request's still answers, as asked, and the response carries `"layout_note"`, for example `"the adapter n1 was trained, and its temperatures fitted, under the header layout"`.
   It is absent when nothing differs.
 - A request with images has no layout on the `--image-model` route (it writes its prompts in the plain layout): the field is 422 there.
-  With `--images on` (a Gemma base, Qwen3.5-4B) the layout applies to images as to text.
+  With `--images on` (a Gemma base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B) the layout applies to images as to text.
   A server in `--mode packed` reads the plain layout only, so `"header"` is 422 there.
 - The two layouts share no cached prefix for a state: a client that alternates them reads the state again on each change ([running.md](running.md#the-header-layout---layout)).
 - **Under the header layout, a separate request about a state that an earlier request already read reads the whole state again** when it asks other questions, because the questions come before the state.
@@ -102,7 +102,7 @@ The question asked is still read after the state, as ever.
 **`task` (optional, decisio's extension).** The id of a registered task (`POST /v1/tasks`) that this request is for.
 It answers the request's questions that ask its question (the same type and options; for a task whose options change with every request, the same instructions), whatever task they would find by themselves, and its context, if it has one, is read before the state ([tasks.md](tasks.md#task-context)).
 Without the field each question finds its task by its question, as always; when several tasks ask the same question, each with its own context, a request that names none gets the one without a context, and is answered 422 when there is none without one.
-The field is 422 when no task has that id, when the task asks none of the request's questions, when the task was fitted under the other layout than the request's (the message names the layout to send), and on the image route.
+The field is 422 when no task has that id, when the task asks none of the request's questions, when the task was fitted under the other layout than the request's (the message names the layout to send), when it names a text task on a request with images or an image task on one without (the message names the mismatch), and on the `--image-model` route.
 `x-decisio-tasks` says which task answered.
 `POST /v1/answer` applies no registered task, so it answers the field with 422, and an example of a registration that names a task is 422 too.
 
@@ -143,7 +143,7 @@ An animated image, a PNG or a WebP with more than one frame, is refused on every
 A request body over 32 MiB on this route (the JSON, any base64 text and the multipart framing together) is a 413 in the same shape, refused before the body is parsed: by its `Content-Length` when it has one, and otherwise as soon as the bytes read pass the limit.
 The route's own image limits (20 MB and 20 megapixels per image, the engine's `--max-images`) stay as they are, wider than System One's where they were.
 System One's `TypeSafe-Danger-Zone-Images` header (any value) is accepted and never required: a request without it is read the same way.
-A calibration or head task's examples (`POST /v1/tasks`) are text only and refuse `assets`; the examples of `POST /v1/abstention/tasks` may carry them.
+The examples of `POST /v1/tasks` may carry images on a base that reads images itself (`--images on`): they register an image task, which answers requests with images ([tasks.md](tasks.md#image-tasks)); a registration mixes no text and image examples. The examples of `POST /v1/abstention/tasks` may carry them too.
 
 Where an image stands, and who reads it (the Qwen base, `--image-model`; the same rules as the Gemma bases below).
 An image is read at the place its reference stands: a placeholder of `assets`, a `data:image` URI in the state, or, for the `images` list and the multipart `image` parts, a literal `[image N]` in the state or in a question's instructions or criteria (the first occurrence of each is its place; a later one stays text).
@@ -220,8 +220,8 @@ An adapter keeps its own temperatures.
 
 **What stays different from System One.**
 - `layout` works with images here (it does not on the `--image-model` route).
-- No registered task (calibration, intent head, certificate, abstention threshold, fast table) is applied to a request with images; `task` is refused there; thinking when unsure is not served with images, and neither is a state cut with `over_limit: "truncate"`.
-- The server needs `--images on`, on the vLLM server with a Gemma base or Qwen3.5-4B, or on a Mac (`--backend mlx`) with a conversion that keeps the vision weights or the base's vision add-on; a server without it answers 400 and says how to start one.
+- A request with images is answered through image tasks only: tasks registered from examples with images, with calibration (kept by a no-harm gate) and certificates ([tasks.md](tasks.md#image-tasks)); `task` names one, and naming a text task is refused. No text task, intent head, fast table or abstention threshold is applied to it; thinking when unsure is not served with images, and neither is a state cut with `over_limit: "truncate"`.
+- The server needs `--images on`, on the vLLM server with a Gemma base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B, or on a Mac (`--backend mlx`) with a conversion that keeps the vision weights or the base's vision add-on; a server without it answers 400 and says how to start one.
 - On a Mac both Gemma bases read noul, choice and score questions about images as above; a conversion made for text, without the vision weights, takes the base's vision add-on, and Box is not served on the Gemma bases there yet (`images.box` is false in `/health`; Qwen3.5-4B answers it), and an adapter is refused as it is for text ([Images on a Mac](running.md#images-on-a-mac)).
 - Image sizes are not limited to System One's window; the scaling above applies to any size, up to the 20 MB and 20 megapixel limits.
 - Memory at start-up, text latency, first-read latency and how well each base reads images are measured in `EVAL_CARD.md` section 10; `/health` reports `images` (`enabled`, `budget`, `max_images`, and `box`: true when this server answers Box questions, false on a Mac with a Gemma base).
@@ -394,10 +394,11 @@ A client of this server sends `Content-Type: application/json`; every client the
 
 ```json
 {"id": "ticket-routing",
- "examples": [{"request": <a /v1/systemone request with exactly one question, text only>, "answer": <the option key>}, ...]}
+ "examples": [{"request": <a /v1/systemone request with exactly one question>, "answer": <the option key>}, ...]}
 ```
 
 Every example must ask the same question with the same options.
+Examples whose requests carry images register an image task, for requests with images, on a base that reads images itself ([tasks.md](tasks.md#image-tasks)); examples with and without images in one registration are refused with 422.
 The server fits a per-task calibration and, for a question with 10 or more options, an intent head on the model's hidden state, keeps each only when cross-validation on the examples shows a gain, and answers with the task's record: what was fitted, what is applied, and why anything was not.
 Every later question with the same option list is answered with the task applied.
 An optional `"layout": "plain" | "header"` fits the task under that layout (default: the server's): its examples are read under it, and it applies to the requests of that layout only (`layout` above, [tasks.md](tasks.md#a-task-under-a-layout)); an example whose request names another layout is 422.

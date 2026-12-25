@@ -802,9 +802,9 @@ For a task that takes labels, two more certify settings shape its certificate fr
   On a server started with `--orders 2`, send `"orders": 1` on the requests that should carry the promise.
   A certificate made by an earlier release on a server started with `--orders 2` recorded the server's 2, though its reads were one order; it is read as one, and the stored record is not rewritten.
 - **Traffic like the examples.** The held-out examples must look like what the server will see: the same kind of text and the same mix of options. The monitor below says when the traffic moves away.
-- **What is certified.** Choice and yes/no questions ([below](#yesno-questions)), on text requests, in the single-order form the certificate was made on (a request read in two orders is `certified: false` with `orders_changed`, "One order" above).
+- **What is certified.** Choice and yes/no questions ([below](#yesno-questions)), on text requests and, through an image task, on requests with images ([Image tasks](#image-tasks)), in the single-order form the certificate was made on (a request read in two orders is `certified: false` with `orders_changed`, "One order" above).
   Score questions are not certified: an ordinal answer has no single wrong answer.
-  A question that matches no task, or an image request, carries no certification fields.
+  A question that matches no task carries no certification fields; nor does a request with images whose question has no image task.
 
 ### Estimated labels needed
 
@@ -814,6 +814,7 @@ For supported 12B tasks, `GET /v1/tasks/{id}` reports `status.labels_needed`. Th
 - For certificates from traffic labels, the estimate is available at alpha 0.05 for a single certification look. It uses scores from one sample of requests and labels from a separate sample in the certification region. It needs at least 50 labelled answers in that region, and its estimate counts labels in that region.
 
 For either route, set `certify.target_share` to 0.10, 0.30 or 0.50. The estimate uses delta 0.1. If the estimate is unavailable, the status gives a reason and omits the count.
+An image task has no estimate ([Image tasks](#image-tasks)).
 
 ### The monitor
 
@@ -1387,7 +1388,7 @@ The server finds where they end in each request's rows (the context boundary) an
 **Which task a request gets.** A question finds its task by its question (its type and options), as always.
 When several tasks ask the same question, each with its own context, a request names the one it is for with `"task": "<id>"` on `/v1/systemone` ([api.md](api.md)).
 A request that names none gets the one without a context, which is what such a request got before contexts existed; when every one has a context, it is answered 422 and asked to name one.
-`"task"` is refused with 422 for an unknown id, for a task that asks none of the request's questions, for a task fitted under the other layout than the request's (the message names the layout to send), and on the image route; `x-decisio-tasks` says which task answered.
+`"task"` is refused with 422 for an unknown id, for a task that asks none of the request's questions, for a task fitted under the other layout than the request's (the message names the layout to send), for a text task on a request with images and an image task on one without ([Image tasks](#image-tasks)), and on the `--image-model` route; `x-decisio-tasks` says which task answered.
 The questions of one request share one read of the state, so they share one context: a request whose questions' tasks have different contexts, or that mixes a question of a task with a context and one read without, is refused with 422; send them as separate requests.
 A request that names no task, whose question has a task with a context under the other layout only, is refused with 422 naming the task and the layout to send, as a request naming that task is: the context is the task's instruction, so a request is never read without it.
 A request sent after the task was deleted finds no task, and its state is read as sent.
@@ -1427,6 +1428,73 @@ The export (`GET /v1/tasks?full=1`) holds the text, since an import needs it.
 A state that starts with the task's context (after the same serialisation, leading whitespace aside) is served as sent, with the response header `x-decisio-warning: state starts with the task's context; send only the varying part`, and the server logs it at warning level once per task.
 A context repeated elsewhere in the state is not detected.
 When you move a client to a task with a context, register the task first, then drop the context from the state the client sends.
+
+## Image tasks
+
+A recurring question about pictures, such as which land cover a satellite image shows or whether a receipt's total reaches an amount, is taught and certified as a text question is.
+Register it from labelled examples whose requests carry their images, on a server whose base reads images itself (`--images on`: a Gemma 4 base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B, on vLLM, and on a Mac every one of them but Qwen3.8-27B, which is served on vLLM only).
+The task then answers the requests with images that ask its question: calibrated where that helps, with the certified fields where it is certified.
+
+```bash
+curl -s http://127.0.0.1:8000/v1/tasks -H 'Content-Type: application/json' -d '{
+  "id": "land-cover",
+  "examples": [
+    {"request": {"state": "[image 1]", "images": ["data:image/jpeg;base64,..."],
+                 "questions": {"q": {"type": "choice", "instructions": "Which land cover is shown?",
+                                     "criteria": {"forest": null, "river": null, "pasture": null}}}},
+     "answer": "forest"},
+    ...
+  ],
+  "certify": {"alpha": 0.1}
+}'
+```
+
+**What an image task is.**
+- Its examples carry images in any encoding a request takes (`assets`, `images`, `data:image` URIs in the state, multipart is for `/v1/systemone` only), bound where they stand exactly as a served request's are, and each example is read alone with its images.
+- Its images are in the state: an example whose question carries an image of its own (in its instructions or criteria) is refused with 422, and a served question with an image of its own finds no task.
+- It asks a choice or a yes/no question; a score question is refused.
+- A task is text or image, not both: a registration whose examples mix requests with and without images is refused with 422, and so is a `certify.examples` list or a re-certification of the other kind.
+  The same question can have a text task and an image task side by side; neither replaces the other.
+- It is fitted under the server's own layout: `layout` is refused on the registration and on its examples.
+- Its fingerprint is the text fingerprint of that layout with the image setting added: the image budget, the image temperature scale and the vision weights (a Mac's add-on).
+  A server with another budget or another vision add-on does not apply it, and refuses to import it.
+- Its record carries `"route": "image"`, in the registration response, `GET /v1/tasks` and the export.
+
+**Calibration, with a no-harm gate.**
+The calibration is fitted as a text task's is (on the 12B, the temperature and a bias per option from 50 labelled examples, [When it helps](#when-it-helps-and-when-it-does-not)), at the temperature images are served at.
+It is then kept only if it does no harm on the task's own labels.
+The fit examples (the ones the certificate does not hold out) are dealt into 5 folds by a digest of each input; the same fit is made on four folds and applied to the fifth, in turn.
+The calibration is applied if, on those out-of-fold answers, its mean log loss is lower than the model's own confidence and its ten-bin expected calibration error no higher.
+Otherwise the task serves the model's confidence (the readout at the image temperature) and says so: `calibration.applied` is false, its `reason` starts with "no-harm gate", and `calibration.gate` holds the figures (`base` and `calibrated`, each with `log_loss` and `ece`, `folds`, `n`, `passed`, `reason`).
+No extra labels are asked for.
+The gate exists because the image tasks measured so far split: on weaker choice tasks the calibration improved both log loss and calibration error, and on near-perfect yes/no tasks it made both about twice as bad while accuracy stayed the same.
+Text tasks keep their own rule, measured on text: the gate would change what existing text registrations fit, so it is not applied to them.
+
+**Certified image answers.**
+`certify` works as for a text task ([Certified answers](#certified-answers)): the held-out share, `alpha`, `delta` and `min_examples`, the threshold, the served check and the certified fields on each answer (`certified`, `certificate`, `certified_reason`).
+A certified image question is read alone with the request's images, as a certified text question is read alone.
+The certificate's serving stack includes the image setting as well as everything a text certificate's holds, so a change of the rest of the stack (a new decisio version, another engine) suspends it as it suspends a text task's (`serving_stack_changed`).
+At the default half-and-half split, 100 labelled examples certify at `alpha` 0.1 (50 held out, 29 needed) but not at 0.05 (59 needed); 200 do both.
+`status.labels_needed` is unavailable for an image task: the estimate of how many labels a task needs was measured on text tasks only.
+`POST /v1/tasks/{id}/certify` certifies an image task again on new image examples.
+
+**Serving.**
+A request with images finds the image task of each of its questions by the question, as a text request finds its task.
+`"task": "<id>"` names an image task on a request with images; naming a text task there is a 422 that says so, and so is naming an image task on a request without images.
+A text task is never applied to a request with images, and an image task never to a request without.
+`x-decisio-tasks` says which task answered.
+
+**What an image task does not have.**
+These are refused at registration with 422, or not served on a request with images:
+- the intent head and the residual head (an image task has calibration only);
+- a fast table, labels from traffic and the `average_error` mode, a `context`, `"options": "dynamic"` and `coverage_examples`;
+- thinking when unsure and `over_limit: "truncate"`, which are not served on a request with images;
+- the label review, which was measured on text tasks.
+An abstention task (`POST /v1/abstention/tasks`) with image examples is read by the `--image-model` engine; an abstention threshold is not applied to a request with images on a base that reads images itself.
+The `--image-model` route, a second engine, applies no registered task.
+
+**Monitoring.**
+`decisio_teach_answers_total` and `decisio_teach_registrations_total` carry the route (`text` or `image`) and the calibration outcome (`applied`, `gate_kept_base`, `not_applied`) ([monitoring.md](monitoring.md)).
 
 ## Limits
 

@@ -74,6 +74,9 @@ from decisio.serve.task_backends import (
 )
 from decisio.serve.tasks import (
     FAST_TABLE_VOLATILE,
+    IMAGE_ROUTE,
+    IMAGE_TASK_BASES,
+    ImageInput,
     TaskSelectionError,
     context_sha,
     context_text,
@@ -899,6 +902,23 @@ def _in_layout(method):
     return run
 
 
+def teach_outcomes(rts) -> dict:
+    """Per calibration outcome, how many of a request's questions were answered through a registered task: "applied"
+    (its calibration is applied), "gate_kept_base" (an image task whose no-harm gate kept the model's confidence) or
+    "not_applied" (no calibration is applied: too few examples, no clear gain, a head serves it)."""
+    out: dict[str, int] = {}
+    for t in rts:
+        if t is None:
+            continue
+        cal = t.get("calibration") or {}
+        gate = cal.get("gate")
+        kind = (
+            "applied" if cal.get("applied") else "gate_kept_base" if gate and not gate.get("passed") else "not_applied"
+        )
+        out[kind] = out.get(kind, 0) + 1
+    return out
+
+
 class SystemOne:
     """Serves the wire format on a text engine and, optionally, an image engine (decisio.serve.image_engine): requests
     with images go to the image engine, every other request to the text engine."""
@@ -1037,6 +1057,8 @@ class SystemOne:
         self.image_temperature_scale = None if image_temperature_scale is None else float(image_temperature_scale)
         # --image-prompt legacy (deprecated): requests served on the old layout, for the notice's log line
         self.legacy_image_requests = 0
+        if task_store is not None:  # image tasks (docs/tasks.md, "Image tasks"): fitted and applied on this stack only
+            task_store.set_image_facts(self.image_task_facts())
         # per question type ("choice", "noul", "score"), a temperature replacing the global one; unset types keep it
         self.temperatures = {k: float(v) for k, v in (temperatures or {}).items() if v is not None}
         # the choice temperature by the question's number of options, {"lo-hi": temperature}, replacing the choice
@@ -1721,6 +1743,26 @@ class SystemOne:
         text route's prompt, tasks aside."""
         return self.image_engine is None and getattr(self.engine, "images_enabled", False)
 
+    def image_task_facts(self) -> dict | None:
+        """What an image task is fitted under besides the text fingerprint, on a server whose own engine reads images
+        (`--images on`): the image budget, the image temperature scale and the vision weights (a Mac's add-on); None
+        elsewhere, where no image task is registered or applied (the `--image-model` route is a second engine)."""
+        if not self.reads_images_itself():
+            return None
+        from decisio.serve.stack import _name
+
+        try:
+            vision = (self.engine.facts() or {}).get("vision") if hasattr(self.engine, "facts") else None
+        except Exception:  # a stand-in without facts: the rest still identifies the stack
+            vision = None
+        if isinstance(vision, dict):
+            vision = {k: _name(v) for k, v in sorted(vision.items())}
+        return {
+            "budget": getattr(self.engine, "image_budget", None),
+            "temperature_scale": self.image_temperature_scale,
+            "vision": vision,
+        }
+
     def images_placed(self) -> bool:
         """Whether the engine that reads a request's images writes each at its place in the text (a mark,
         decisio.serve.image_marks): the Gemma engine with `--images on`, and the `--image-model` engine unless it is
@@ -1801,7 +1843,10 @@ class SystemOne:
         if use_image and self.image_engine is None:
             raise ValueError("this server has no image engine (start it with --images on, or --image-model)")
         pictures = use_image or with_images
-        no_tasks = pictures  # no registered task was fitted on pictures
+        # a request with images read by the server's own engine is answered through image tasks only (docs/tasks.md,
+        # "Image tasks"); the --image-model route, a second engine, applies no registered task
+        no_tasks = use_image
+        task_route = IMAGE_ROUTE if with_images else "text"
         decision = calcs.current()
         # "calculator": false on a server that shows the block: the tasks were fitted on reads with it, so none applies
         calc_off = decision is not None and self.calculator is not None and decision.reason == "off-by-request"
@@ -1858,13 +1903,17 @@ class SystemOne:
         qs = hq.stamp(qs, declared)
         task_id = (req.model_extra or {}).get("task")
         if task_id is not None and no_tasks:
-            raise TaskSelectionError('"task": a request with images applies no registered task')
-        selected = self.selected_task(task_id)
+            raise TaskSelectionError(
+                '"task": a request with images on the --image-model route applies no registered task (image tasks are '
+                f"served by a base that reads images itself: {IMAGE_TASK_BASES})"
+            )
+        selected = None if no_tasks else self.selected_task(task_id, task_route)
+        find_task = self.image_readout_task if with_images else self.readout_task
         if adapter is not None:
             # a task (calibration, intent head, certificate, abstention threshold) was fitted on the base's readout and
             # would be applied to another one: refuse rather than answer with a correction that does not fit
             clash = sorted(
-                {t["id"] for t in (self.readout_task(q, selected) for q in wire) if t is not None}
+                {t["id"] for t in (find_task(q, selected) for q in wire) if t is not None}
                 | {t["id"] for t in (self.task_for(q, imajev_ext) for q in wire) if t is not None}
             )
             if clash:
@@ -1877,7 +1926,9 @@ class SystemOne:
         # its threshold was fitted on the state read alone, so it is never read with a context (docs/tasks.md)
         rts = [
             None
-            if no_tasks or (plans[i] and plans[i][2]) or abstain
+            if no_tasks or (plans[i] and plans[i][2]) or abstain or (with_images and plans[i])
+            else self.image_readout_task(q, selected)
+            if with_images
             else self.abstention_readout_task(q, selected, imajev_ext)
             if plans[i]
             else self.readout_task(q, selected)
@@ -1890,11 +1941,11 @@ class SystemOne:
             )
         # a task's context is read before the state (docs/tasks.md, "Task context"): `read` is the state as the engine
         # reads it; the fast table, the learned rows and the truncation see the request's own state
-        context = None if no_tasks else self.request_context(names, rts)
+        context = None if no_tasks or with_images else self.request_context(names, rts)  # an image task has none
         warning = None
         if context is not None:
             warning = self.context_twice(next(t for t in rts if t is not None), req.state, context)
-        elif not no_tasks:
+        elif not no_tasks and not with_images:
             # a question answered through an abstention task reads no context, whatever tasks ask it
             self.refuse_context_elsewhere(wire, rts, skip={i for i, pl in enumerate(plans) if pl or abstain})
         cut = None
@@ -1937,7 +1988,8 @@ class SystemOne:
                 for i in own:  # decisio's own read, or the fast table's where the task has one and it is sure
                     # served_rows leaves its plain readout here for a task that logs labels (labels.TaskLabels.observe)
                     self._reads.plain = [] if (rts[i] or {}).get("labels") else None
-                    p, via[i], learned[i] = self.serve_row(rts[i], req.state, wire[i], learn=cut is None)
+                    row_state = ImageInput(req.state, images, image_tag) if with_images else req.state
+                    p, via[i], learned[i] = self.serve_row(rts[i], row_state, wire[i], learn=cut is None)
                     plain_of[i] = (self._reads.plain or [None])[-1]
                     if self.commits(wire[i]):  # whoever answered, the commit rule last; the monitor reads before it
                         before[i], p = p, commit_noul(p)
@@ -2099,7 +2151,7 @@ class SystemOne:
                     from decisio.readout.calibration import apply_task_prior
                     from decisio.readout.debias import log_probs
 
-                    t_cal = self.temperature_of(q.type, None, len(p))  # the bias works on top of the temperature
+                    t_cal = self.task_temperature(t, q.type, len(p))  # the bias works on top of the temperature
                     pc = apply_task_prior(log_probs(p), t["calibration"], t_cal)
                     if p2 is not None:  # the bias is per displayed slot: apply it in branch 2's order
                         j, perm = plan[i]
@@ -2255,7 +2307,7 @@ class SystemOne:
                         forecast_state=req.state if len(wire) == 1 and i not in second else None,
                     )  # fmt: skip
                 )
-            elif t is None and not no_tasks and adapter is None and q.type != "score":
+            elif t is None and not no_tasks and not with_images and adapter is None and q.type != "score":
                 stale = self.stale_certified_task(q)
                 if stale is not None:  # fitted under another model, rendering or layout: not applied, not certified
                     answers[name].update(
@@ -2300,7 +2352,7 @@ class SystemOne:
                 if tagged
                 else self.usage_tokens(read, qs, header_lines)
             )
-            + sum(info.get("image_tokens") or []),
+            + sum(self.image_tokens_read(info, task_reads)),
             "output_tokens": len(names),
         }
         if think_report is not None:  # the generated tokens are output tokens, and said so
@@ -2343,7 +2395,10 @@ class SystemOne:
                             "table_inactive": sum(v in ("alone", "learn:no_table") for v in via.values()),
                             "table_explored": sum(v in ("explored", "learn:explored") for v in via.values()),
                             "layout_header": len(wire) if self.request_layout == "header" else 0,
-                        }
+                        },
+                        # the questions answered through a registered task, by route and by what their calibration
+                        # did (decisio.serve.metrics, decisio_teach_answers_total)
+                        "teach": {"route": task_route, "calibration": teach_outcomes(rts)},
                     }
                     if observing
                     else {}
@@ -2435,9 +2490,18 @@ class SystemOne:
         cal = (t or {}).get("calibration") or {}
         if not cal.get("applied") or ((t or {}).get("head") or {}).get("applied") and self.hidden_engine is not None:
             return False
-        return not is_current(cal, self.temperature_of(qtype, None, options)) or calibration_rule_stale(
+        return not is_current(cal, self.task_temperature(t, qtype, options)) or calibration_rule_stale(
             t, self.large_calibration_types
         )
+
+    def task_temperature(self, t, qtype: str, options: int | None = None) -> float:
+        """The temperature task t's question is served at without a correction, and its calibration is fitted at: the
+        image temperature for an image task (`image_temperature_of`), else the text route's."""
+        from decisio.serve.tasks import IMAGE_ROUTE, route_of
+
+        if route_of(t) == IMAGE_ROUTE:
+            return self.image_temperature_of(qtype, None, options)
+        return self.temperature_of(qtype, None, options)
 
     def think_temperature_of(self, qtype: str, adapter: str | None = None, options: int | None = None) -> float:
         """The temperature an answer that thought is served at: the named adapter's think temperature for the type, else
@@ -2535,6 +2599,36 @@ class SystemOne:
             return selected
         return self.plain_readout_task(q)
 
+    @staticmethod
+    def image_tokens_read(info, task_reads) -> list:
+        """The image tokens a request read: its engine call's, which carries every image of the request's state; when
+        every question was an image task's own read (no shared call), the first such read's, which carries them too."""
+        if info.get("image_tokens"):
+            return info["image_tokens"]
+        return next((r["image_tokens"] for r in task_reads if r.get("image_tokens")), [])
+
+    def image_key(self, q) -> str:
+        """The key of an image task of wire question q (`decisio.serve.tasks.image_task_key`): its text key under this
+        server's rendering, under the image route."""
+        from decisio.serve.tasks import image_task_key, task_key
+
+        return image_task_key(task_key(q, render_text, self.described(q), self.noul_rendered(q)))
+
+    def image_readout_task(self, q, selected=None):
+        """The image task a question of a request with images is answered through (`--images on`), or None: the
+        request's `"task"` when it asks q's question, else the image task of q's question under the layout in effect.
+        A question that carries an image of its own has no task: an image task's images are in the state."""
+        from decisio.serve.tasks import IMAGE_ROUTE
+
+        if not self.tasks_enabled or self.task_store is None or not self.task_store.by_key:
+            return None
+        if marks.OPEN in json.dumps(q.model_dump(mode="json"), ensure_ascii=False):
+            return None
+        key = self.image_key(q)
+        if selected is not None and selected["key"] == key:
+            return selected
+        return self.task_store.lookup(key, IMAGE_ROUTE)
+
     def readout_task(self, q, selected=None):
         """The registered task a text-route question is answered through, or None: the one place a question finds its
         task. `selected` (`selected_task`, a request's `"task"`): that task, when q asks its question; otherwise the
@@ -2579,10 +2673,13 @@ class SystemOne:
                         )
                     )
 
-    def selected_task(self, task_id):
+    def selected_task(self, task_id, route: str = "text"):
         """The task a request names (`"task"`), or None when it names none. Refused (TaskSelectionError, a 422) when
-        there is no task of that id, or it does not apply to this request: fitted under the other layout than the
-        request's (the request may ask for that layout), or under another model or rendering."""
+        there is no task of that id, or it does not apply to this request: a text task named by a request with images
+        or an image task by one without (`route`), fitted under the other layout than the request's (the request may
+        ask for that layout), or under another model or rendering."""
+        from decisio.serve.tasks import IMAGE_ROUTE, route_of
+
         if task_id is None:
             return None
         store = self.task_store
@@ -2591,6 +2688,29 @@ class SystemOne:
         t = store.by_id(task_id)
         if t is None:
             raise TaskSelectionError(f'"task": there is no registered task {task_id!r}')
+        if route_of(t) != route:
+            if route == IMAGE_ROUTE:
+                raise TaskSelectionError(
+                    f'"task": {task_id!r} is a text task and this request carries images; a task applies to the '
+                    "requests it was registered from: register an image task from examples with images"
+                )
+            raise TaskSelectionError(
+                f'"task": {task_id!r} is an image task and this request carries no images; a task applies to the '
+                "requests it was registered from: send the request with its images, or register a text task"
+            )
+        if route == IMAGE_ROUTE and not same_fingerprint(t["fingerprint"], store.image_fingerprint):
+            other = store.layout_of(t)
+            if other is not None:
+                raise TaskSelectionError(
+                    f'"task": {task_id!r} is fitted under the {other} layout and this request is read under the '
+                    f'{self.request_layout} one; send the request with "layout": "{other}"'
+                )
+            raise TaskSelectionError(
+                f'"task": {task_id!r} was fitted under another model, rendering or image setting (budget, vision '
+                "weights) than this server's; register it again from its examples"
+            )
+        if route == IMAGE_ROUTE:
+            return t
         if not same_fingerprint(t["fingerprint"], store.fingerprint):
             other = store.layout_of(t)
             if other is not None:
@@ -2669,8 +2789,10 @@ class SystemOne:
         labels: dict | None = None,
         average_error: dict | None = None,
         coverage_examples: list | None = None,
+        route: str = "text",
     ):
         """Fit and store a task from labelled examples [(state, wire question, gold)] (decisio.serve.tasks).
+        `route="image"`: the examples' states are `ImageInput`s and the task is an image task (`register_image_task`).
         With `certify` (`certify_settings`) the task is also certified on examples held out of the fit:
         `certify_examples` when given, else a deterministic share of `examples` (`certify["holdout"]`); the fit then
         uses the rest only.
@@ -2690,6 +2812,24 @@ class SystemOne:
         Nothing is stored when the request is refused or the certification fails."""
         if self.task_store is None:
             raise ValueError("this server has no task store (--no-tasks)")
+        if route == IMAGE_ROUTE:
+            refused = [
+                name
+                for name, given in (
+                    ("fast_table", fast_table or learn),
+                    ("options", dynamic_options),
+                    ("context", context),
+                    ("labels", labels or average_error),
+                    ("coverage_examples", coverage_examples),
+                )
+                if given
+            ]
+            if refused:
+                raise ValueError(
+                    f"{refused[0]}: not served for an image task (its examples carry images); an image task has "
+                    "calibration and a certificate only (docs/tasks.md, \"Image tasks\")"
+                )
+            return self.register_image_task(task_id, examples, certify, certify_examples)
         fast_table = FT.parse_request(fast_table)
         if learn is not None and not fast_table:
             fast_table = learn["request"]
@@ -2816,6 +2956,112 @@ class SystemOne:
             self.learning.start_task(task, labels=self.learning_labels(fit_ex, cert_ex, reads, prepared))
         else:
             self.learning.drop(task_id)
+        return task, fitted
+
+    def register_image_task(self, task_id: str, examples: list[tuple], certify=None, certify_examples=None):
+        """Fit, gate, certify and store an image task from labelled examples [(ImageInput, wire question, gold)]
+        (docs/tasks.md, "Image tasks"). Each example is read alone with its images, as a request with images is read on
+        this server (`image_plain`); the calibration is fitted at the image temperature as a text task's is, then kept
+        only where the no-harm gate (`decisio.serve.tasks.no_harm_gate`) shows on the fit examples, cross-fitted, that
+        it beats the model's own confidence. With `certify`, the certificate is made on held-out examples as a text
+        task's is. Nothing is stored when the request is refused or the certification fails."""
+        from decisio.readout import calibration as C
+        from decisio.serve.task_report import registration_summary
+        from decisio.serve.tasks import (
+            IMAGE_HEAD_REASON,
+            IMAGE_REVIEW_REASON,
+            answer_keys,
+            example_digest,
+            gate_folds,
+            gold_index,
+            no_harm_gate,
+        )
+
+        store = self.task_store
+        if store.image_fingerprint is None:
+            raise ValueError(
+                f"an image task is served by a base whose own engine reads images ({IMAGE_TASK_BASES}); this server "
+                "reads none, or reads them with the --image-model engine, which applies no registered task"
+            )
+        self.task_precheck("readout", task_id)
+        full = [(q, s, g) for s, q, g in examples]
+        q0 = full[0][0]
+        if q0.type not in ("choice", "noul"):
+            raise ValueError(f"an image task asks a choice or yes/no question, not {q0.type}")
+        cert_ex, split = [], None
+        if certify is not None:
+            fit_ex, cert_ex, split = self.certification_split(task_id, full, certify, certify_examples)
+        else:
+            fit_ex = full
+        K = len(answer_keys(q0))
+        temperature = self.image_temperature_of(q0.type, None, K)
+
+        def score(pairs):
+            return [self.image_plain(state, q) for state, q in pairs]
+
+        task, fitted = store.register(
+            task_id,
+            fit_ex,
+            score,
+            None,
+            key_fn=self.image_key,
+            temperature=temperature,
+            n_request=len(full),
+            large_types=self.large_calibration_types,
+            head_v2_scope=IMAGE_HEAD_REASON,
+            fingerprint=store.image_fingerprint,
+            commit=False,
+        )
+        task["route"] = IMAGE_ROUTE
+        task["head"] = {**task["head"], "reason": IMAGE_HEAD_REASON}
+        lps, labels = fitted["lps"], fitted["labels"]
+        n_request = len(full)
+        large = C.in_large_scope(self.large_calibration_types, q0.type, K) and n_request >= C.min_examples_for_fit(K)
+
+        def refit(idx):
+            sub, ys = [lps[i] for i in idx], [labels[i] for i in idx]
+            args = {"fingerprint": store.image_fingerprint, "task_id": task_id, "K": K, "temperature": temperature}
+            if large:
+                return C.fit_large_prior(sub, ys, n_request=n_request, **args)
+            return C.fit_task_prior(sub, ys, **args)
+
+        folds = gate_folds(task_id, [example_digest(s, q) for q, s, _ in fit_ex])
+        task["calibration"] = no_harm_gate(task["calibration"], lps, labels, refit, temperature, folds)
+        fitted["label_review"] = {"reviewed": False, "reason": IMAGE_REVIEW_REASON}
+        options = task["options"]
+        positions = {id(example): {"list": "examples", "index": i} for i, example in enumerate(full)}
+        report = task["registration_report"] = {
+            "fit": registration_summary(
+                options,
+                labels,
+                (top_index(options, p) for p in lps),
+                (positions[id(example)] for example in fit_ex),
+            ),
+            "held_out": None,
+            "label_review": fitted["label_review"],
+        }
+        if certify is None:
+            store.put(task)
+            self.learning.drop(task_id)
+            return task, fitted
+        registered = self.attach_certificate(task, cert_ex, certify, split)
+        held_positions = (
+            ({"list": "certify.examples", "index": i} for i in range(len(cert_ex)))
+            if certify_examples is not None
+            else (positions[id(example)] for example in cert_ex)
+        )
+        report["held_out"] = registration_summary(
+            options, (gold_index(q, g) for q, _, g in cert_ex), registered[1], held_positions
+        )
+        previous = store.snapshot(task["id"])
+        store.put(task, persist=False)  # served from memory for the check below, written once it has run
+        self.check_served(task, cert_ex, *registered)
+        try:
+            store.persist_task(task)
+        except Exception:
+            store.rollback(task["id"], previous)
+            raise
+        self.learning.drop(task_id)
         return task, fitted
 
     def prepare_labels_needed(self, task, fit_ex, cert_ex, settings, registered, coverage_examples):
@@ -4092,6 +4338,8 @@ class SystemOne:
 
         if t.get("dynamic"):
             return self.dynamic_rows(t, pairs)
+        if t.get("route") == "image":
+            return self.image_rows(t, pairs, commit)
         out = []
         head_stale = self.head_stale(t)
         with_head = head_applies(t) and self.hidden_engine is not None and not head_stale
@@ -4127,6 +4375,38 @@ class SystemOne:
                 p = apply_temperature(p, self.temperature_of(q.type, None, len(p)))
             if self.head_v2_on(t, q):  # the residual head on what the task serves
                 p = self.with_head_v2(t, state, q, p, eq=eq)
+            if commit and self.commits(q):
+                p = commit_noul(p)
+            out.append(np.asarray(p, dtype=np.float64))
+        return out
+
+    def image_plain(self, inp, q) -> np.ndarray:
+        """One image question's plain readout as a request with images reads it on this server (`--images on`): the
+        state and its images (`decisio.serve.tasks.ImageInput`) and the one question, in (yes, no) order for a yes/no
+        question, before any temperature. What an image task is fitted, certified and served on."""
+        eq, _, swapped = self.engine_question(q)
+        probs, info = self.engine.answer(inp.state, [eq], None, images=list(inp.images), tag=inp.tag)
+        self.collect_read(info)
+        p = np.asarray(probs[0], dtype=np.float64)
+        require_finite(p, "an image example's probability")
+        return p[::-1].copy() if swapped else p
+
+    def image_rows(self, t, pairs, commit: bool = True) -> list[np.ndarray]:
+        """`served_rows` of an image task: each (ImageInput, question) read alone with its images, then the task's
+        calibration where its no-harm gate applied it, else the image temperature (the model's own confidence)."""
+        from decisio.readout.calibration import apply_task_prior
+        from decisio.readout.debias import log_probs
+
+        out = []
+        for inp, q in pairs:
+            p = self.image_plain(inp, q)
+            if getattr(self._reads, "plain", None) is not None:
+                self._reads.plain.append((log_probs(p), None))
+            T = self.image_temperature_of(q.type, None, len(p))
+            if t["calibration"].get("applied") and not self.calibration_stale(t, q.type, len(p)):
+                p = apply_task_prior(log_probs(p), t["calibration"], T)
+            else:
+                p = apply_temperature(p, T)
             if commit and self.commits(q):
                 p = commit_noul(p)
             out.append(np.asarray(p, dtype=np.float64))
@@ -4289,7 +4569,11 @@ class SystemOne:
     def stack_with_fit(self, t) -> dict:
         """The live stack under the layout the task was fitted under, with the task's fit."""
         s = self.stack_under(self.task_layout(t))
-        return {**s, "calibration": {**s["calibration"], "task_fit": t.get("fit_sha256")}}
+        out = {**s, "calibration": {**s["calibration"], "task_fit": t.get("fit_sha256")}}
+        if t.get("route") == "image":  # an image task's certificate is made on the image stack as well
+            out["images"] = self.image_task_facts()
+            out["calibration"]["image_temperature_scale"] = self.image_temperature_scale
+        return out
 
     def stack_sha(self, t, orders: int = CERTIFIED_ORDERS) -> str:
         """The live stack with the task's fit, hashed; cached per layout and fit. `orders`: the stack's orders taken as
@@ -4297,7 +4581,7 @@ class SystemOne:
         from decisio.serve import stack
 
         cache = self.__dict__.setdefault("_stack_sha", {})
-        key = (self.task_layout(t), t.get("fit_sha256"), orders)
+        key = (self.task_layout(t), t.get("fit_sha256"), orders, t.get("route"))
         if key not in cache:
             cache[key] = stack.sha256(with_orders(self.stack_with_fit(t), orders))
         return cache[key]
@@ -4459,9 +4743,16 @@ class SystemOne:
                 q, state, _ = cert_ex[i]
                 # the task named, as a request of a question several tasks ask (each with its context) names it, read
                 # in the orders certification reads, whatever the server's --orders: the path a certified answer takes
-                out = self.answer(
-                    SystemOneRequest(state=state, questions={"q": q}, task=t["id"], orders=CERTIFIED_ORDERS)
-                )
+                if isinstance(state, ImageInput):  # an image task's example: a request with its images
+                    out = self.answer(
+                        SystemOneRequest(state=state.state, questions={"q": q}, task=t["id"], orders=CERTIFIED_ORDERS),
+                        images=list(state.images),
+                        image_tag=state.tag,
+                    )
+                else:
+                    out = self.answer(
+                        SystemOneRequest(state=state, questions={"q": q}, task=t["id"], orders=CERTIFIED_ORDERS)
+                    )
                 a = out["answers"]["q"]
                 applied += t["id"] in out["_timing"]["tasks"]
                 if a["type"] == "noul":
@@ -4549,7 +4840,8 @@ class SystemOne:
             **(spec or {}),
         }
         settings = self.certify_settings(spec)
-        self.check_window(context_text(t), [(s, q) for s, q, _ in examples])  # before any example is read
+        if t.get("route") != IMAGE_ROUTE:  # an image task's examples are read with their images, no window check
+            self.check_window(context_text(t), [(s, q) for s, q, _ in examples])  # before any example is read
         cert_ex = [(q, s, g) for s, q, g in examples]
         if t.get("dynamic"):  # answer null is the request's none option
             cert_ex, _ = self.dynamic_examples(examples, t["dynamic"].get("none_option", dynamic.NONE_KEY))
@@ -4794,6 +5086,12 @@ class SystemOne:
         traffic = (task.get("labels") or {}).get("traffic")
         route, alpha = ("traffic", traffic["alpha"]) if traffic else ("examples", cert["alpha"])
         out = {"route": route, "alpha": alpha}
+        if task.get("route") == IMAGE_ROUTE:
+            reason = (
+                "No estimate is available for an image task: the estimate of how many labels a task needs was measured "
+                "on text tasks only."
+            )
+            return {**out, "status": "unavailable", "reason": reason}
         if alpha not in labels_needed.SUPPORTED_ALPHA[route]:
             reason = "No estimate is available at this error level for this certification route."
         elif state != "ok":
@@ -5387,6 +5685,12 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
                 blobs += [decode_data_url(u) for u in imgs]
             except (ValueError, TypeError) as e:
                 raise HTTPException(422, str(e))
+        return bind_images(payload, blobs, parts, ext)
+
+    def bind_images(payload, blobs, parts, ext):
+        """`read`'s binding of a body's images (`blobs`: the listed images' bytes, `parts`: System One's multipart
+        parts), the same for a served request and a registration example: (payload, image bytes, imajev's extension
+        used, the score levels as written, whether `assets` bound the images, the tag of the marks)."""
         # a server that reads images puts each at its place in the text (a mark, image_marks); only the deprecated
         # `--image-prompt legacy` layout of the second engine writes "[image N]" and puts the images first
         placed = systemone.images_placed()
@@ -5822,29 +6126,106 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
                 "one layout, the body's \"layout\" (the server's when absent)",
             )
 
-    def parse_examples(items, where="example", layout=None):
-        """The examples (state, wire question, answer); `layout`: the task's, which an example's `layout` must be."""
-        examples = []
+    def image_example(payload, where):
+        """An example with images (an image task's, docs/tasks.md "Image tasks"): (ImageInput, wire question), its
+        images bound at their places exactly as a served request's are (`bind_images`), on a server whose own engine
+        reads images. Its images are in the state: a question with an image of its own is refused."""
+        from decisio.serve.image_engine import load_image
+
+        if not systemone.reads_images_itself():
+            raise HTTPException(
+                422,
+                f"{where}: an example with images is for an image task, served by a base whose own engine reads "
+                f"images ({IMAGE_TASK_BASES}); this server reads none, or reads them with the --image-model engine, "
+                "which applies no registered task",
+            )
+        if payload.get("layout") is not None:
+            raise HTTPException(
+                422,
+                f'{where}: an image task is fitted under the server\'s own layout: send the example without "layout"',
+            )
+        if "assets" in payload and "images" in payload:
+            raise HTTPException(422, f'{where}: a request carries its images in "assets" or in "images", not both')
+        ext = "images" in payload
+        listed = payload.pop("images", None) or []
+        if not isinstance(listed, list):
+            raise HTTPException(422, f"{where}: 'images' must be a list of data URLs")
+        try:
+            blobs = [decode_data_url(u) for u in listed]
+            payload, blobs, _, _, _, tag = bind_images(payload, blobs, None, ext)
+            req = SystemOneRequest.model_validate(payload)
+            limit = getattr(systemone.engine, "max_images", None)
+            if limit is not None and len(blobs) > limit:
+                raise ValueError(f"at most {limit} images per request; got {len(blobs)}")
+            images = [load_image(b) for b in blobs]
+            check = getattr(systemone.engine, "check_image", None)
+            for img in images if check else ():
+                check(img)
+        except HTTPException as e:
+            raise HTTPException(422, f"{where}: {e.detail}")
+        except (ValueError, TypeError, OSError, ValidationError) as e:
+            raise HTTPException(422, f"{where}: {e}")
+        if len(req.questions) != 1:
+            raise HTTPException(422, f"{where}: an example carries exactly one question")
+        q = next(iter(req.questions.values()))
+        if marks.OPEN in json.dumps(q.model_dump(mode="json"), ensure_ascii=False):
+            raise HTTPException(
+                422,
+                f"{where}: an image task's images are in the state; this example's question carries an image of its "
+                "own",
+            )
+        if not images:
+            raise HTTPException(422, f"{where}: an image example carries at least one image")
+        return ImageInput(req.state, images, tag), q
+
+    def has_images(payload) -> bool:
+        return (
+            "images" in payload
+            or "assets" in payload
+            or (payload.get("state") is not None and bool(extract_state_images(payload["state"])[1]))
+        )
+
+    def parse_examples(items, where="example", layout=None, route=None):
+        """(the examples (state, wire question, answer), their route): `layout`, the task's, which an example's
+        `layout` must be. A task is text or image, not both: examples with images (an image task's, their states
+        `ImageInput`s) and examples without are refused together. `route`: the route the examples must have (a held-out
+        list's, a re-certification's), or None."""
+        examples, routes = [], []
         for n, ex in enumerate(items):
             if not isinstance(ex, dict):
                 raise HTTPException(422, f"{where} {n}: must be an object {{'request', 'answer'}}")
             payload = dict(ex.get("request") or {})
             refuse_adapter(payload, f"{where} {n}")
             example_layout(payload, f"{where} {n}", layout or systemone.layout)
-            if (
-                "images" in payload
-                or "assets" in payload
-                or (payload.get("state") is not None and extract_state_images(payload["state"])[1])
-            ):
-                raise HTTPException(422, f"{where} {n}: calibration and the intent head serve text requests only")
+            if has_images(payload):
+                state, q = image_example(payload, f"{where} {n}")
+                routes.append(IMAGE_ROUTE)
+                examples.append((state, q, ex.get("answer")))
+                continue
             try:
                 req = SystemOneRequest.model_validate(payload)
             except ValidationError as e:
                 raise HTTPException(422, f"{where} {n}: {e}")
             if len(req.questions) != 1:
                 raise HTTPException(422, f"{where} {n}: an example carries exactly one question")
+            routes.append("text")
             examples.append((req.state, next(iter(req.questions.values())), ex.get("answer")))
-        return examples
+        kinds = sorted(set(routes))
+        if len(kinds) > 1:
+            i, j = routes.index(IMAGE_ROUTE), routes.index("text")
+            raise HTTPException(
+                422,
+                f"{where} {i} carries images and {where} {j} does not: a task is text or image, not both; register "
+                "the examples with images as an image task of their own",
+            )
+        got = kinds[0] if kinds else (route or "text")
+        if route is not None and got != route:
+            raise HTTPException(
+                422,
+                f"{where}: the task is {'an image' if route == IMAGE_ROUTE else 'a text'} task and these examples "
+                f"{'carry no images' if route == IMAGE_ROUTE else 'carry images'}; a task is text or image, not both",
+            )
+        return examples, got
 
     async def register_readout(request: Request):
         from decisio.serve.tasks import TaskStore
@@ -5875,7 +6256,12 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
         layout = task_layout_of(body)
         debug = debug_of(request)
         context = context_of(body)
-        examples = parse_examples(body["examples"], layout=layout)
+        examples, route = parse_examples(body["examples"], layout=layout)
+        if route == IMAGE_ROUTE and body.get("layout") is not None:
+            raise HTTPException(
+                422,
+                'layout: an image task is fitted under the server\'s own layout: register it without "layout"',
+            )
         coverage_examples = body.get("coverage_examples")
         if coverage_examples is not None and (
             not isinstance(coverage_examples, list)
@@ -5922,7 +6308,7 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
             if body["certify"].get("examples") is not None:
                 if not isinstance(body["certify"]["examples"], list):
                     raise HTTPException(422, "certify.examples: a list of {'request', 'answer'} like examples")
-                held_out = parse_examples(body["certify"]["examples"], "certify.examples", layout)
+                held_out, _ = parse_examples(body["certify"]["examples"], "certify.examples", layout, route)
         try:
             labels = LB.parse_settings(body.get("labels"))
         except LB.LabelsError as e:
@@ -5959,7 +6345,7 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
             task, fitted = await run_in_threadpool(
                 functools.partial(
                     systemone.register_readout_task, layout=layout, labels=labels, average_error=average_error,
-                    coverage_examples=coverage_examples,
+                    coverage_examples=coverage_examples, route=route,
                 ),
                 str(body["id"]),
                 examples,
@@ -5978,6 +6364,8 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
             raise_client_error(e)
             raise
         out = with_version(TaskStore.public(task), "readout", task["id"])
+        outcome = next(iter(teach_outcomes([task])), "not_applied")
+        request.scope["decisio_observation"] = {"teach_registration": {"route": route, "calibration": outcome}}
         if task.get("certificate") or task.get("learn"):
             out["status"] = systemone.full_status(task)
         forecast = (out.get("status") or {}).get("labels_needed")
@@ -6154,7 +6542,13 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
         store = systemone.task_store
         known = next((x for x in (store.by_key.values() if store else []) if x["id"] == task_id), None)
         # a task is certified again under the layout it was fitted under
-        examples = parse_examples(body["examples"], layout=systemone.task_layout(known) if known else None)
+        from decisio.serve.tasks import route_of
+
+        examples, _ = parse_examples(
+            body["examples"],
+            layout=systemone.task_layout(known) if known else None,
+            route=route_of(known) if known else None,
+        )
         spec = {k: body[k] for k in ("alpha", "delta", "min_examples", "suspend_on_alert") if k in body}
         try:
             task = await run_in_threadpool(systemone.recertify_task, task_id, examples, spec)
@@ -6439,7 +6833,10 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
             raise HTTPException(422, "body: {'tasks': [<task as GET /v1/tasks?full=1 returns it>]}")
         stale = [t.get("id") for t in tasks if not store.applies(t)]
         if stale:
-            raise HTTPException(422, f"fitted under another model or rendering: {stale}")
+            images = any(isinstance(t, dict) and t.get("route") == IMAGE_ROUTE and t.get("id") in stale for t in tasks)
+            raise HTTPException(
+                422, f"fitted under another model or rendering{' or image setting' if images else ''}: {stale}"
+            )
         for t in tasks:  # a context over the window is refused before any task is loaded
             ctx = t.get("context") if isinstance(t, dict) else None
             if isinstance(ctx, dict) and isinstance(ctx.get("text"), str):

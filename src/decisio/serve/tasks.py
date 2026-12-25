@@ -138,6 +138,175 @@ def task_key(q, render_text, described: bool = False, noul_rendering: str | None
     return hashlib.sha256(json.dumps(spec, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
+IMAGE_ROUTE = "image"
+# the bases whose own engine reads images (`--images on`, `Family.image_route`), which register and serve image tasks;
+# tests/unit/test_image_tasks.py checks this against decisio.families
+IMAGE_TASK_BASE_KEYS = (
+    "gemma-4-12b",
+    "gemma-4-12b-fp8",
+    "gemma-4-31b",
+    "gemma-4-31b-bf16",
+    "qwen3.5-4b",
+    "qwen3.5-9b",
+    "qwen3.8-27b",
+)
+IMAGE_TASK_BASES = "a Gemma 4 base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B with --images on"
+IMAGE_HEAD_REASON = "an image task gets calibration only: the intent head and the residual head read text requests"
+IMAGE_REVIEW_REASON = "label review is not available for image tasks: it was measured on text tasks"
+
+
+def route_of(task) -> str:
+    """The requests a task applies to: "image" for a task registered from examples with images, else "text"."""
+    return IMAGE_ROUTE if isinstance(task, dict) and task.get("route") == IMAGE_ROUTE else "text"
+
+
+def image_task_key(text_key: str) -> str:
+    """An image task's key: its question's text key (`task_key`) under the image route, so the same question has one
+    text task and one image task and neither replaces the other."""
+    return hashlib.sha256(json.dumps({"route": IMAGE_ROUTE, "key": text_key}, sort_keys=True).encode()).hexdigest()
+
+
+def image_fingerprint(fingerprint: str, facts: dict) -> str:
+    """The fingerprint an image task is fitted under: the text fingerprint of the same layout with the image stack's
+    facts (the budget, the image temperature scale, the vision weights) added, so a task fitted at one budget or with
+    one vision add-on applies to no other."""
+    try:
+        d = json.loads(fingerprint)
+    except (TypeError, ValueError):
+        d = None
+    if not isinstance(d, dict):
+        d = {"text": fingerprint}
+    return json.dumps({**d, "images": facts}, sort_keys=True, ensure_ascii=False, default=str)
+
+
+class ImageInput:
+    """An image example's or request's input: the state with each image's mark at its place, the decoded images and
+    the tag of the marks. Its identity (`canonical`) is the state with the marks written as "[image N]" and the sha256
+    of each image's pixels, so the same picture and text are the same input whatever the request's tag."""
+
+    __slots__ = ("state", "images", "tag", "_digests")
+
+    def __init__(self, state, images, tag: str):
+        self.state, self.images, self.tag = state, tuple(images), tag
+        self._digests = None
+
+    @property
+    def digests(self) -> tuple:
+        if self._digests is None:
+            self._digests = tuple(_pixels_digest(img) for img in self.images)
+        return self._digests
+
+    def text(self):
+        """The state with its marks written as "[image N]"."""
+        from decisio.serve import image_marks as marks
+
+        def walk(x):
+            if isinstance(x, str):
+                return marks.marks_as_text(x, self.tag)
+            if isinstance(x, list):
+                return [walk(v) for v in x]
+            if isinstance(x, dict):
+                return {k: walk(v) for k, v in x.items()}
+            return x
+
+        return walk(self.state)
+
+    def canonical(self) -> dict:
+        return {"state": self.text(), "images": list(self.digests)}
+
+    def __str__(self) -> str:
+        return json.dumps(self.canonical(), sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _pixels_digest(img) -> str:
+    h = hashlib.sha256(f"{img.mode}|{img.size[0]}x{img.size[1]}|".encode())
+    h.update(img.tobytes())
+    return h.hexdigest()
+
+
+GATE_FOLDS = 5
+GATE_BINS = 10
+GATE_RULE = (
+    "the fitted calibration is applied only if, cross-fitted in 5 folds on the fit examples, it has a lower mean log "
+    "loss than the model's own confidence and a ten-bin expected calibration error no higher"
+)
+
+
+def top_label_ece(P, y, bins: int = GATE_BINS) -> float:
+    """Ten-bin top-label expected calibration error: equal-width bins of the top probability, each bin's |accuracy
+    - mean confidence| weighted by its share of the rows."""
+    P = np.asarray(P, dtype=np.float64)
+    y = np.asarray(y)
+    conf = P.max(axis=1)
+    ok = (P.argmax(axis=1) == y).astype(np.float64)
+    idx = np.minimum((conf * bins).astype(int), bins - 1)
+    total = 0.0
+    for b in range(bins):
+        m = idx == b
+        if m.any():
+            total += m.mean() * abs(ok[m].mean() - conf[m].mean())
+    return float(total)
+
+
+def mean_log_loss(P, y) -> float:
+    P = np.asarray(P, dtype=np.float64)
+    return float(np.mean([-np.log(max(P[i, int(g)], 1e-12)) for i, g in enumerate(y)]))
+
+
+def gate_folds(task_id: str, digests: list[str], folds: int = GATE_FOLDS) -> list[int]:
+    """Each fit example's fold, deterministic and independent of the examples' order: the same input in one fold;
+    the inputs ordered by the sha256 of the task id and the input, dealt round in that order."""
+    order = sorted(set(digests), key=lambda d: hashlib.sha256((task_id + "|gate|" + d).encode()).hexdigest())
+    fold_of = {d: i % folds for i, d in enumerate(order)}
+    return [fold_of[d] for d in digests]
+
+
+def no_harm_gate(prior: dict, lps, labels, fit, temperature: float, folds: list[int]) -> dict:
+    """The calibration record of an image task after the no-harm gate (GATE_RULE). `prior`: the calibration fitted on
+    every fit example; `fit(idx)`: the same fit on the examples `idx` only; `folds`: each example's fold
+    (`gate_folds`). The out-of-fold calibrated probabilities are compared with the model's own (the readout at the
+    question's temperature) on the same examples. When the gate does not pass, the record keeps the fit for the
+    record and is not applied, and says why."""
+    from decisio.readout.calibration import apply_task_prior
+
+    y = np.asarray(labels)
+    base = np.stack([apply_task_prior(lp, None, temperature) for lp in lps])
+    folds = np.asarray(folds)
+    k = int(folds.max()) + 1 if len(folds) else 0
+    out = base.copy()
+    for f in range(k):
+        test, train = np.flatnonzero(folds == f), np.flatnonzero(folds != f)
+        if len(test) == 0 or len(train) == 0:
+            continue
+        p = fit(train)
+        for i in test:
+            out[i] = apply_task_prior(lps[i], p, temperature)
+    figures = {
+        "base": {"log_loss": round(mean_log_loss(base, y), 6), "ece": round(top_label_ece(base, y), 6)},
+        "calibrated": {"log_loss": round(mean_log_loss(out, y), 6), "ece": round(top_label_ece(out, y), 6)},
+    }
+    passed = (
+        bool(prior.get("applied"))
+        and k >= 2
+        and mean_log_loss(out, y) < mean_log_loss(base, y)
+        and top_label_ece(out, y) <= top_label_ece(base, y)
+    )
+    if not prior.get("applied"):
+        reason = "the fit itself is not applied: " + str(prior.get("reason", ""))
+    elif k < 2:
+        reason = "too few fit examples to cross-fit"
+    elif passed:
+        reason = "the cross-fitted calibration beats the model's own confidence"
+    else:
+        reason = "the cross-fitted calibration does not beat the model's own confidence: the task serves the model's"
+    gate = {"rule": GATE_RULE, "folds": k, "n": int(len(y)), **figures, "passed": passed, "reason": reason}
+    rec = {**prior, "gate": gate}
+    if prior.get("applied") and not passed:
+        rec["applied"] = False
+        rec["reason"] = "no-harm gate: " + reason
+    return rec
+
+
 class TaskSelectionError(ValueError):
     """A request's task cannot be found as asked (an unknown or inapplicable `"task"`, several tasks that ask the
     question with no selector, questions of one request with different contexts): a 422."""
@@ -199,6 +368,8 @@ def gold_index(q, gold) -> int:
 
 def example_digest(state, q) -> str:
     """The identity of an example's input, whatever its label: its state and its question."""
+    if isinstance(state, ImageInput):
+        state = {"image_input": state.canonical()}
     body = {"state": state, "question": q.model_dump(mode="json")}
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
@@ -373,6 +544,9 @@ class TaskStore:
         # (`persist_if_current`), so a rewrite never brings back a record another write just replaced or removed
         self._write_lock = threading.RLock()
         self._recertifying: set[str] = set()
+        # the image stack's facts (budget, image temperature scale, vision weights) on a server whose own engine reads
+        # images; None: no image task is fitted or applied here
+        self.image_facts: dict | None = None
 
     @property
     def fingerprint(self) -> str:
@@ -383,16 +557,45 @@ class TaskStore:
     def fingerprint(self, value: str) -> None:
         self._fingerprint = value
 
+    @property
+    def image_fingerprint(self) -> str | None:
+        """The fingerprint an image task is fitted, and looked up, under: the layout in effect's with the image stack's
+        facts (`image_fingerprint`); None on a server whose own engine reads no images."""
+        return None if self.image_facts is None else image_fingerprint(self.fingerprint, self.image_facts)
+
+    def set_image_facts(self, facts: dict | None) -> None:
+        """Set the image stack's facts (a server whose own engine reads images), and keep every image task loaded
+        before they were known in its slot under them."""
+        with self._write_lock:
+            self.image_facts = None if facts is None else dict(facts)
+            moved = [(k, t) for k, t in self.by_key.items() if route_of(t) == IMAGE_ROUTE and self.slot(t) != k]
+            for k, t in moved:
+                del self.by_key[k]
+            for _, t in moved:
+                self.by_key.setdefault(self.slot(t), t)
+
+    def fingerprint_of(self, route: str) -> str | None:
+        """The fingerprint of the layout in effect for the requests of `route` ("text" or "image")."""
+        return self.image_fingerprint if route == IMAGE_ROUTE else self.fingerprint
+
+    def _route_fp(self, fp: str, task) -> str | None:
+        if route_of(task) != IMAGE_ROUTE:
+            return fp
+        return None if self.image_facts is None else image_fingerprint(fp, self.image_facts)
+
     def layout_of(self, task) -> str | None:
         """The layout task was fitted under, among the ones this server serves; None for a task of another model or
-        rendering, or for every task of a store without `layouts`."""
+        rendering, or for every task of a store without `layouts`. An image task's layout is the one whose fingerprint,
+        with this server's image facts, is the task's."""
         fp = task.get("fingerprint") if isinstance(task, dict) else None
-        return next((name for name, f in self.layouts.items() if same_fingerprint(fp, f)), None)
+        return next((name for name, f in self.layouts.items() if same_fingerprint(fp, self._route_fp(f, task))), None)
 
     def applies(self, task) -> bool:
-        """Whether the task applies to this server, to the requests of one of its layouts."""
+        """Whether the task applies to this server, to the requests of one of its layouts (an image task: to its
+        image requests)."""
         fp = task.get("fingerprint") if isinstance(task, dict) else None
-        return same_fingerprint(fp, self._fingerprint) or self.layout_of(task) is not None
+        own = self._route_fp(self._fingerprint, task)
+        return (own is not None and same_fingerprint(fp, own)) or self.layout_of(task) is not None
 
     def _own_layout(self) -> str | None:
         return next((name for name, f in self.layouts.items() if same_fingerprint(self._fingerprint, f)), None)
@@ -408,16 +611,22 @@ class TaskStore:
     def slot(self, task) -> str:
         return self.slot_of(task["key"], self.layout_of(task), context_sha(task))
 
-    def matches(self, key) -> list:
-        """Every task of question `key` that applies to the requests of the layout in effect: one per context."""
-        return [t for t in self.of_question(key) if same_fingerprint(t["fingerprint"], self.fingerprint)]
+    def matches(self, key, route: str = "text") -> list:
+        """Every task of question `key` that applies to the requests of the layout in effect (of `route`): one per
+        context."""
+        fp = self.fingerprint_of(route)
+        if fp is None:
+            return []
+        return [
+            t for t in self.of_question(key) if route_of(t) == route and same_fingerprint(t["fingerprint"], fp)
+        ]
 
-    def lookup(self, key):
+    def lookup(self, key, route: str = "text"):
         """The task of question `key` that a request naming no task gets under the layout in effect, or None: the one
         task that asks it; of several (the question registered with different contexts), the one without a context,
         which is what such a request got before contexts existed. Several with a context and none without: no task can
         be chosen for the request (TaskSelectionError, a 422 that asks for `"task"`)."""
-        found = self.matches(key)
+        found = self.matches(key, route)
         if len(found) <= 1:
             return found[0] if found else None
         plain = [t for t in found if not context_sha(t)]
@@ -452,6 +661,7 @@ class TaskStore:
         label_settings=None,
         state_fn=None,
         head_v2_scope=None,
+        fingerprint=None,
     ):
         """examples: [(wire question, state, gold)], all of one task; score_fn([(state, q)]) -> served label
         probabilities per example; hidden_fn([(state, q)]) -> [(lp, h)] from the hidden-state engine, or None when the
@@ -469,7 +679,10 @@ class TaskStore:
         stored with it, or None: the task logs nothing.
         `state_fn`: per [(state, q)], the layer-36 state means the residual head is fitted on (None for an example
         whose state span was not found), or None when this server reads none. `head_v2_scope`: why this server cannot
-        serve the residual head (not the tested base, no state mean in its engine), or None when it can."""
+        serve the residual head (not the tested base, no state mean in its engine), or None when it can.
+        `fingerprint`: the one the task is fitted under (an image task's, `image_fingerprint`); the layout in effect's
+        when absent."""
+        fingerprint = self.fingerprint if fingerprint is None else fingerprint
         if not examples:
             raise ValueError("no examples")
         key_fn = key_fn or (lambda q: task_key(q, _render))  # the server passes its rendering's key
@@ -483,7 +696,7 @@ class TaskStore:
         probs = [np.asarray(p, dtype=np.float64) for p in score_fn(pairs)]
         lps = [log_probs(p) for p in probs]
         n_request = len(examples) if n_request is None else int(n_request)
-        args = {"fingerprint": self.fingerprint, "task_id": task_id, "K": len(options), "temperature": temperature}
+        args = {"fingerprint": fingerprint, "task_id": task_id, "K": len(options), "temperature": temperature}
         if calibration.in_large_scope(
             large_types, q0.type, len(options)
         ) and n_request >= calibration.min_examples_for_fit(len(options)):
@@ -542,7 +755,7 @@ class TaskStore:
                 [h for _, h in readout],
                 labels,
                 options,
-                fingerprint=self.fingerprint,
+                fingerprint=fingerprint,
                 task_id=task_id,
             )
             head = {
@@ -562,7 +775,7 @@ class TaskStore:
             n_request,
             state_fn,
             head_v2_scope,
-            fingerprint=self.fingerprint,
+            fingerprint=fingerprint,
             task_id=task_id,
         )
         task = {
@@ -571,7 +784,7 @@ class TaskStore:
             "key": keys.pop(),
             "type": q0.type,
             "options": options,
-            "fingerprint": self.fingerprint,
+            "fingerprint": fingerprint,
             "calibration": prior,
             "head": head,
             "head_v2": head_v2,
