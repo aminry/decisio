@@ -169,7 +169,7 @@ def test_b4_bases_resolve(tmp_path, monkeypatch):
     fam, fmt = sv.resolve_base(a)
     assert fam.key == "gemma-4-12b" and fmt.system_prompt and (a.temperature, a.noul_rendering) == (3.592, "letters")
     # neither flag: the vLLM backend serves the default base (0.10.0: gemma-4-31b); the stand-in must name a checkpoint
-    _fake_31b_repository(tmp_path, monkeypatch)  # no unit test reads the Hub
+    _fake_default_repository(tmp_path, monkeypatch)  # no unit test reads the Hub
     assert sv.resolve_base(_args())[0].key == "gemma-4-31b"
     with pytest.raises(ValueError, match="--model or --base"):
         sv.resolve_base(_args(backend="hf"))
@@ -195,12 +195,17 @@ def _gemma4_checkpoint(tmp_path, name, moe):
     return str(d)
 
 
-def _fake_31b_repository(tmp_path, monkeypatch):
+def _fake_default_repository(tmp_path, monkeypatch, fam=GEMMA4_31B):
+    """The repository a base's key is served from (decisio.hub.DEFAULT_SOURCES), in a directory: no unit test reads
+    the Hub. The 31B's by default; qwen3.8-27b's carries the config.json its copy of Qwen's checkpoint declares."""
     import json
 
     d = tmp_path / "repo"
     d.mkdir(exist_ok=True)
-    (d / hub.FILE).write_text(json.dumps(hub.export_decision_config(GEMMA4_31B, "0.10.0")))
+    (d / hub.FILE).write_text(json.dumps(hub.export_decision_config(fam, "0.10.0")))
+    if fam is not GEMMA4_31B:
+        cfg = {"model_type": fam.model_types[0], "text_config": {"hidden_size": fam.hidden_size}}
+        (d / "config.json").write_text(json.dumps({**cfg, "quantization_config": {"quant_method": "fp8"}}))
     monkeypatch.setattr("huggingface_hub.hf_hub_download", lambda name, filename, revision=None: str(d / filename))
 
 
@@ -208,7 +213,7 @@ def test_b4_the_31b_base(tmp_path, monkeypatch):
     """The 31B: a dense gemma4 checkpoint is detected as it (a MoE one is not), --base brings its pinned FP8
     repository, the 12B's prompt and its own temperatures (on vLLM; MLX from a conversion, test_mlx_engine)."""
     monkeypatch.delenv("DECISIO_BASE", raising=False)
-    _fake_31b_repository(tmp_path, monkeypatch)
+    _fake_default_repository(tmp_path, monkeypatch)
     assert family_of(_gemma4_checkpoint(tmp_path, "dense", False)) is GEMMA4_31B
     with pytest.raises(ValueError, match="no supported base serves"):  # a MoE gemma4 is not a base: refused
         family_of(_gemma4_checkpoint(tmp_path, "moe", True))
@@ -280,11 +285,11 @@ def test_b8_every_family_pins_a_revision(fam, tmp_path, monkeypatch):
     """A run record names the bytes it was measured on: no base serves the repository's head."""
     assert isinstance(fam.revision, str) and re.fullmatch(r"[0-9a-f]{40}", fam.revision), fam.key
     # --base alone serves the checkpoint at the pin; an explicit --revision wins
-    if fam is GEMMA4_31B:
-        _fake_31b_repository(tmp_path, monkeypatch)
+    if fam.key in hub.DEFAULT_SOURCES:
+        _fake_default_repository(tmp_path, monkeypatch, fam)
     a = _args(base=fam.key)
     sv.resolve_base(a)
-    if fam is GEMMA4_31B:
+    if fam.key in hub.DEFAULT_SOURCES:  # served from its decisio repository at that repository's pin
         repo = hub.REPOSITORIES[fam.key]
         assert (a.model, a.revision) == (repo, hub.PINNED_REVISIONS[repo])
     else:
