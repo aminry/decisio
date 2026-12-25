@@ -1,0 +1,69 @@
+{
+  "schema": "decisio.decision_config/1",
+  "decisio": "0.65.0",
+  "base": "qwen3.8-27b",
+  "source": {
+    "repository": "Qwen/Qwen3.8-27B-FP8",
+    "revision": "c3a462cc3d38cf351f3b26cbd763469eeb74ef81",
+    "license": "apache-2.0"
+  },
+  "weights": {
+    "modified": false,
+    "dtype": "fp8_e4m3",
+    "quantization": "fp8",
+    "method": null,
+    "quantized_on_load": false
+  },
+  "model_types": [
+    "qwen3_5"
+  ],
+  "moe": null,
+  "classes": {},
+  "prompt": {
+    "format": {
+      "tail": "spaced",
+      "slot": "template",
+      "variants": "summed",
+      "system_prompt": true
+    },
+    "label_form": "spaced",
+    "noul_rendering": "letters",
+    "fingerprint": {
+      "base": "qwen3.8-27b",
+      "desnake_labels": true,
+      "hide_index_keys": true,
+      "model": "Qwen3.8-27B-FP8",
+      "pad_to": "none",
+      "pad_where": "front",
+      "prompt_format": {
+        "slot": "template",
+        "system_prompt": true,
+        "tail": "spaced",
+        "variants": "summed"
+      },
+      "served_name": "decisio-qwen3.8-27b-letters"
+    }
+  },
+  "readout": {
+    "softcap": null,
+    "head_rows": [
+      "lm_head.weight"
+    ],
+    "head_label_logprobs": "recompute",
+    "hidden_start": 100000
+  },
+  "temperatures": {
+    "global": 1.0,
+    "choice": null
+  },
+  "serving": {
+    "served_name": "decisio-qwen3.8-27b-letters",
+    "pad_to": "none",
+    "multi_question": "sequential",
+    "register_state_boundary": false,
+    "register_boundary": null
+  },
+  "engine": {
+    "vllm": "0.31.0"
+  }
+}

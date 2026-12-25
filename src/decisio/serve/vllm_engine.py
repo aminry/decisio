@@ -2952,9 +2952,9 @@ def build_parser():
         "(Qwen/Qwen3.6-35B-A3B-FP8), gemma-4-12b (google/gemma-4-12B-it, bf16) or gemma-4-12b-fp8 (the same "
         "checkpoint quantized to FP8 on load, the 12B's second precision) or gemma-4-31b-bf16 (google/gemma-4-31B-it "
         "as published, not quantized, the 31B's second precision; it needs a card with room for 58 GiB of weights and "
-        "a KV cache), qwen3.5-4b, qwen3.5-9b (Qwen/Qwen3.5-9B), or qwen3.8-27b (Qwen/Qwen3.8-27B-FP8), "
-        "each at a pinned revision; or a decisio "
-        "repository, owner/name[@revision] or a directory holding decision_config.json (docs/running.md). "
+        "a KV cache), qwen3.5-4b, qwen3.5-9b (Qwen/Qwen3.5-9B), or qwen3.8-27b (served from "
+        "tachara-ai/decisio-qwen3.8-27b, a byte-for-byte copy of Qwen/Qwen3.8-27B-FP8), each at a pinned revision; "
+        "or a decisio repository, owner/name[@revision] or a directory holding decision_config.json (docs/running.md). "
         "Every setting below that says 'the base's' takes the base's value unless given. Without --base, the base is "
         "detected from --model's config.json",
     )

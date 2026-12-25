@@ -10,6 +10,8 @@ D2  what does not change: the other two bases by key, a checkpoint alone (the ba
 D3  with the repository pinned: the 31B's key and the default are served from it, stored FP8 not quantized again, tasks
     named for Google's checkpoint; `--model google/gemma-4-31B-it` and `--revision` still serve Google's weights, the
     other bases keep their sources, and MLX is refused before anything is fetched
+D3b qwen3.8-27b by its key is served from decisio's copy of Qwen's FP8 checkpoint at its pin, tasks named for Qwen's
+    checkpoint (so a task fitted on either serves on both); `--model Qwen/Qwen3.8-27B-FP8` still serves Qwen's
 D4  the container: DECISIO_BASE, else the default, and a checkpoint alone naming its own base
 D5  the benchmark helpers name the default base's served name
 
@@ -121,6 +123,36 @@ def test_d3_the_31b_is_served_from_its_repository_once_pinned(monkeypatch, tmp_p
         assert fam.quantization is None  # stored FP8 is not quantized again on load
         assert a.repository["name"] == REPO and a.model_identity == "gemma-4-31B-it"  # tasks: Google's checkpoint's
     assert {(n, f) for n, f, _ in fetched} == {(REPO, hub.FILE), (REPO, "config.json")}
+
+
+def test_d3b_qwen38_is_served_from_its_copy_once_pinned(monkeypatch, tmp_path):
+    base = "qwen3.8-27b"
+    name = hub.REPOSITORIES[base]
+    assert name == "tachara-ai/decisio-qwen3.8-27b" and hub.DEFAULT_SOURCES[base] == name
+    d = tmp_path / "repo"
+    d.mkdir()
+    (d / hub.FILE).write_text(json.dumps(hub.export_decision_config(BASES[base], "0.65.0")))
+    (d / "config.json").write_text(
+        json.dumps({"model_type": "qwen3_5", "text_config": {"hidden_size": 5120}, "quantization_config": {}})
+    )
+    fetched = []
+
+    def fake_download(n, f, revision=None):
+        fetched.append((n, f, revision))
+        return str(d / f)
+
+    monkeypatch.setattr("huggingface_hub.hf_hub_download", fake_download)
+    monkeypatch.setitem(hub.PINNED_REVISIONS, name, "e" * 40)
+    a = args_for(base=base)
+    fam, _ = resolve_base(a)
+    assert fam.key == base and a.model == name and a.revision == "e" * 40
+    assert a.repository["name"] == name and a.model_identity == "Qwen3.8-27B-FP8"  # tasks: Qwen's checkpoint's
+    assert {(n, f) for n, f, _ in fetched} == {(name, hub.FILE), (name, "config.json")}
+    # Qwen's own repository stays one flag away, at the base's pin, and its tasks have the same name
+    source = args_for(base=base, model=BASES[base].model)
+    resolve_base(source)
+    assert source.model == "Qwen/Qwen3.8-27B-FP8" and source.revision == BASES[base].revision
+    assert source.repository is None and os.path.basename(source.model) == a.model_identity
 
 
 def test_d3_google_s_weights_stay_selectable_and_the_others_keep_their_sources(monkeypatch, tmp_path):

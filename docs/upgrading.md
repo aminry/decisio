@@ -8,6 +8,13 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## Unreleased: qwen3.8-27b from its decisio repository
+
+- `--base qwen3.8-27b` with no checkpoint named now downloads `tachara-ai/decisio-qwen3.8-27b` at the revision this release pins, instead of `Qwen/Qwen3.8-27B-FP8`.
+  Its weights are a byte-for-byte copy of Qwen's at the base's pinned revision (every file's sha256 is in its `SHA256SUMS`), so answers do not change.
+- Tasks are named for Qwen's checkpoint on both, so registered tasks keep serving.
+- To keep downloading Qwen's repository, start the server with `--model Qwen/Qwen3.8-27B-FP8`.
+
 ## Unreleased: task calibration on the stock Gemma 4 31B
 
 - On the stock FP8 checkpoint served by `--base gemma-4-31b`, registering a choice or yes/no task with at least 50 labelled examples fits the temperature and per-option bias together. Label review runs on Gemma 4 12B only.
