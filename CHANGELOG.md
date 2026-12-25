@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.0](https://github.com/aminry/decisio/compare/v0.66.0...v0.67.0) (2026-12-25)
+
+
+### Features
+
+* Teach and Certify for image requests ([#633](https://github.com/aminry/decisio/issues/633)) ([86bb3a1](https://github.com/aminry/decisio/commit/86bb3a1b46adfc198df16352e2fc18f4ffe515c6))
+
 ## [0.66.0](https://github.com/aminry/decisio/compare/v0.65.0...v0.66.0) (2026-12-25)
 
 
