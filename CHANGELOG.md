@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.0](https://github.com/aminry/decisio/compare/v0.65.0...v0.66.0) (2026-12-25)
+
+
+### Features
+
+* serve qwen3.8-27b from tachara-ai/decisio-qwen3.8-27b ([#632](https://github.com/aminry/decisio/issues/632)) ([7d13180](https://github.com/aminry/decisio/commit/7d131806405cae721b5c4f79606efdf19a6a4922))
+
 ## [0.65.0](https://github.com/aminry/decisio/compare/v0.64.0...v0.65.0) (2026-12-23)
 
 
