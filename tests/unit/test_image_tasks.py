@@ -38,6 +38,8 @@ from decisio.serve import metrics as M
 from decisio.serve.systemone import SystemOne, add_routes
 from decisio.serve.tasks import (
     IMAGE_ROUTE,
+    IMAGE_TASK_BASE_KEYS,
+    IMAGE_TASK_BASES,
     TaskStore,
     image_fingerprint,
     mean_log_loss,
@@ -449,9 +451,44 @@ def _mlx_engine(tmp_path_factory):
     return make(tmp_path_factory, mx, budget=70)
 
 
-@pytest.mark.parametrize("backend", ["vllm-path-cpu", "mlx"])
+def _qwen_dense_engine(key):
+    """The CPU stand-in of a dense Qwen base with --images on (QwenImageRequests, as tests/unit/test_qwen_images.py),
+    on the small checkpoint of the family, under the served base's own format and family profile: Qwen3.5-9B and
+    Qwen3.8-27B read images through the same mixin as Qwen3.5-4B, at their own image temperature scale."""
+    from test_qwen_images import FORMAT, MODEL
+
+    from decisio.families import BASES
+    from decisio.serve.hf_letters import HFImageLettersEngine
+
+    e = HFImageLettersEngine(MODEL, same_engine=True)
+    e.fmt, e.family = FORMAT, BASES[key]
+    return e
+
+
+def _engine(backend, tmp_path_factory):
+    if backend == "vllm-path-cpu":
+        return _hf_engine()
+    if backend == "mlx":
+        return _mlx_engine(tmp_path_factory)
+    return _qwen_dense_engine(backend.removeprefix("cpu-"))
+
+
+def test_i8_the_image_task_bases_are_the_families_that_read_images():
+    from decisio.families import FAMILIES
+
+    assert set(IMAGE_TASK_BASE_KEYS) == {f.key for f in FAMILIES if f.image_route}
+    for key in ("Gemma 4", "Qwen3.5-4B", "Qwen3.5-9B", "Qwen3.8-27B"):
+        assert key in IMAGE_TASK_BASES
+
+
+@pytest.mark.parametrize(
+    "backend",
+    # the dense Qwen case loads the small Qwen3.5 checkpoint on the CPU (the slow tier); Qwen3.8-27B differs from the
+    # 9B here by its image temperature scale alone (test_i8_the_image_task_bases_are_the_families_that_read_images)
+    ["vllm-path-cpu", "mlx", pytest.param("cpu-qwen3.5-9b", marks=pytest.mark.slow)],
+)
 def test_i8_both_engines_register_certify_and_serve_an_image_task(backend, tmp_path_factory):
-    eng = _hf_engine() if backend == "vllm-path-cpu" else _mlx_engine(tmp_path_factory)
+    eng = _engine(backend, tmp_path_factory)
     so = SystemOne(eng, "decisio-test", task_store=TaskStore('{"model": "tiny"}'))
     app = FastAPI()
     add_routes(app, so)
@@ -459,7 +496,7 @@ def test_i8_both_engines_register_certify_and_serve_an_image_task(backend, tmp_p
     rng = np.random.default_rng(0)
     q = {"type": "noul", "instructions": "Is the picture mostly red?"}
     ex = []
-    for i in range(120):
+    for i in range(24 if backend.startswith("cpu-") else 120):
         red = bool(rng.random() < 0.5)
         a = rng.integers(0, 60, (48, 48, 3), dtype=np.uint8)
         a[..., 0 if red else 2] += 180

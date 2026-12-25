@@ -1432,7 +1432,7 @@ When you move a client to a task with a context, register the task first, then d
 ## Image tasks
 
 A recurring question about pictures, such as which land cover a satellite image shows or whether a receipt's total reaches an amount, is taught and certified as a text question is.
-Register it from labelled examples whose requests carry their images, on a server whose base reads images itself (`--images on`: a Gemma 4 base or Qwen3.5-4B, on vLLM or on a Mac).
+Register it from labelled examples whose requests carry their images, on a server whose base reads images itself (`--images on`: a Gemma 4 base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B, on vLLM, and on a Mac every one of them but Qwen3.8-27B, which is served on vLLM only).
 The task then answers the requests with images that ask its question: calibrated where that helps, with the certified fields where it is certified.
 
 ```bash

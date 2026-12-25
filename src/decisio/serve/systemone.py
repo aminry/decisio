@@ -75,6 +75,7 @@ from decisio.serve.task_backends import (
 from decisio.serve.tasks import (
     FAST_TABLE_VOLATILE,
     IMAGE_ROUTE,
+    IMAGE_TASK_BASES,
     ImageInput,
     TaskSelectionError,
     context_sha,
@@ -1904,7 +1905,7 @@ class SystemOne:
         if task_id is not None and no_tasks:
             raise TaskSelectionError(
                 '"task": a request with images on the --image-model route applies no registered task (image tasks are '
-                "served by a base that reads images itself, --images on)"
+                f"served by a base that reads images itself: {IMAGE_TASK_BASES})"
             )
         selected = None if no_tasks else self.selected_task(task_id, task_route)
         find_task = self.image_readout_task if with_images else self.readout_task
@@ -2979,8 +2980,8 @@ class SystemOne:
         store = self.task_store
         if store.image_fingerprint is None:
             raise ValueError(
-                "an image task is served by a base whose own engine reads images (--images on); this server reads "
-                "none, or reads them with the --image-model engine, which applies no registered task"
+                f"an image task is served by a base whose own engine reads images ({IMAGE_TASK_BASES}); this server "
+                "reads none, or reads them with the --image-model engine, which applies no registered task"
             )
         self.task_precheck("readout", task_id)
         full = [(q, s, g) for s, q, g in examples]
@@ -6135,8 +6136,8 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
             raise HTTPException(
                 422,
                 f"{where}: an example with images is for an image task, served by a base whose own engine reads "
-                "images (--images on); this server reads none, or reads them with the --image-model engine, which "
-                "applies no registered task",
+                f"images ({IMAGE_TASK_BASES}); this server reads none, or reads them with the --image-model engine, "
+                "which applies no registered task",
             )
         if payload.get("layout") is not None:
             raise HTTPException(

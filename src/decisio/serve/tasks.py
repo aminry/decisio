@@ -139,6 +139,18 @@ def task_key(q, render_text, described: bool = False, noul_rendering: str | None
 
 
 IMAGE_ROUTE = "image"
+# the bases whose own engine reads images (`--images on`, `Family.image_route`), which register and serve image tasks;
+# tests/unit/test_image_tasks.py checks this against decisio.families
+IMAGE_TASK_BASE_KEYS = (
+    "gemma-4-12b",
+    "gemma-4-12b-fp8",
+    "gemma-4-31b",
+    "gemma-4-31b-bf16",
+    "qwen3.5-4b",
+    "qwen3.5-9b",
+    "qwen3.8-27b",
+)
+IMAGE_TASK_BASES = "a Gemma 4 base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B with --images on"
 IMAGE_HEAD_REASON = "an image task gets calibration only: the intent head and the residual head read text requests"
 IMAGE_REVIEW_REASON = "label review is not available for image tasks: it was measured on text tasks"
 
