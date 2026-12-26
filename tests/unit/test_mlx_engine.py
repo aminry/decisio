@@ -11,6 +11,7 @@ checks need no MLX and run everywhere.
 import json
 import shutil
 import sys
+from contextlib import contextmanager
 
 import numpy as np
 import pytest
@@ -206,6 +207,26 @@ def test_tokenizer_flag_is_for_mlx_only(monkeypatch, capsys):
     assert "--tokenizer is for --backend mlx" in capsys.readouterr().err
 
 
+@contextmanager
+def own_footprint():
+    """While an engine is built here, its after-load memory check (`mlx_memory.check_after_load`) sees the physical
+    footprint its own load added. A server's footprint is its own; this test process's also holds what earlier test
+    modules left, over 8 GiB late in a full run on a Mac and not held by MLX, which is above the default limit of the
+    tiny model. The check itself, refusal included, is tested in test_mlx_memory."""
+    from decisio.serve import mlx_memory
+
+    real = mlx_memory.physical_footprint_bytes
+    before = real()
+
+    def added(pid=None):
+        now = real(pid)
+        return None if now is None or before is None or pid is not None else max(now - before, 0)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(mlx_memory, "physical_footprint_bytes", added)
+        yield
+
+
 @pytest.fixture(scope="module")
 def tiny(tmp_path_factory):
     mx = pytest.importorskip("mlx.core")
@@ -225,14 +246,16 @@ def tiny(tmp_path_factory):
     tok_dir = snapshot_download(TOKENIZER, allow_patterns=["tokenizer*", "vocab.json", "merges.txt", "*.jinja"])
     for f in ("tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt", "chat_template.jinja"):
         shutil.copy(f"{tok_dir}/{f}", d / f)
-    return MLXLettersEngine(str(d), tokenizer=str(d))
+    with own_footprint():
+        return MLXLettersEngine(str(d), tokenizer=str(d))
 
 
 @pytest.fixture(scope="module")
 def tiny_no_prefix_cache(tiny):
     from decisio.serve.mlx_engine import MLXLettersEngine
 
-    return MLXLettersEngine(tiny.model_name, tokenizer=tiny.tokenizer_name, prefix_cache_mb=0)
+    with own_footprint():
+        return MLXLettersEngine(tiny.model_name, tokenizer=tiny.tokenizer_name, prefix_cache_mb=0)
 
 
 def test_memory_limits_are_set_before_the_load_and_reported(tiny):
