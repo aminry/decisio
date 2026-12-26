@@ -42,9 +42,35 @@ What else was measured, for the record:
 - The layer matters little: the head on layers 12 to 30 was a little better than on 36, and on 42 and 48 a little worse (land use at 200 labels: 84.6% to 86.6% across those layers).
 - At 100 labelled examples the head serves at about a third of its weight (the ramp `clip((n - 50) / 150, 0, 1)`); on land use a plain classifier on the state means alone was better there (76.8%), while at 200 labelled examples the head was better than it (86.1% against 84.7%).
 
+## Server checks
+
+The same arithmetic, registered by a server running this change, at draw 0 of each cell (100 and 200 labels, `certify: {"alpha": 0.1}`), with every held-out row answered with the task.
+
+On a Mac (`--backend mlx --images on`, the same checkpoint and flags as above, prefix cache off):
+- all 8 registrations made the same calibration and head decisions as the offline fit, with the same head weight and certificate threshold;
+- every served probability equals the offline one within 2.7e-7 (most within 1e-14), and so do accuracy, log loss and ECE;
+- the state means the server read equal the stored reads' bit for bit (2,241 states, max abs difference 0).
+
+On vLLM (one RTX PRO 6000, vLLM 0.31.0, `tachara-ai/Decisio-12b-tuned-v3-calibrated` at b40b4e58 in bf16, `--images on` with `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`), against the Mac:
+- the weights differ (bf16 against six-bit), so agreement is judged against the two engines' gap without any task, measured on plain reads of the same held-out rows;
+- layer 36's state means of the same state and question: cosine median 0.9996, minimum 0.9966;
+- the calibration and head decisions were the same in all 8 registrations, and no certified answer was wrong on either engine;
+- per registration, accuracy differed by at most 1.6 points and log loss by at most 0.022, each within the plain reads' gap in that set plus 0.02 (accuracy) or 0.01 (log loss).
+
+| Registration | Accuracy vLLM / Mac | Log loss vLLM / Mac | Plain reads' log loss vLLM / Mac |
+|---|---|---|---|
+| Cat or not, 200 | 100% / 100% | 0.0001 / 0.0001 | 0.0146 / 0.0175 |
+| Cat or not, 100 | 100% / 100% | 0.0018 / 0.0019 | 0.0146 / 0.0175 |
+| Footwear, 200 | 99.7% / 99.4% | 0.0054 / 0.0086 | 0.108 / 0.109 |
+| Footwear, 100 | 100% / 100% | 0.0080 / 0.0069 | 0.108 / 0.109 |
+| Garment type, 200 | 73.5% / 75.1% | 0.729 / 0.707 | 0.886 / 0.863 |
+| Garment type, 100 | 71.7% / 71.0% | 0.823 / 0.817 | 0.886 / 0.863 |
+| Land use, 200 | 87.5% / 88.1% | 0.375 / 0.388 | 1.763 / 1.798 |
+| Land use, 100 | 61.6% / 63.1% | 1.015 / 1.017 | 1.763 / 1.798 |
+
 ## Limits
 
 - One base (the tuned 12B on a Mac) and four questions on three public sets, each picture alone in the state; states that mix text and pictures, several pictures, and other bases were not measured.
-- The figures are offline: decisio's fitting code on stored reads of the server, not a server registering the task itself (a server check of the same arithmetic is recorded beside this one when it is made).
+- The table's figures are offline (decisio's fitting code on stored reads of the server); the server checks below cover one draw per cell, not all 20.
 - Two-option choice questions and letter-choice options on images were not measured and get no head; text yes/no tasks keep the text rule (no head).
 - The held-out rows are the same 320 per set in every draw, so the intervals say how much the draw of labelled examples moves the result, not how another sample of pictures would.
