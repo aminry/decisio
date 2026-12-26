@@ -2,24 +2,31 @@
 # SPDX-FileCopyrightText: Copyright contributors to the decisio project
 # Turns on auto-merge (squash) for a Dependabot pull request whose every update is a patch or minor version, so it
 # merges by itself once the required checks pass. Majors stay for a person, and so do the dependencies decisio pins on
-# purpose (vllm, transformers, setuptools, the vLLM image: also ignored in dependabot.yml) and every Docker update.
+# purpose (vllm, transformers, setuptools, the vLLM image: also ignored in dependabot.yml), every Docker update and
+# every GitHub Actions update.
 # Auto-merge is turned on with a token of the repository's GitHub App (secrets AUTOMERGE_APP_CLIENT_ID, or
-# AUTOMERGE_APP_ID: GitHub takes either as the App's identifier, and AUTOMERGE_APP_PRIVATE_KEY, in the Actions and the
-# Dependabot stores), not GITHUB_TOKEN: a merge caused by
-# GITHUB_TOKEN starts no workflow, so ci and release-please would not run on main for it.
-# pull_request_target, not pull_request: a Dependabot pull_request run gets a read-only token and no Actions secrets.
-# The job never checks out or runs the pull request's code; it reads Dependabot's metadata and calls `gh pr merge`.
+# AUTOMERGE_APP_ID: GitHub takes either as the App's identifier, and AUTOMERGE_APP_PRIVATE_KEY, in the Dependabot
+# store), not GITHUB_TOKEN: a merge caused by GITHUB_TOKEN starts no workflow, so ci and release-please would not run on
+# main for it.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target in public repositories by default, so that
+# trigger ended every run in startup_failure. A pull_request run that Dependabot starts gets the Dependabot secrets and a
+# read-only GITHUB_TOKEN, which is all reading Dependabot's metadata needs.
+# The run uses the pull request's copy of this file, so an update of the GitHub Actions this file uses would run its
+# new pins: GitHub Actions updates are never auto-merged (a person merges them, as for vllm), so the job that mints the
+# App's token only ever runs main's pins. The job that reads the metadata has no secret; only the job that turns on
+# auto-merge, on a separate runner, mints the App's token, and that token cannot write workflow files.
+# Neither job checks out or runs the pull request's code.
 name: dependabot auto-merge
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] -- no checkout of the pull request; metadata and gh only
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions: {}
 
 jobs:
-  automerge:
-    name: auto-merge patch and minor updates
+  decide:
+    name: decide whether to auto-merge
     # a push to the pull request by anyone but Dependabot (the rebase workflow's "Update branch") is skipped: auto-merge is
     # already on, and Dependabot's metadata is not read from a commit that is not Dependabot's
     if: >-
@@ -30,6 +37,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    outputs:
+      auto: ${{ steps.decide.outputs.auto }}
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -48,9 +57,9 @@ jobs:
           DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
           ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
         run: |
-          # every dependency must be a patch or minor update and none may be one decisio pins on purpose
+          # not a Docker or GitHub Actions update; every dependency a patch or minor update, none one decisio pins on purpose
           ok=$(jq -r --arg eco "$ECOSYSTEM" '
-            ($eco != "docker") and (length > 0) and all(.[];
+            ($eco != "docker") and ($eco != "github_actions") and (length > 0) and all(.[];
               (.updateType == "version-update:semver-patch" or .updateType == "version-update:semver-minor")
               and ((.dependencyName | ascii_downcase) as $n
                    | ["vllm", "transformers", "setuptools", "vllm/vllm-openai"] | index($n) | not))' <<< "$DEPS")
@@ -58,19 +67,30 @@ jobs:
           jq -r '.[] | "\(.dependencyName) \(.prevVersion) -> \(.newVersion) (\(.updateType))"' <<< "$DEPS"
           echo "ecosystem $ECOSYSTEM; auto-merge: $ok"
 
+  automerge:
+    name: auto-merge patch and minor updates
+    needs: decide
+    if: needs.decide.outputs.auto == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       - name: The App's credentials are set
-        if: steps.decide.outputs.auto == 'true'
         env:
           CLIENT_ID: ${{ secrets.AUTOMERGE_APP_CLIENT_ID || secrets.AUTOMERGE_APP_ID }}
           KEY: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
         run: |
           if [ -z "$CLIENT_ID" ] || [ -z "$KEY" ]; then
-            echo "::error::AUTOMERGE_APP_CLIENT_ID (or AUTOMERGE_APP_ID) or AUTOMERGE_APP_PRIVATE_KEY is not set (Settings, Secrets and variables, Actions and Dependabot)"
+            echo "::error::AUTOMERGE_APP_CLIENT_ID (or AUTOMERGE_APP_ID) or AUTOMERGE_APP_PRIVATE_KEY is not set in the Dependabot secrets (Settings, Secrets and variables, Dependabot)"
             exit 1
           fi
 
       - name: A token of the App
-        if: steps.decide.outputs.auto == 'true'
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -78,10 +98,8 @@ jobs:
           private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-          permission-workflows: write
 
       - name: Turn on auto-merge
-        if: steps.decide.outputs.auto == 'true'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR: ${{ github.event.pull_request.html_url }}
