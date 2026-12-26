@@ -8,6 +8,15 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## Unreleased: text abstention tasks with an appended option are fitted on what is served
+
+- An abstention task with an option the server appends (`{"append": ...}`, `match: "imajev_extension"`) on text requests is now fitted on what the server serves: both reads at the question type's temperature (and choice band), and the plain question in the server's rendering with its readout task (#643).
+  Before, both reads used the global temperature, and the plain question was read in words with no readout task.
+  On a tuned repository these differ: on the tuned Gemma 4 12B the global temperature is 3.592, while choice questions are served at 1.0835 and yes/no questions at 1.4339, in letters.
+- **Register such tasks again.** A task registered before keeps its stored threshold, which was fitted on other probabilities than the ones it decides; registering the same examples again may keep a different threshold or none.
+  Tasks with a declared option (`{"key": ...}`) were already fitted on what is served and are unchanged.
+- A server with one temperature and yes/no questions in words (the defaults without a tuned repository) fits exactly as before.
+
 ## Unreleased: abstention thresholds on requests with images
 
 - On a server whose base reads images itself (`--images on`), `POST /v1/abstention/tasks` now takes examples with images and registers a task for requests with images, with a declared or an appended abstain option (`docs/tasks.md`, "Abstention on image requests").

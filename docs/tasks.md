@@ -212,6 +212,7 @@ The description rule (`--describe-options`, on by default) is part of the task's
 
 **Abstention tasks come after the readout task.** An abstention threshold (`POST /v1/abstention/tasks`, a threshold on a "can't tell" option) is fitted on the probabilities the question is actually served with, which include a registered task's correction.
 Register the readout task first and the abstention task second; if you register the readout task again, register its abstention task again too.
+With an option the server appends (`{"append": ...}`), each example is read twice, each read alone and as served: the question with the option at its type's temperature (as a request is served when the threshold applies), and the question without it (the plain behaviour the threshold must beat), in the server's rendering (a yes/no question in letters under `noul_rendering` `letters`) with its readout task.
 
 ## The residual head
 
