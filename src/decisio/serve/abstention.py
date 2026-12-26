@@ -27,9 +27,10 @@ from decisio.names import record_format
 FORMAT = record_format("abstention")
 MIN_EXAMPLES = 10  # fewer examples: no threshold
 MIN_EACH = 2  # at least this many unanswerable and answerable examples
-# image abstention tasks (records with "route": "image") also need a one-sided exact sign test on the leave-one-out
-# wins and losses against the plain behaviour at this level (fit's `sign_alpha`); text tasks keep the rule above
-IMAGE_SIGN_ALPHA = 0.01
+# every task also needs a one-sided exact sign test on its leave-one-out wins and losses against the plain behaviour
+# at this level (fit's `sign_alpha`): a threshold accepted on a margin of one or two examples abstained on more
+# answerable rows of new traffic than on its examples, on text and on images alike
+SIGN_ALPHA = 0.01
 EPS = 1e-9
 
 
@@ -78,7 +79,7 @@ def sign_test_p(wins: int, losses: int) -> float:
     return sum(math.comb(m, i) for i in range(wins, m + 1)) / 2**m if m else 1.0
 
 
-def fit(p_abs, unanswerable, answer_ok, plain_right, plain_false, sign_alpha: float | None = None) -> dict:
+def fit(p_abs, unanswerable, answer_ok, plain_right, plain_false, sign_alpha: float | None = SIGN_ALPHA) -> dict:
     """A task's abstention config from its labelled examples.
 
     p_abs: the abstain option's probability per example; unanswerable: the example's reference is "abstain";
@@ -91,7 +92,8 @@ def fit(p_abs, unanswerable, answer_ok, plain_right, plain_false, sign_alpha: fl
     example right than the plain behaviour and makes no more false abstentions. Otherwise the task keeps the plain
     behaviour (`applied` false, no threshold).
 
-    With `sign_alpha` (image abstention tasks, IMAGE_SIGN_ALPHA), the threshold must also beat the plain behaviour by a
+    With `sign_alpha` (SIGN_ALPHA by default; None is the rule without it), the threshold must also beat the plain
+    behaviour by a
     one-sided exact sign test on the examples it gets right and plain gets wrong (wins) and the reverse (losses),
     leave-one-out, at that level; the record then carries those counts, the test's P and `acceptance`."""
     n = len(p_abs)

@@ -214,6 +214,18 @@ The description rule (`--describe-options`, on by default) is part of the task's
 Register the readout task first and the abstention task second; if you register the readout task again, register its abstention task again too.
 With an option the server appends (`{"append": ...}`), each example is read twice, each read alone and as served: the question with the option at its type's temperature (as a request is served when the threshold applies), and the question without it (the plain behaviour the threshold must beat), in the server's rendering (a yes/no question in letters under `noul_rendering` `letters`) with its readout task.
 
+### When an abstention threshold is kept
+
+An abstention task keeps its threshold only when its labelled examples show it does better than the question served without it (the plain behaviour); otherwise it keeps the plain behaviour (`applied` false), and its record says why.
+- At least 10 examples, with 2 or more unanswerable (`"answer": null`) and 2 or more answerable ones.
+- Leave-one-out, the threshold gets at least one more example right than plain, with no more false abstentions (abstaining on an answerable example).
+- And that gain is clear: among the examples where the two differ, the threshold's wins against its losses pass a one-sided exact sign test at 0.01 (`acceptance`, `loo_wins`, `loo_losses` and `sign_p` in the record's `config`).
+  In practice the threshold needs at least 7 such wins with no loss, 10 with one loss, 12 with two, so a task with few unanswerable examples rarely keeps one.
+  A threshold accepted on a margin of one or two examples abstained on more answerable requests of new traffic than it did on its examples, on text and on images.
+- There is no error target: the threshold is the one that gets the most of your examples right, so it is as good as your examples are like your traffic, and what counts as unanswerable is whatever your null-labelled examples show.
+
+TEXT_ABSTENTION_MEASURED
+
 ## The residual head
 
 For a choice question of 3 or more options that the intent head does not serve, registration can fit one more correction: a linear layer on the mean, over your text's tokens, of the model's layer-36 states.
@@ -1631,11 +1643,8 @@ curl -s http://127.0.0.1:8000/v1/abstention/tasks -H 'Content-Type: application/
   A declared abstain option (one of the question's own keys) is fitted on what the question is served with before its threshold: the image task's calibration and residual head where an image task asks that question ([Image tasks](#image-tasks)), else the model's own confidence at the image temperature.
   Register the image task first and the abstention task second, as on text.
   An appended option (`{"append": "can't tell"}`, answered through imajev's extension, `match: "imajev_extension"`) is fitted on the question with the option, at the image temperature, against the question as it is served without the option (the plain behaviour, with its image task where one asks it).
-- **The text rule, and a sign test.**
-  At least 10 examples, with 2 or more unanswerable and 2 or more answerable ones.
-  As on text, the threshold is kept only when, leave-one-out, it gets at least one more example right than the question served without it, with no more false abstentions.
-  An image task also needs that gain to be clear: among the examples where the two differ, the threshold's wins against its losses must pass a one-sided exact sign test at 0.01 (`acceptance`, `loo_wins`, `loo_losses` and `sign_p` in the record's `config`).
-  A threshold accepted on a margin of one or two examples abstained on noticeably more answerable pictures of new rows than it did on the examples, so an image task keeps the plain behaviour there.
+- **The same rule as on text** ([When a threshold is kept](#when-an-abstention-threshold-is-kept)).
+  At least 10 examples, with 2 or more unanswerable and 2 or more answerable ones; leave-one-out, at least one more example right than the question served without it, with no more false abstentions; and a one-sided exact sign test at 0.01 on that gain.
   There is no error target: the threshold is the one that gets the most of your examples right, so it is as good as your examples are like your traffic, and what counts as unanswerable is whatever your null-labelled examples show.
 - **Which requests it decides.**
   The record carries `"route": "image"`: the task decides requests with images that ask its question, and no request without images.

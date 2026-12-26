@@ -5459,7 +5459,7 @@ class SystemOne:
     def register_task(self, task_id: str, option: dict, match: str, examples: list[tuple]) -> dict:
         """Fit and store a task from labelled examples [(request, images, imajev_ext, gold, tag)], gold None for
         unanswerable (decisio.serve.abstention.fit, its acceptance rule)."""
-        from decisio.serve.abstention import IMAGE_SIGN_ALPHA, decide, fit
+        from decisio.serve.abstention import decide, fit
 
         self.task_precheck("abstention", task_id)
         if bool(option.get("key") is not None) == bool(option.get("append")):
@@ -5499,7 +5499,7 @@ class SystemOne:
             )
         if match == "option_keys" and len(kps) != 1:
             raise ValueError("the examples of an option-keys task must share one set of option keys")
-        cfg = fit(p_abs, unans, ok, plain_right, plain_false, sign_alpha=IMAGE_SIGN_ALPHA if own and all(own) else None)
+        cfg = fit(p_abs, unans, ok, plain_right, plain_false)
         task = {
             "id": task_id,
             "option": option,
