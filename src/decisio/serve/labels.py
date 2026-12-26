@@ -1935,10 +1935,7 @@ class TaskLabels:
         drawn = [(key, row) for key, row in region.values() if row["draws"]["cert"]["in"]][:200]
         first_labels = [(row, latest.get(key) or {}) for key, row in drawn]
         supported = [n for n in labels_needed.CURRENT_COUNTS if len(region) >= 2 * n and len(first_labels) >= n]
-        ready = [
-            n for n in supported
-            if all(event.get("type") == "label" for _, event in first_labels[:n])
-        ]
+        ready = [n for n in supported if all(event.get("type") == "label" for _, event in first_labels[:n])]
         if not ready:
             return {
                 **unavailable,
@@ -1954,7 +1951,13 @@ class TaskLabels:
             return cached[1]
         seed = int(self.secret["salt"][:16], 16)
         estimate = labels_needed.estimate(
-            scores, correct, score_pool, n_now=n_now, route="traffic", alpha=0.05, target_share=target,
+            scores,
+            correct,
+            score_pool,
+            n_now=n_now,
+            route="traffic",
+            alpha=0.05,
+            target_share=target,
             rng=np.random.default_rng(seed),
         )
         result = (

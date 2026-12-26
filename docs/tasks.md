@@ -666,6 +666,7 @@ It is kept in the task's record with the label secrets, so a full export of the 
   ```python
   import hashlib, hmac, time
 
+
   def verified(secret: str, header: str, body: bytes) -> bool:
       parts = dict(p.split("=", 1) for p in header.split(","))
       t = int(parts["t"])

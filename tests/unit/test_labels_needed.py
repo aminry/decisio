@@ -21,16 +21,19 @@ def test_matches_frozen_evaluation_prediction(route, alpha):
     # Expected counts and bootstrap seeds come from the frozen evaluation, not the implementation.
     row = json.loads((FIXTURES / f"{route}.json").read_text())
     expected = row["expected"][str(alpha)]
-    assert estimate(
-        row["scores"],
-        row["correct"],
-        row["coverage_scores"],
-        n_now=row["n_now"],
-        route=route,
-        alpha=alpha,
-        target_share=row["target_share"],
-        rng=np.random.default_rng(expected["seed"]),
-    ) == expected["estimate"]
+    assert (
+        estimate(
+            row["scores"],
+            row["correct"],
+            row["coverage_scores"],
+            n_now=row["n_now"],
+            route=route,
+            alpha=alpha,
+            target_share=row["target_share"],
+            rng=np.random.default_rng(expected["seed"]),
+        )
+        == expected["estimate"]
+    )
 
 
 class Engine12B(FakeEngine):
@@ -45,9 +48,17 @@ def test_registration_without_traffic_labels_estimates_with_separate_coverage():
     response = post_task(client, body)
     assert response.status_code == 200, response.text
     task = response.json()
-    assert task["labels_needed"] == task["status"]["labels_needed"] == {
-        "route": "examples", "alpha": 0.05, "status": "available", "estimate": 200, "target_share": 0.30,
-    }
+    assert (
+        task["labels_needed"]
+        == task["status"]["labels_needed"]
+        == {
+            "route": "examples",
+            "alpha": 0.05,
+            "status": "available",
+            "estimate": 200,
+            "target_share": 0.30,
+        }
+    )
     assert "labels_needed_sample" not in task["monitor"]
     saved = client.get("/v1/tasks?full=1").json()["tasks"][0]
     assert "labels_needed_sample" in saved["monitor"]
@@ -103,7 +114,9 @@ def test_traffic_forecast_waits_for_region_labels(monkeypatch):
     monkeypatch.setattr(labels_needed, "COVERAGE_MIN", 3)
     client, system = make(engine=Engine12B())
     body = {
-        "id": "t", "examples": examples(200, 1.0), "certify": {},
+        "id": "t",
+        "examples": examples(200, 1.0),
+        "certify": {},
         "labels": {"cert_pi": 1.0, "tau_after": 3},
     }
     response = post_task(client, body)
@@ -138,10 +151,14 @@ def test_traffic_forecast_waits_for_region_labels(monkeypatch):
 
     assert "50 labels" in status()["reason"]
     cohort = [row["request_id"] for key, row in log.traffic_cohort() if row["request_id"] in sampled]
-    response = client.post("/v1/tasks/t/labels", json={"labels": [
-        {"request_id": rid, "answer": "option_0"} for rid in cohort[:50]
-    ]})
+    response = client.post(
+        "/v1/tasks/t/labels", json={"labels": [{"request_id": rid, "answer": "option_0"} for rid in cohort[:50]]}
+    )
     assert response.status_code == 200, response.text
     assert status() == {
-        "route": "traffic", "alpha": 0.05, "status": "available", "estimate": 50, "target_share": 0.30,
+        "route": "traffic",
+        "alpha": 0.05,
+        "status": "available",
+        "estimate": 50,
+        "target_share": 0.30,
     }
