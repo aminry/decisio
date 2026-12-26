@@ -266,9 +266,7 @@ def test_n3_a_two_order_request_is_not_certified():
 
 @pytest.mark.parametrize("commit", [False, True])
 @pytest.mark.parametrize("server_layout", ["header", "plain"])
-def test_n3_under_the_per_request_layout_the_task_answers_its_layout_and_says_layout_mismatch_otherwise(
-    commit, server_layout
-):
+def test_n3_a_header_task_answers_its_layout_only_and_a_state_first_one_every_request(commit, server_layout):
     eng = LayoutNoulEngine().follows(server_layout)
     client, so = layout_server(eng, server_layout, noul_commit=commit)
     other = "plain" if server_layout == "header" else "header"
@@ -284,6 +282,10 @@ def test_n3_under_the_per_request_layout_the_task_answers_its_layout_and_says_la
     assert unsure["certified"] is False and unsure["certified_reason"] == "below_threshold"
     if commit:
         assert unsure["noul"] == pytest.approx(COMMIT_HI)
+    if other == "plain":  # fitted state first: it answers its question state first in a header request too
+        for layout in (None, server_layout):
+            assert ask(client, "yes", 0.99, layout=layout)["certified"] is True and eng.reads[-1] == "plain"
+        return
     miss = ask(client, "yes", 0.99)  # the server's layout
     assert miss["certified"] is False and miss["certified_reason"] == "layout_mismatch"
     assert miss["certificate"] == t["certificate"]["id"] and eng.reads[-1] == server_layout

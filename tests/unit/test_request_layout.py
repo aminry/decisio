@@ -236,7 +236,7 @@ def test_r3_the_format_follows_the_layout_in_effect_and_the_template_and_labels_
 # ---- R4 -------------------------------------------------------------------------------------------------------------
 
 
-def test_r4_a_task_applies_only_to_the_requests_of_its_layout_and_says_layout_mismatch_otherwise():
+def test_r4_a_task_fitted_state_first_answers_header_requests_state_first_and_a_header_one_says_layout_mismatch():
     client, so, eng = cert_server("header")
     r = post_task(client, {"id": "p", "layout": "plain", "examples": examples(400, 0.96), "certify": {}})
     assert r.status_code == 200, r.text
@@ -245,11 +245,23 @@ def test_r4_a_task_applies_only_to_the_requests_of_its_layout_and_says_layout_mi
     assert t["fingerprint"] == FP["plain"] and so.task_store.layout_of(t) == "plain"
     hit = ask(client, layout="plain")
     assert hit.headers["x-decisio-tasks"] == "p" and hit.json()["answers"]["q1"]["certified"] is True
-    miss = ask(client)  # the server's layout: the header
+    # the server's layout, the header: the task's question is still read state first, as it was certified
+    for header in (ask(client), ask(client, layout="header")):
+        assert header.headers["x-decisio-tasks"] == "p" and header.json()["answers"]["q1"]["certified"] is True
+        assert eng.reads[-1] == "plain"
+    # a task fitted under the header answers header requests only: a plain request says layout_mismatch
+    other = {"q1": {**wire("x")["questions"]["q1"], "criteria": {f"k{i}": f"other {i}" for i in range(3)}}}
+    ex = [{**e, "request": {**e["request"], "questions": other}} for e in examples(400, 0.96)]
+    for e in ex:
+        e["answer"] = "k" + e["answer"][-1]
+    r = post_task(client, {"id": "h", "layout": "header", "examples": ex, "certify": {}})
+    assert r.status_code == 200, r.text
+    assert ask(client, layout="header", questions=other).headers["x-decisio-tasks"] == "h"
+    assert eng.reads[-1] == "header"
+    miss = ask(client, layout="plain", questions=other)
     a = miss.json()["answers"]["q1"]
     assert a["certified"] is False and a["certified_reason"] == "layout_mismatch" and a["certificate"]
-    assert "x-decisio-tasks" not in miss.headers and eng.reads[-1] == "header"
-    assert ask(client, layout="header").json()["answers"]["q1"]["certified_reason"] == "layout_mismatch"
+    assert "x-decisio-tasks" not in miss.headers and eng.reads[-1] == "plain"
     # a task of another model is still serving_stack_changed
     so.task_store.by_key[so.task_store.slot(t)]["fingerprint"] = "another model"
     assert ask(client, layout="plain").json()["answers"]["q1"]["certified_reason"] == "serving_stack_changed"
@@ -659,7 +671,7 @@ def test_r12_the_task_store_without_layouts_has_its_one_fingerprint():
 
 
 @pytest.mark.parametrize("first", ["plain", "header"])
-def test_r14_one_question_under_each_layout_is_two_tasks(first):
+def test_r14_one_question_under_each_layout_is_two_tasks_and_the_state_first_one_answers_every_request(first):
     second = "header" if first == "plain" else "plain"
     client, so, eng = cert_server("header")
     for layout in (first, second):
@@ -667,9 +679,9 @@ def test_r14_one_question_under_each_layout_is_two_tasks(first):
         assert r.status_code == 200, r.text
     tasks = sorted(t["id"] for t in so.task_store.by_key.values())
     assert tasks == ["t-header", "t-plain"]
-    for layout in ("plain", "header"):
+    for layout in ("plain", "header"):  # the task fitted state first answers its question under every layout
         hit = ask(client, layout=layout)
-        assert hit.headers["x-decisio-tasks"] == f"t-{layout}"
+        assert hit.headers["x-decisio-tasks"] == "t-plain" and eng.reads[-1] == "plain"
         assert hit.json()["answers"]["q1"]["certified"] is True
     # a restart loads both records, in either order, and both apply again
     kept = list(so.task_store.by_key.values())
@@ -712,9 +724,11 @@ def test_r15_a_flavors_certificates_hold_across_servers_started_under_either_lay
     for layout in ("plain", "header"):
         assert so_a.stack_under(layout) == so_b.stack_under(layout), layout
         r = ask(b, layout=layout)
-        assert r.headers["x-decisio-tasks"] == f"f-{layout}"
+        assert r.headers["x-decisio-tasks"] == "f-plain"  # fitted state first: it answers every request
         q = r.json()["answers"]["q1"]
         assert q["certified"] is True, q
     # a server that serves its own layout to every request keeps the facts it had: the override is its start's
+    assert a.delete("/v1/tasks/f-plain").status_code == 200  # the header task answers header requests alone
+    assert ask(a, layout="header").headers["x-decisio-tasks"] == "f-header"
     assert so_b.flavor_facts()["overrides"] == {"layout": "plain", "think_factor": 1.3}
     assert so_a.flavor_facts()["overrides"] == {"think_factor": 1.3}

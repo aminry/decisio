@@ -8,6 +8,20 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## Unreleased: tasks fitted state first answer header requests, and image tasks are fitted state first
+
+- **A task fitted under the plain layout (state first) now applies to header requests too.**
+  Its questions are read state first, as the task was fitted and certified; the request's other questions keep the request's layout, so their answers do not change (`docs/tasks.md`, "Which layout a task reads").
+  Before, such a task applied only to plain requests, and a header request was answered without it (`layout_mismatch` when it was certified).
+  A header request with questions of both kinds is read in two parts, one per layout, and says so in `x-decisio-layouts`; its stages sum both parts.
+- **Image tasks are fitted and served state first**, on every server that reads images itself, whatever the server's layout.
+  N questions about a picture then share the picture's read, and the residual head's state mean is read once per picture instead of once per question.
+  An image task or an image abstention task registered on 0.70.0 or earlier was fitted under the header and is now refused with a 422 that says to register it again: register it again from its examples (the same body as before).
+- **Text tasks registered on 0.70.0 or earlier serve as they were fitted**: a header task under the header, a plain task state first.
+  None is served under a layout it was not fitted under.
+  To get the state-first speed for a header text task, register it again with `"layout": "plain"`; while both exist, the plain one answers.
+- A server whose only plain tasks are image abstention tasks is no longer held at the plain layout.
+
 ## Unreleased: text abstention tasks are fitted on what is served, and every task needs a sign test
 
 - An abstention task with an option the server appends (`{"append": ...}`, `match: "imajev_extension"`) on text requests is now fitted on what the server serves: both reads at the question type's temperature (and choice band), and the plain question in the server's rendering with its readout task (#643).

@@ -293,13 +293,12 @@ An image task ([Image tasks](#image-tasks)) fits and serves the residual head as
   A text yes/no task still gets none: yes/no was measured on images only.
 - **What it reads.**
   The mean of layer 36's states over the state's pictures: each picture's block of tokens, from its begin-of-image token to its end-of-image token; the state's text is not part of it.
-  It is read from the question's own prompt (the state and that one question), at registration and at serving, and kept per state and question as a text state's mean is.
+  An image task is fitted and served state first ([Which layout a task reads](#which-layout-a-task-reads)), so the pictures come before every question and the mean is the same for each question about a state: it is read once per state, at registration and at serving, and kept.
 - **On the order of the fits.**
   The head is fitted after the no-harm gate has decided, on what the task serves: the calibration where the gate applied it, else the model's own confidence at the image temperature.
 - **What the server needs.**
-  On vLLM, the same flag as for text tasks, `--residual-head on`; the state-mean read is one more engine call with the picture, which computes the whole prompt.
-  On a Mac (`--backend mlx`), nothing: the image engine reads the mean in the state's own forward, so a question read alone (a certified task's question, or a request of one question) costs no extra read.
-  A request of several questions that the task does not certify is read with all of them in its header, which is not the question's own prompt, so each such question with a head costs one more read of its own prompt, picture included, on the Mac as on vLLM ([What it costs](#what-it-costs)).
+  On vLLM, the same flag as for text tasks, `--residual-head on`; the state-mean read is one more engine call with the picture, once per state.
+  On a Mac (`--backend mlx`), nothing: the image engine reads the mean in the state's own forward, so it costs no extra read.
   Without it the task registers with `head_v2.applied` false and the reason says so.
 - **Measured.**
   Offline, with this code on stored reads of the tuned 12B on a Mac, four questions on three public image sets, 20 draws each, half of the labelled examples held out for a certificate (`runs/2026-12-25_image-residual-head/`):
@@ -1408,7 +1407,7 @@ A server serves requests of both layouts of the user turn, the plain one and the
 Absent, the task is fitted under the server's layout (`/health`, `systemone.layout`).
 The examples are read under that layout, the task's fingerprint names it (a header task's carries `"layout": "header"` in its prompt format; a plain one's is what it always was), and an abstention task's record carries `"layout"` when it is not plain, as before.
 An example whose request names another layout than the task's is refused with 422; one that names the same, or none, is read as the task's.
-An abstention task with image examples takes no `layout`: the image route has none.
+An image task, and an abstention task with image examples, takes no `layout`: it is always fitted state first (plain), whatever the server's layout ([Which layout a task reads](#which-layout-a-task-reads)).
 `POST /v1/tasks/{id}/certify` certifies a task again under the layout it was fitted under.
 
 ```bash
@@ -1416,8 +1415,9 @@ curl -s http://127.0.0.1:8000/v1/tasks -H 'Content-Type: application/json' \
   -d '{"id": "ticket-routing", "layout": "plain", "examples": [...], "certify": {}}'
 ```
 
-**Serving.** A task applies only to the requests of its layout: a request that names that layout, or names none on a server whose layout it is.
-- A question of a task fitted under the other layout is answered as if the task did not exist: decisio's own read, under the request's layout.
+**Serving.** A task fitted under the plain layout (state first) answers its question in every request, under the plain layout, as it was fitted and certified: a header request included ([Which layout a task reads](#which-layout-a-task-reads)).
+A task fitted under the header applies only to header requests: a request that names the header, or names none on a header server.
+- A question whose only task was fitted under the header, asked by a plain request, is answered as if the task did not exist: decisio's own read, under the request's layout.
   If the task is certified, the answer carries `certified: false`, the task's `certificate` and `certified_reason: "layout_mismatch"` (the pattern of `serving_stack_changed`); the traffic monitor does not count it.
 - A fast table, labelled or learned from traffic, never answers a request of the other layout, and a task that learns from traffic logs no row from one: such a row would be decisio's answer under another layout than the one its table is certified against.
   A learning task's rows, versions and certificates are on its own layout's serving stack.
@@ -1427,9 +1427,27 @@ curl -s http://127.0.0.1:8000/v1/tasks -H 'Content-Type: application/json' \
 `POST /v1/tasks/import` and `POST /v1/abstention/tasks/import` load a task of either layout; only a task of another model or rendering is refused.
 An export (`GET /v1/tasks?full=1`) carries each task's fingerprint, and so its layout.
 
-**One question, one task per layout.** A server holds one task per question and layout (and per context, [Task context](#task-context)): the same question registered under each layout is two tasks, each serving its own layout's requests, and neither replaces the other, whichever was registered or loaded first.
+**One question, one task per layout.** A server holds one task per question and layout (and per context, [Task context](#task-context)): the same question registered under each layout is two tasks, and neither replaces the other, whichever was registered or loaded first.
+The plain one answers every request; the header one answers none while the plain one is there.
 Registering the question again under the same layout replaces the task the server serves for it, as for any task (Limits, below).
-Removing one leaves the other; a request of the removed task's layout then gets `layout_mismatch` if the other is certified.
+Removing the plain one leaves the header one serving header requests; a plain request then gets `layout_mismatch` if it is certified.
+
+### Which layout a task reads
+
+A task fitted state first (the plain layout: the state, then the question) answers its own questions state first in every request, header requests included.
+The request's other questions, the ones no such task asks, keep the request's layout, so their answers do not change.
+Every image task, and every abstention task with image examples, is fitted state first.
+
+Why: under the header layout every prompt begins with the questions it lists, so a question read alone (as a certified one is, and as the residual head reads its state) shares no prefix with the request's other questions, and the state, a picture included, is read again for each.
+State first, a task's questions share the state's prefix: the state is read once and each question adds its own tokens.
+The residual head's state mean is taken before any question, so it is the same for every question about a state and is read once per state.
+
+A request with questions of both kinds is read in two parts, one per layout, and answered as one response:
+- the answers in the request's order, the tasks in `x-decisio-tasks`, the stages of both parts summed in `x-decisio-stages`;
+- `x-decisio-layouts: header=N; plain=M` says how many questions each part read;
+- the state is read once per part, which is what such a request costs over one read whole.
+
+The split is not made for a request that names a task (`"task"`) fitted under the header, carries an adapter, a Box question or `"calculator": false`, or names `"layout": "plain"` (read whole state first); such a request is read whole, as before.
 
 ## Task context
 

@@ -293,6 +293,14 @@ HEADER_SEEN_MAX = 4096
 CONTEXT_TWICE = "state starts with the task's context; send only the varying part"
 # the refusal (422) of a request whose question has no task under its layout but a task with a context under the
 # other one: it is never read without the context
+# an image task (or an image abstention task) fitted under the header layout (0.69.0 and earlier), before every image
+# task was fitted and served state first (`layout.STATE_FIRST`): refused, never served under another layout than its fit
+IMAGE_TASK_AGAIN = (
+    "{kind} {id!r} asks this question and was fitted under the {layout} layout; an image task is now fitted and served "
+    "with its pictures and state before each question (the {image_layout} layout), so that fit no longer applies: "
+    "register the task again from its examples (docs/upgrading.md)"
+)
+
 CONTEXT_ELSEWHERE = (
     "task {id!r} asks this question with a context and is fitted under the {layout} layout, and this request is read "
     'under the {request_layout} one; send the request with "layout": "{layout}"'
@@ -577,6 +585,51 @@ def prompt_figures(infos, totals=False) -> dict:
         **({"prompt_tokens_total": sum(tokens), "cached_tokens_total": sum(cached)} if totals else {}),
         **({"cached_tokens_mean": float(np.mean(cached))} if cached else {}),
     }
+
+
+# the response fields of a request's groups (`SystemOne._answer_groups`) that are means over questions, merged weighted
+# by each group's questions; the ones that name one read, the first group's
+_MEAN_FIELDS = frozenset(("prompt_tokens_mean", "cached_tokens_mean"))
+_FIRST_FIELDS = frozenset(("request_id", "route", "model", "adapter"))
+
+
+def _merged(items, key=None):
+    items = [(v, w) for v, w in items if v is not None]
+    if not items:
+        return None
+    vals = [v for v, _ in items]
+    if key in _FIRST_FIELDS:
+        return vals[0]
+    if all(isinstance(v, dict) for v in vals):
+        keys = list(dict.fromkeys(k for v in vals for k in v))
+        return {k: _merged([(v.get(k), w) for v, w in items], k) for k in keys}
+    if all(isinstance(v, bool) for v in vals):
+        return any(vals)
+    if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals):
+        if key in _MEAN_FIELDS:
+            return sum(v * w for v, w in items) / sum(w for _, w in items)
+        return sum(vals)
+    if all(isinstance(v, list) for v in vals):
+        if key == "tasks":
+            return sorted({x for v in vals for x in v})
+        return [x for v in vals for x in v]
+    if all(v == vals[0] for v in vals):
+        return vals[0]
+    if all(isinstance(v, str) for v in vals):
+        return "; ".join(dict.fromkeys(vals))
+    return vals[0]
+
+
+def merge_group_outputs(parts, names) -> dict:
+    """One response from the responses of a request's groups of questions [(response, its question count)], each read
+    under its own layout: the answers in the request's order; counts, token counts and stage times summed; the means
+    over questions weighted by each group's questions; lists joined (the tasks once each); notes joined."""
+    out = _merged(parts)
+    answers = {}
+    for o, _ in parts:
+        answers.update(o["answers"])
+    out["answers"] = {n: answers[n] for n in names}
+    return out
 
 
 def require_finite(p, what: str = "an engine probability") -> None:
@@ -1507,7 +1560,8 @@ class SystemOne:
         """The response to a request (`_answer`), served under `layout`: the layout of the user turn this request asked
         for ("plain" or "header"; None: the one in effect, else the server's). A request of the other layout than the
         server's is built, looked up among the tasks and certified exactly as a server of that layout would; the image
-        route builds its own prompt and refuses the field (LayoutRefused)."""
+        route builds its own prompt and refuses the field (LayoutRefused). A question whose task was fitted state-first
+        (`layout.STATE_FIRST`) is answered state-first whatever the request's layout (`layout_groups`)."""
         layout = lay.request_value(layout)
         if layout == "header" and any(q.type == "box" for q in req.questions.values()):
             self.refuse_box_base()
@@ -1538,7 +1592,9 @@ class SystemOne:
             state_means = getattr(self._reads, "state_means", None)
             self._reads.state_means = {}
             try:
-                out = self._answer(req, adapter, images, imajev_ext, route, debug, over_limit, think, image_tag)
+                groups = self.layout_groups(req, images, route, adapter, imajev_ext)
+                args = (adapter, images, imajev_ext, route, debug, over_limit, think, image_tag)
+                out = self._answer(req, *args) if groups is None else self._answer_groups(req, groups, *args)
             finally:
                 self._reads.state_means = state_means
         self.calc_counts.note(decision)
@@ -1553,6 +1609,87 @@ class SystemOne:
                     timing.setdefault("features", {})[feature] = len(req.questions)
             if decision.ms is not None and isinstance(timing.get("stages"), dict):  # the cascade reader's time
                 timing["stages"]["calculator"] = decision.ms
+        return out
+
+    def layout_groups(self, req, images, route, adapter, imajev_ext):
+        """[(layout, question names, the "task" it gets)] for a request whose questions are not all read under one
+        layout, else None (the request is read whole under the layout in effect). A question that finds a task fitted
+        state first (`layout.STATE_FIRST`: a readout task, an image task, or an abstention task) is answered under that
+        layout, as the task was fitted and certified, whatever the request's layout; the request's other questions
+        keep its layout (docs/tasks.md, "Which layout a task reads"). A request that names a task (`"task"`) not fitted
+        state first, carries an adapter, a Box question, or `"calculator": false`, is read whole as before."""
+        from decisio.serve.tasks import IMAGE_ROUTE
+
+        if self.request_layout == lay.STATE_FIRST or adapter or not self.tasks_enabled:
+            return None
+        if any(q.type == "box" for q in req.questions.values()):
+            return None
+        own = self.reads_images_itself()
+        if (images or route == "image") and not own:
+            return None  # the --image-model engine applies no registered task
+        decision = calcs.current()
+        if decision is not None and self.calculator is not None and decision.reason == "off-by-request":
+            return None
+        store = self.task_store
+        readout = store is not None and bool(store.by_key)
+        abstention = bool(self.abstention and self.tasks)
+        if not (readout or abstention):
+            return None
+        with_images = own and bool(images)
+        task_route = IMAGE_ROUTE if with_images else "text"
+        task_id = (req.model_extra or {}).get("task")
+        with lay.using(lay.STATE_FIRST):
+            selected = None
+            if task_id is not None:
+                t = store.by_id(task_id) if store is not None else None
+                if t is None or (not with_images and store.layout_of(t) != lay.STATE_FIRST):
+                    return None  # served, or refused, under the request's layout
+                selected = self.selected_task(task_id, task_route)
+            first, found_tasks = [], []
+            for name, q in req.questions.items():
+                found = None
+                if readout:
+                    found = self.image_readout_task(q, selected) if with_images else self.readout_task(q, selected)
+                if found is None and abstention:
+                    found = self.task_for(q, imajev_ext, task_route)
+                if found is not None:
+                    first.append(name)
+                    found_tasks.append(found)
+        if not first or (selected is not None and not any(t is selected for t in found_tasks)):
+            return None  # a named task that asks none of the questions is refused under the request's layout
+        rest = [n for n in req.questions if n not in first]
+        groups = [(lay.STATE_FIRST, first, task_id)]
+        return groups if not rest else [(self.request_layout, rest, None), *groups]
+
+    def _answer_groups(self, req, groups, adapter, images, imajev_ext, route, debug, over_limit, think, image_tag):
+        """`_answer` of a request read under several layouts (`layout_groups`): each group of its questions answered as
+        its own request under its layout, then one response (`merge_group_outputs`). The state is read once per
+        layout: what a request that mixes the two costs over one read whole."""
+        t0 = time.perf_counter()
+        outs = []
+        for layout, names, task_id in groups:
+            extra = {k: v for k, v in (req.model_extra or {}).items() if k != "task"}
+            if layout == lay.STATE_FIRST:
+                extra.pop(hq.FIELD, None)  # a declared header lists the questions of a header read only
+            if task_id is not None:
+                extra["task"] = task_id
+            sub = req.model_copy(update={"questions": {n: req.questions[n] for n in names}})
+            sub.__pydantic_extra__ = extra
+            with lay.using(layout):
+                outs.append(
+                    (
+                        layout,
+                        len(names),
+                        self._answer(sub, adapter, images, imajev_ext, route, debug, over_limit, think, image_tag),
+                    )
+                )
+        if len(outs) == 1:
+            out = outs[0][2]
+        else:
+            out = merge_group_outputs([(o, n) for _, n, o in outs], list(req.questions))
+            out["_timing"]["server_ms"] = (time.perf_counter() - t0) * 1000
+            out["_timing"]["layout"] = self.request_layout
+        out["_timing"]["layouts"] = {layout: n for layout, n, _ in outs}
         return out
 
     def read_state(self, context, state, examples: bool = False):
@@ -2704,7 +2841,25 @@ class SystemOne:
         key = self.image_key(q)
         if selected is not None and selected["key"] == key:
             return selected
-        return self.task_store.lookup(key, IMAGE_ROUTE)
+        with lay.using(lay.STATE_FIRST):  # every image task is fitted state first
+            found = self.task_store.lookup(key, IMAGE_ROUTE)
+        if found is None:
+            self.refuse_image_task_elsewhere(key)
+        return found
+
+    def refuse_image_task_elsewhere(self, key):
+        """Refuse (TaskSelectionError, a 422) a question with images whose only image task was fitted under another
+        layout than `layout.STATE_FIRST` (`IMAGE_TASK_AGAIN`): it is never served under a layout it was not fitted
+        under, and never dropped without a word."""
+        from decisio.serve.tasks import IMAGE_ROUTE, route_of
+
+        store = self.task_store
+        for t in store.of_question(key):
+            other = store.layout_of(t) if route_of(t) == IMAGE_ROUTE else None
+            if other is not None and other != lay.STATE_FIRST:
+                raise TaskSelectionError(
+                    IMAGE_TASK_AGAIN.format(kind="image task", id=t["id"], layout=other, image_layout=lay.STATE_FIRST)
+                )
 
     def readout_task(self, q, selected=None):
         """The registered task a text-route question is answered through, or None: the one place a question finds its
@@ -2777,6 +2932,12 @@ class SystemOne:
             )
         if route == IMAGE_ROUTE and not same_fingerprint(t["fingerprint"], store.image_fingerprint):
             other = store.layout_of(t)
+            if other is not None and other != lay.STATE_FIRST and self.reads_images_itself():
+                raise TaskSelectionError(
+                    IMAGE_TASK_AGAIN.format(
+                        kind='"task": image task', id=task_id, layout=other, image_layout=lay.STATE_FIRST
+                    )
+                )
             if other is not None:
                 raise TaskSelectionError(
                     f'"task": {task_id!r} is fitted under the {other} layout and this request is read under the '
@@ -3037,6 +3198,12 @@ class SystemOne:
         return task, fitted
 
     def register_image_task(self, task_id: str, examples: list[tuple], certify=None, certify_examples=None):
+        """`_register_image_task` under `layout.STATE_FIRST`, the layout every image task is fitted and served under:
+        the task is fitted, certified and checked on the prompts it serves, whatever the server's own layout."""
+        with lay.using(lay.STATE_FIRST):
+            return self._register_image_task(task_id, examples, certify, certify_examples)
+
+    def _register_image_task(self, task_id: str, examples: list[tuple], certify=None, certify_examples=None):
         """Fit, gate, certify and store an image task from labelled examples [(ImageInput, wire question, gold)]
         (docs/tasks.md, "Image tasks"). Each example is read alone with its images, as a request with images is read on
         this server (`image_plain`); the calibration is fitted at the image temperature as a text task's is, then kept
@@ -5323,16 +5490,42 @@ class SystemOne:
         option set or the imajev extension first, then the key set."""
         if not self.abstention or not self.tasks:
             return None
+        found = self._abstention_match(
+            q, imajev_ext, lambda t: self.abstention_applies(t) and abstention_route(t) == route
+        )
+        if found is None and route == IMAGE_ROUTE:  # an image threshold fitted under the header layout (0.69.0)
+            old = self._abstention_match(
+                q,
+                imajev_ext,
+                lambda t: (
+                    abstention_route(t) == route
+                    and t.get("model") in (None, self.name)
+                    and (t.get("layout") or "plain") != lay.STATE_FIRST
+                ),
+            )
+            if old is not None:
+                raise TaskSelectionError(
+                    IMAGE_TASK_AGAIN.format(
+                        kind="abstention task",
+                        id=old["id"],
+                        layout=old.get("layout") or "plain",
+                        image_layout=lay.STATE_FIRST,
+                    )
+                )
+        return found
+
+    def _abstention_match(self, q, imajev_ext: bool, eligible):
+        """`task_for`'s match among the abstention tasks `eligible(t)` keeps."""
         fp = option_set(q, self.described(q)) if q.type == "choice" else None
         kp = option_keys(q) if q.type == "choice" else None
         for t in self.tasks.values():  # the exact option set first, then the imajev extension
-            if not self.abstention_applies(t) or abstention_route(t) != route:
+            if not eligible(t):
                 continue
             m = t["match"]
             if (m.get("option_set") and m["option_set"] == fp) or (m.get("imajev_extension") and imajev_ext):
                 return t
         for t in self.tasks.values():  # then the key set alone: the most general match, so the last
-            if not self.abstention_applies(t) or abstention_route(t) != route:
+            if not eligible(t):
                 continue
             if kp is not None and t["match"].get("option_keys") == kp:
                 return t
@@ -5469,7 +5662,13 @@ class SystemOne:
     @_serial
     def register_task(self, task_id: str, option: dict, match: str, examples: list[tuple]) -> dict:
         """Fit and store a task from labelled examples [(request, images, imajev_ext, gold, tag)], gold None for
-        unanswerable (decisio.serve.abstention.fit, its acceptance rule)."""
+        unanswerable (decisio.serve.abstention.fit, its acceptance rule). Examples whose images this server's own
+        engine reads are scored under `layout.STATE_FIRST`, as every image task is served."""
+        images = bool(examples) and all(isinstance(e[1], ImageInput) for e in examples)
+        with lay.using(lay.STATE_FIRST) if images else contextlib.nullcontext():
+            return self._register_abstention(task_id, option, match, examples)
+
+    def _register_abstention(self, task_id: str, option: dict, match: str, examples: list[tuple]) -> dict:
         from decisio.serve.abstention import decide, fit
 
         self.task_precheck("abstention", task_id)
@@ -6131,6 +6330,8 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
             headers[header("think-tokens")] = str(timing["think_tokens"])
         if out.get("header_limited"):
             headers[header("layout")] = header_limit.header_value(out["header_limited"])
+        if len(timing.get("layouts") or {}) > 1:  # questions of tasks fitted state first, read apart from the others
+            headers[header("layouts")] = "; ".join(f"{k}={v}" for k, v in timing["layouts"].items())
         if out.get("state_truncated"):
             cut = out["state_truncated"]
             headers[header("state-truncated")] = f"kept={cut['kept_tokens']}; of={cut['of_tokens']}; part={cut['part']}"
@@ -6428,7 +6629,8 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
         if payload.get("layout") is not None:
             raise HTTPException(
                 422,
-                f'{where}: an image task is fitted under the server\'s own layout: send the example without "layout"',
+                f"{where}: an image task is fitted under the {lay.STATE_FIRST} layout (its pictures and state "
+                'before the question), as every image task is served: send the example without "layout"',
             )
         if "assets" in payload and "images" in payload:
             raise HTTPException(422, f'{where}: a request carries its images in "assets" or in "images", not both')
@@ -6555,7 +6757,8 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
         if route == IMAGE_ROUTE and body.get("layout") is not None:
             raise HTTPException(
                 422,
-                'layout: an image task is fitted under the server\'s own layout: register it without "layout"',
+                f"layout: an image task is fitted under the {lay.STATE_FIRST} layout (its pictures and state "
+                'before the question), as every image task is served: register it without "layout"',
             )
         coverage_examples = body.get("coverage_examples")
         if coverage_examples is not None and (
