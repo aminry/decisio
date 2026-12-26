@@ -712,7 +712,8 @@ Cold repeatability was exact on the conversion check.
 For the MLX server start command and limits see [running.md](docs/running.md#images-on-qwen35-9b---images-on).
 
 The tuned 12B remains the recommended model for image decisions.
-The new base has no intent head, and text-only accuracy, Box accuracy, full-context MLX memory and MLX HTTP server latency have yet to be measured.
+The new base has no intent head, and text-only accuracy, full-context MLX memory and MLX HTTP server latency have yet to be measured.
+Box questions are refused on this base (10.15).
 
 ### 10.14 Qwen3.8-27B image decisions
 
@@ -753,4 +754,55 @@ The 6-bit MLX conversion `lmstudio-community/Qwen3.8-27B-MLX-6bit` at `05f38c1f3
 The base is vLLM-only.
 
 The tuned 12B remains recommended for image decisions given the loss on Fashion-MNIST and increased first-read latency.
-The new base has no intent head, and text-only accuracy, Box accuracy and reporting-half calibration at the smaller image budget have yet to be measured.
+The new base has no intent head, and text-only accuracy and reporting-half calibration at the smaller image budget have yet to be measured.
+Its Box accuracy is in 10.15.
+
+### 10.15 Box on Qwen3.5-9B and Qwen3.8-27B
+
+Qwen3.8-27B finds objects in generated scenes almost as well as Gemma 4 12B and better than Qwen3.5-4B, and answers Box questions with the same wire as the 4B.
+Qwen3.5-9B matches the 4B on this set, but on plain pictures it writes its box in the picture's pixels instead of the 0-1000 grid the server reads, so its boxes can be wrong with no error; Box questions are refused on it (422).
+
+The system: decisio 0.69.0 from PyPI, vLLM 0.31.0, torch 2.13.0, transformers 5.17.0, on one RTX PRO 6000 Blackwell (96 GB, 600 W), 2026-12-26.
+The three bases ran in turn on the same card, each started as a user would, at its own default image budget, with fresh compile caches:
+
+```bash
+python -m decisio.serve.vllm_engine --base qwen3.5-4b --images on --max-images 4 --deterministic-compile on --calculator off
+```
+
+with `--base qwen3.5-9b` (`Qwen/Qwen3.5-9B` at `c2022362`, budget 16,384) and `--base qwen3.8-27b` (`tachara-ai/decisio-qwen3.8-27b` at `d4a6156a`, FP8, budget 16,384) for the others; the 4B is `Qwen/Qwen3.5-4B` at `851bf6e8`, budget 1,120.
+The items are the Box items of 10.1 and 10.12: the reporting half (S 207, of which 32 have no target, and R 151), one request at a time, scored as in 10.3; the calibration half (342) only fits the confidence map of the last column.
+The bars were set before any read: the same statuses, error types and `x-decisio-box` header as the 4B on eight wire checks (a plain Box, a Box beside a noul question, two Boxes, a target picture in the question, and the four refusals of `docs/api.md`) and on all 358 requests; a black square in each corner of a white 480-pixel picture found at IoU 0.5 or more four times out of four; and on each part a mean IoU above that of one fixed box (the calibration half's mean box: 0.099 on S, 0.360 on R), its paired interval above 0.
+The run record is `runs/2026-12-26_qwen-box-9b-27b`.
+
+| measure | n | Qwen3.5-4B, 1,120 | Qwen3.5-9B, 16,384 | Qwen3.8-27B, 16,384 | Qwen3.8-27B minus 4B (95% interval) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| S mean IoU | 175 | 0.655 | 0.642 | 0.914 | +0.260 (+0.221, +0.301) |
+| S IoU >= 0.5 | 175 | 0.703 | 0.697 | 0.989 | +0.286 (+0.222, +0.353) |
+| S IoU >= 0.75 | 175 | 0.497 | 0.526 | 0.926 | +0.429 (+0.354, +0.503) |
+| S edge MAE | 175 | 0.040 | 0.039 | 0.008 | -0.032 (-0.041, -0.024) |
+| S confidence ECE | 175 | 0.202 | 0.138 | 0.143 | -0.059 (-0.141, -0.004) |
+| S absent-target AUROC, Box `confidence` | 32 absent | 0.804 | 0.879 | 0.927 | +0.123 (+0.057, +0.191) |
+| R mean IoU | 151 | 0.807 | 0.815 | 0.824 | +0.017 (-0.005, +0.038) |
+| R IoU >= 0.5 | 151 | 0.874 | 0.874 | 0.894 | +0.020 (-0.013, +0.053) |
+| R IoU >= 0.75 | 151 | 0.762 | 0.755 | 0.795 | +0.033 (-0.020, +0.086) |
+| R edge MAE | 151 | 0.028 | 0.028 | 0.025 | -0.003 (-0.008, +0.001) |
+| R confidence ECE | 151 | 0.256 | 0.326 | 0.220 | -0.037 (-0.076, +0.026) |
+| `confidence` ECE, all 358, raw / through a map fitted on the calibration half | 358 | 0.187 / 0.036 | 0.189 / 0.062 | 0.155 / 0.020 | |
+| corner probe | 4 | 4 of 4 | 0 of 4 | 4 of 4 | |
+| time per Box question, median | 358 | 440 ms | 684 ms | 1,255 ms | |
+| server start | 1 | 351 s | 260 s | 511 s | |
+
+- The intervals are paired 95% bootstrap intervals over the same items (10,000 resamples; items with and without a target resampled together).
+  Against the 4B, the 9B's differences are inside the noise on both parts (S mean IoU -0.013, -0.049 to +0.023; R +0.007, -0.012 to +0.027), except a better absent-target AUROC (+0.075, +0.021 to +0.132) and a worse confidence ECE on R (+0.069, +0.019 to +0.134).
+- On generated scenes the 27B is near Gemma 4 12B at 560 (mean IoU 0.914 against 0.925 in 10.3, 98.9% of boxes at IoU 0.5 or more against 98.9%); on photographs all three Qwen bases are within 0.02 of each other and of the 12B (0.828).
+- Each base read at its own default budget, so the comparison is of the bases as served.
+  97 of the set's 820 pictures are over 1,146,880 pixels, which the 4B reads scaled down to 1,120 tokens and the others at their own size; on the 48 reporting items with such a picture (40 with a target) the 27B's mean IoU is 0.859 (4B 0.700, difference +0.159, +0.087 to +0.238), and on the other 310 (286 with a target) it is 0.874 (4B 0.729, +0.145, +0.116 to +0.175), so the 27B's lead does not come from the larger pictures.
+- All three answered every request with the 4B's statuses, error types and header form, and none wrote an absent reply (Qwen's reply starts inside the list the server writes, `docs/box.md`).
+- `usage.output_tokens` was 126 or 127 at the median for one Box question on every base: the reply (at most 32 tokens) and the decodes of the likeliest other digits (`docs/api.md`).
+- **Why the 9B is refused.** It failed the corner check, and a check after the bars were set shows why: a black square in the lower right quarter of a plain white picture of side 320 to 1,280 pixels.
+  The 9B wrote the square's position in the picture's pixels: at 800 pixels its box is the pixel reading of the square exactly (IoU 1.0) and 0.06 against the truth; at 1,000 pixels, where the two readings coincide, it is right (0.89); at 480 pixels it is 0 against the truth.
+  The 27B was on the 0-1000 grid at every size (IoU 0.92 against the truth at each).
+  On this set the 9B was on the grid nearly always (of the present reporting items with one picture, 212 fit the grid and 3 the pixels; the 4B: 216 and 1), so the set alone would not have shown it.
+  The server cannot tell from the reply which grid the model used, so a 9B box can be wrong with a 200 and no flag.
+  Box on the 9B stays refused until its reply can be put on one grid and measured again.
+- The 9B was not measured on a Mac; the refusal applies there too.
