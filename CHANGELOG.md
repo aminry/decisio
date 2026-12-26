@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.70.0](https://github.com/aminry/decisio/compare/v0.69.0...v0.70.0) (2026-12-26)
+
+
+### Features
+
+* **serve:** abstention thresholds on requests with images, on a base that reads them itself ([f02d28c](https://github.com/aminry/decisio/commit/f02d28c60dfc149c1754c73d5ad287a1dc30c9e9))
+* **serve:** Box questions on Qwen3.8-27B; refused on Qwen3.5-9B with 422 ([#642](https://github.com/aminry/decisio/issues/642)) ([60d64d1](https://github.com/aminry/decisio/commit/60d64d1554985c333e87004934ad746296e19749))
+
 ## [0.69.0](https://github.com/aminry/decisio/compare/v0.68.0...v0.69.0) (2026-12-26)
 
 
