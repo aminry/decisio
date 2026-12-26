@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: Copyright contributors to the decisio project
 # Turns on auto-merge (squash) for a Dependabot pull request whose every update is a patch or minor version, so it
 # merges by itself once the required checks pass. Majors stay for a person, and so do the dependencies decisio pins on
-# purpose (vllm, transformers, setuptools, the vLLM image: also ignored in dependabot.yml) and every Docker update.
+# purpose (vllm, transformers, setuptools, the vLLM image: also ignored in dependabot.yml), every Docker update and
+# every GitHub Actions update.
 # Auto-merge is turned on with a token of the repository's GitHub App (secrets AUTOMERGE_APP_CLIENT_ID, or
 # AUTOMERGE_APP_ID: GitHub takes either as the App's identifier, and AUTOMERGE_APP_PRIVATE_KEY, in the Dependabot
 # store), not GITHUB_TOKEN: a merge caused by GITHUB_TOKEN starts no workflow, so ci and release-please would not run on
@@ -10,8 +11,10 @@
 # pull_request, not pull_request_target: GitHub blocks pull_request_target in public repositories by default, so that
 # trigger ended every run in startup_failure. A pull_request run that Dependabot starts gets the Dependabot secrets and a
 # read-only GITHUB_TOKEN, which is all reading Dependabot's metadata needs.
-# The run uses the pull request's copy of this file (so an actions update runs its own new pins): the job that reads
-# the metadata has no secret, and only the job that turns on auto-merge, on a separate runner, mints the App's token.
+# The run uses the pull request's copy of this file, so an update of the GitHub Actions this file uses would run its
+# new pins: GitHub Actions updates are never auto-merged (a person merges them, as for vllm), so the job that mints the
+# App's token only ever runs main's pins. The job that reads the metadata has no secret; only the job that turns on
+# auto-merge, on a separate runner, mints the App's token, and that token cannot write workflow files.
 # Neither job checks out or runs the pull request's code.
 name: dependabot auto-merge
 
@@ -54,9 +57,9 @@ jobs:
           DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
           ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
         run: |
-          # every dependency must be a patch or minor update and none may be one decisio pins on purpose
+          # not a Docker or GitHub Actions update; every dependency a patch or minor update, none one decisio pins on purpose
           ok=$(jq -r --arg eco "$ECOSYSTEM" '
-            ($eco != "docker") and (length > 0) and all(.[];
+            ($eco != "docker") and ($eco != "github_actions") and (length > 0) and all(.[];
               (.updateType == "version-update:semver-patch" or .updateType == "version-update:semver-minor")
               and ((.dependencyName | ascii_downcase) as $n
                    | ["vllm", "transformers", "setuptools", "vllm/vllm-openai"] | index($n) | not))' <<< "$DEPS")
@@ -95,7 +98,6 @@ jobs:
           private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-          permission-workflows: write
 
       - name: Turn on auto-merge
         env:
