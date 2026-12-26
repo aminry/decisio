@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.69.0](https://github.com/aminry/decisio/compare/v0.68.0...v0.69.0) (2026-12-26)
+
+
+### Features
+
+* the residual head on every Gemma 4 12B (FP8, and the Mac's text route) ([#638](https://github.com/aminry/decisio/issues/638)) ([2153427](https://github.com/aminry/decisio/commit/2153427dde8620f92412ea2b6523d30c2f0ba66c))
+
 ## [0.68.0](https://github.com/aminry/decisio/compare/v0.67.0...v0.68.0) (2026-12-26)
 
 
