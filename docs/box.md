@@ -5,7 +5,8 @@
 
 A Box question finds where something is in an image and answers with one box.
 Use it to crop the part of a photo that matters, to point a person at it, or to check that a thing sits where the state says it does.
-It runs on a Gemma server or a Qwen3.5-4B server (`tachara-ai/Decisio-mini-4b-v1` included) started with `--images on`; the wire is in [api.md](api.md#box-questions), and what is different on Qwen3.5-4B is [below](#box-on-qwen35-4b).
+It runs on a Gemma server, a Qwen3.5-4B server (`tachara-ai/Decisio-mini-4b-v1` included) or a Qwen3.8-27B server started with `--images on`; the wire is in [api.md](api.md#box-questions), and what is different on the Qwen bases is [below](#box-on-qwen35-4b).
+Qwen3.5-9B does not answer Box questions: a request with one is refused with 422 ([why](#not-on-qwen35-9b)).
 
 ## Asking
 
@@ -65,12 +66,12 @@ A higher `--image-budget` (560 on a Gemma base, 1120 on Qwen3.5-4B) spends more 
 ## Limits
 
 - One box per question, never none: a target the model calls absent is answered by the whole image at confidence 0.
-- Not served with two orders, abstention, a task, or a request that asks for `"layout": "header"`; the server needs `--images on` on a Gemma base on vLLM, or on Qwen3.5-4B on vLLM or on a Mac (not `--image-model`, and not the MLX backend with a Gemma base).
+- Not served with two orders, abstention, a task, or a request that asks for `"layout": "header"`; the server needs `--images on` on a Gemma base on vLLM, on Qwen3.5-4B on vLLM or on a Mac, or on Qwen3.8-27B on vLLM (not `--image-model`, not the MLX backend with a Gemma base, and not Qwen3.5-9B).
 - A Box question is always read under the plain layout, whatever the server's default, so a request without `"layout"` is answered on a Gemma base too.
 - A request that mixes a Box with other questions on a server whose layout is the header one reads the state twice: once for the other questions under the header layout, and once for the Box questions and their presence reads under the plain layout.
   The `x-decisio-prompt` header reports the layout of the other questions, and `timing.box.layout` says `plain`.
 - A Box question writes up to 32 tokens, so it costs more than a noul or choice question; several Box questions of one request run as one batch on the cached prefix of the state.
-- How accurate the boxes are, how well the confidence tracks them and what a Box costs in time are measured in `EVAL_CARD.md` section 10 (10.3 and 10.7; Qwen3.5-4B's is 10.12); the confidence is uncalibrated until a calibration is loaded, as above.
+- How accurate the boxes are, how well the confidence tracks them and what a Box costs in time are measured in `EVAL_CARD.md` section 10 (10.3 and 10.7; Qwen3.5-4B's is 10.12, Qwen3.8-27B's and Qwen3.5-9B's 10.15); the confidence is uncalibrated until a calibration is loaded, as above.
 
 ## Box on Qwen3.5-4B
 
@@ -90,3 +91,23 @@ What differs:
 - **Time.** A Box question on the 4B took 0.43 s on a card (budget 560) and 6.9 s on a Mac, one per request.
 - **Large pictures.** `--image-budget` is the most tokens a picture may take (1120 unless set), so a small object in a large picture is read at what the budget allows: 1120 reads about twice the detail of 280 per side.
 
+## Box on Qwen3.8-27B
+
+Qwen3.8-27B (`--base qwen3.8-27b`, FP8, vLLM only) answers Box questions as Qwen3.5-4B does above: the same dialect, the pictures first, no "absent" reply, the same wire, headers, confidence and refusals.
+It finds things better:
+
+- **Accuracy: near Gemma 4 12B on generated scenes, a little above the 4B on photographs.** At its default budget, vLLM: on generated scenes, mean IoU 0.91 and 99% of boxes at IoU 0.5 or more (Qwen3.5-4B: 0.66 and 70%; Gemma 4 12B at 560: 0.93 and 99%); on real photographs, 0.82 and 89% (4B: 0.81 and 87%).
+  A small shape among distractors, which the 4B often misses, the 27B finds about as well as the 12B.
+- **"Is it there".** Its `confidence` separates present from absent targets with an AUROC of 0.93 on the generated scenes (4B: 0.80); a noul question beside the Box is still the way to decide.
+- **Time.** A Box question took 1.3 s at the median on one card, one per request (4B: 0.44 s).
+- **Large pictures.** Its default budget is 16,384 tokens, so a large picture is read at its own size where the 4B scales it down; the 27B's lead over the 4B is the same on pictures over 1.1 megapixels and on the others.
+
+The numbers and the method are in `EVAL_CARD.md` section 10.15.
+
+## Not on Qwen3.5-9B
+
+A server on `--base qwen3.5-9b` refuses a request with a Box question with 422 (`api_usage_error`, naming the bases that answer one), on vLLM and on a Mac, and `/health` reports `images.box` false.
+A request without a Box question is answered as before, images included.
+The reason is measured: on plain pictures this model writes the box in the picture's pixels instead of on the 0-1000 grid the server reads (a square at the lower right of an 800-pixel picture came back at about 0.5 to 0.7 instead of 0.62 to 0.88), and the reply looks the same either way, so a box could be wrong with no error.
+On the photographs and scenes of the measured set it read like the 4B, which is why a plain-picture check is part of the measurement (`EVAL_CARD.md` section 10.15).
+For Box, serve Qwen3.8-27B or Qwen3.5-4B.

@@ -1,0 +1,883 @@
+{
+ "baseline": {
+  "S": {
+   "box": {
+    "left": 0.37089393939393933,
+    "top": 0.3459242424242424,
+    "right": 0.6886060606060607,
+    "bottom": 0.6545315151515152
+   },
+   "n_present": 175,
+   "mean_iou": 0.09935065392200557,
+   "iou50": 0.011428571428571429
+  },
+  "R": {
+   "box": {
+    "left": 0.22441275167785235,
+    "top": 0.237593288590604,
+    "right": 0.7663906040268456,
+    "bottom": 0.8021677852348993
+   },
+   "n_present": 151,
+   "mean_iou": 0.36044415893444864,
+   "iou50": 0.31125827814569534
+  }
+ },
+ "arms": {
+  "qwen35_4b": {
+   "wire": {
+    "W1_health_box": true,
+    "W2_probes": {
+     "plain": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "mixed_box_noul": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "two_boxes": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "question_image": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "refuse_no_image": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_orders_2": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_task": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_header_layout": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ]
+    },
+    "W2_ok": true,
+    "W2_messages": {
+     "refuse_no_image": [
+      "a Box question needs an image: put one in the state or in the question's instructions",
+      "a Box question needs an image: put one in the state or in the question's instructions"
+     ],
+     "refuse_orders_2": [
+      "a Box question is read in one order: send the request without orders 2",
+      "a Box question is read in one order: send the request without orders 2"
+     ],
+     "refuse_task": [
+      "a Box question applies no registered task: send the request without \"task\"",
+      "a Box question applies no registered task: send the request without \"task\""
+     ],
+     "refuse_header_layout": [
+      "a Box question is read under the plain layout: send the request with \"layout\": \"plain\" or without \"layout\"",
+      "a Box question is read under the plain layout: send the request with \"layout\": \"plain\" or without \"layout\""
+     ]
+    },
+    "W3_report_rows": 358,
+    "W3_errors": 0,
+    "W3_bad_rows": 0,
+    "W3_ok": true,
+    "absent_flags": 0,
+    "B2_corner": "4/4",
+    "B2_ok": true
+   },
+   "timing": {
+    "wall_ms_median": 440.0,
+    "server_ms_median": 439.45,
+    "output_tokens_median": 127.0,
+    "input_tokens_median": 851.0,
+    "startup_s": "351"
+   },
+   "parts": {
+    "S": {
+     "mean_iou": 0.6545128533161705,
+     "iou50": 0.7028571428571428,
+     "iou75": 0.49714285714285716,
+     "edge_mae": 0.039688857142857144,
+     "conf_ece": 0.20200250689850732,
+     "absent_auroc": 0.8041071428571429,
+     "n": 207
+    },
+    "R": {
+     "mean_iou": 0.8074875804698863,
+     "iou50": 0.8741721854304636,
+     "iou75": 0.7615894039735099,
+     "edge_mae": 0.028117384105960267,
+     "conf_ece": 0.25648105615760114,
+     "n": 151
+    }
+   },
+   "confidence_all_report": {
+    "n": 358,
+    "n_calib": 342,
+    "raw_ece": 0.18691150024226985,
+    "calibrated_ece": 0.03593773743600692
+   },
+   "subsets": {
+    "large": {
+     "mean_iou": 0.6999101006202176,
+     "iou50": 0.775,
+     "iou75": 0.525,
+     "edge_mae": 0.0274675,
+     "conf_ece": 0.2469295429319505,
+     "absent_auroc": 0.8109375,
+     "n": 48
+    },
+    "not_large": {
+     "mean_iou": 0.7289299648827761,
+     "iou50": 0.7832167832167832,
+     "iou75": 0.6328671328671329,
+     "edge_mae": 0.035288723776223774,
+     "conf_ece": 0.21184578074254556,
+     "absent_auroc": 0.8129370629370629,
+     "n": 310
+    }
+   },
+   "verdict": {
+    "wire_same_as_4b": true,
+    "boxes_reach_model": true,
+    "above_chance": true,
+    "supported": true
+   }
+  },
+  "qwen35_9b": {
+   "wire": {
+    "W1_health_box": true,
+    "W2_probes": {
+     "plain": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "mixed_box_noul": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "two_boxes": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "question_image": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "refuse_no_image": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_orders_2": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_task": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_header_layout": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ]
+    },
+    "W2_ok": true,
+    "W2_messages": {
+     "refuse_no_image": [
+      "a Box question needs an image: put one in the state or in the question's instructions",
+      "a Box question needs an image: put one in the state or in the question's instructions"
+     ],
+     "refuse_orders_2": [
+      "a Box question is read in one order: send the request without orders 2",
+      "a Box question is read in one order: send the request without orders 2"
+     ],
+     "refuse_task": [
+      "a Box question applies no registered task: send the request without \"task\"",
+      "a Box question applies no registered task: send the request without \"task\""
+     ],
+     "refuse_header_layout": [
+      "a Box question is read under the plain layout: send the request with \"layout\": \"plain\" or without \"layout\"",
+      "a Box question is read under the plain layout: send the request with \"layout\": \"plain\" or without \"layout\""
+     ]
+    },
+    "W3_report_rows": 358,
+    "W3_errors": 0,
+    "W3_bad_rows": 0,
+    "W3_ok": true,
+    "absent_flags": 0,
+    "B2_corner": "0/4",
+    "B2_ok": false
+   },
+   "timing": {
+    "wall_ms_median": 684.1,
+    "server_ms_median": 683.55,
+    "output_tokens_median": 127.0,
+    "input_tokens_median": 851.0,
+    "startup_s": "260"
+   },
+   "parts": {
+    "S": {
+     "mean_iou": 0.642008512524195,
+     "iou50": 0.6971428571428572,
+     "iou75": 0.5257142857142857,
+     "edge_mae": 0.03911828571428571,
+     "conf_ece": 0.1378180678631975,
+     "absent_auroc": 0.8794642857142857,
+     "n": 207
+    },
+    "R": {
+     "mean_iou": 0.8147179961974892,
+     "iou50": 0.8741721854304636,
+     "iou75": 0.7549668874172185,
+     "edge_mae": 0.02774453642384106,
+     "conf_ece": 0.3259223929180995,
+     "n": 151
+    }
+   },
+   "confidence_all_report": {
+    "n": 358,
+    "n_calib": 342,
+    "raw_ece": 0.18867499245539046,
+    "calibrated_ece": 0.06170500716550698
+   },
+   "subsets": {
+    "large": {
+     "mean_iou": 0.6531625962771734,
+     "iou50": 0.725,
+     "iou75": 0.6,
+     "edge_mae": 0.031306249999999994,
+     "conf_ece": 0.21379690816985228,
+     "absent_auroc": 0.9625,
+     "n": 48
+    },
+    "not_large": {
+     "mean_iou": 0.7316342771554827,
+     "iou50": 0.7867132867132867,
+     "iou75": 0.6363636363636364,
+     "edge_mae": 0.034205856643356645,
+     "conf_ece": 0.218549087766449,
+     "absent_auroc": 0.8288170163170163,
+     "n": 310
+    }
+   },
+   "verdict": {
+    "wire_same_as_4b": true,
+    "boxes_reach_model": false,
+    "above_chance": true,
+    "supported": false
+   }
+  },
+  "qwen38_27b": {
+   "wire": {
+    "W1_health_box": true,
+    "W2_probes": {
+     "plain": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "mixed_box_noul": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "two_boxes": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "question_image": [
+      200,
+      null,
+      200,
+      null
+     ],
+     "refuse_no_image": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_orders_2": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_task": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ],
+     "refuse_header_layout": [
+      400,
+      "api_usage_error",
+      400,
+      "api_usage_error"
+     ]
+    },
+    "W2_ok": true,
+    "W2_messages": {
+     "refuse_no_image": [
+      "a Box question needs an image: put one in the state or in the question's instructions",
+      "a Box question needs an image: put one in the state or in the question's instructions"
+     ],
+     "refuse_orders_2": [
+      "a Box question is read in one order: send the request without orders 2",
+      "a Box question is read in one order: send the request without orders 2"
+     ],
+     "refuse_task": [
+      "a Box question applies no registered task: send the request without \"task\"",
+      "a Box question applies no registered task: send the request without \"task\""
+     ],
+     "refuse_header_layout": [
+      "a Box question is read under the plain layout: send the request with \"layout\": \"plain\" or without \"layout\"",
+      "a Box question is read under the plain layout: send the request with \"layout\": \"plain\" or without \"layout\""
+     ]
+    },
+    "W3_report_rows": 358,
+    "W3_errors": 0,
+    "W3_bad_rows": 0,
+    "W3_ok": true,
+    "absent_flags": 0,
+    "B2_corner": "4/4",
+    "B2_ok": true
+   },
+   "timing": {
+    "wall_ms_median": 1254.8,
+    "server_ms_median": 1253.85,
+    "output_tokens_median": 126.0,
+    "input_tokens_median": 851.0,
+    "startup_s": "511"
+   },
+   "parts": {
+    "S": {
+     "mean_iou": 0.9140518423356935,
+     "iou50": 0.9885714285714285,
+     "iou75": 0.9257142857142857,
+     "edge_mae": 0.007517428571428572,
+     "conf_ece": 0.14341065949828524,
+     "absent_auroc": 0.9271428571428572,
+     "n": 207
+    },
+    "R": {
+     "mean_iou": 0.8241656542263206,
+     "iou50": 0.8940397350993378,
+     "iou75": 0.7947019867549668,
+     "edge_mae": 0.025049834437086093,
+     "conf_ece": 0.2195847053062332,
+     "n": 151
+    }
+   },
+   "confidence_all_report": {
+    "n": 358,
+    "n_calib": 342,
+    "raw_ece": 0.15500788777286106,
+    "calibrated_ece": 0.01955843229902625
+   },
+   "subsets": {
+    "large": {
+     "mean_iou": 0.8590941126607964,
+     "iou50": 0.975,
+     "iou75": 0.75,
+     "edge_mae": 0.010367500000000003,
+     "conf_ece": 0.32954326220780933,
+     "absent_auroc": 0.8625,
+     "n": 48
+    },
+    "not_large": {
+     "mean_iou": 0.8742808450716396,
+     "iou50": 0.9405594405594405,
+     "iou75": 0.8811188811188811,
+     "edge_mae": 0.01637543706293706,
+     "conf_ece": 0.1575958930948557,
+     "absent_auroc": 0.8854895104895105,
+     "n": 310
+    }
+   },
+   "verdict": {
+    "wire_same_as_4b": true,
+    "boxes_reach_model": true,
+    "above_chance": true,
+    "supported": true
+   }
+  }
+ },
+ "paired_vs_4b": {
+  "qwen35_9b": {
+   "large": {
+    "mean_iou": {
+     "a": 0.6531625962771734,
+     "b": 0.6999101006202176,
+     "diff": -0.0467475043430442,
+     "lo": -0.1334904130685134,
+     "hi": 0.041913554721546085,
+     "n": 48
+    },
+    "iou50": {
+     "a": 0.725,
+     "b": 0.775,
+     "diff": -0.050000000000000044,
+     "lo": -0.20000000000000007,
+     "hi": 0.10006410256410171,
+     "n": 48
+    },
+    "iou75": {
+     "a": 0.6,
+     "b": 0.525,
+     "diff": 0.07499999999999996,
+     "lo": -0.06976744186046513,
+     "hi": 0.2222222222222222,
+     "n": 48
+    },
+    "edge_mae": {
+     "a": 0.031306249999999994,
+     "b": 0.0274675,
+     "diff": 0.003838749999999995,
+     "lo": -0.008987891006097558,
+     "hi": 0.01706553105501983,
+     "n": 48
+    },
+    "conf_ece": {
+     "a": 0.21379690816985228,
+     "b": 0.2469295429319505,
+     "diff": -0.03313263476209821,
+     "lo": -0.14465620948730912,
+     "hi": 0.10481975435846552,
+     "n": 48
+    },
+    "absent_auroc": {
+     "a": 0.9625,
+     "b": 0.8109375,
+     "diff": 0.15156250000000004,
+     "lo": 0.047038327526132455,
+     "hi": 0.27038067853009246,
+     "n": 48
+    }
+   },
+   "not_large": {
+    "mean_iou": {
+     "a": 0.7316342771554827,
+     "b": 0.7289299648827761,
+     "diff": 0.0027043122727066216,
+     "lo": -0.017791973925139412,
+     "hi": 0.023901138632044953,
+     "n": 310
+    },
+    "iou50": {
+     "a": 0.7867132867132867,
+     "b": 0.7832167832167832,
+     "diff": 0.0034965034965034336,
+     "lo": -0.035338821642483045,
+     "hi": 0.04421768707482998,
+     "n": 310
+    },
+    "iou75": {
+     "a": 0.6363636363636364,
+     "b": 0.6328671328671329,
+     "diff": 0.0034965034965034336,
+     "lo": -0.038596491228070184,
+     "hi": 0.046099290780141855,
+     "n": 310
+    },
+    "edge_mae": {
+     "a": 0.034205856643356645,
+     "b": 0.035288723776223774,
+     "diff": -0.0010828671328671283,
+     "lo": -0.005364464151011173,
+     "hi": 0.0031125673586572433,
+     "n": 310
+    },
+    "conf_ece": {
+     "a": 0.218549087766449,
+     "b": 0.21184578074254556,
+     "diff": 0.0067033070239034265,
+     "lo": -0.03893242281779066,
+     "hi": 0.060427745781204696,
+     "n": 310
+    },
+    "absent_auroc": {
+     "a": 0.8288170163170163,
+     "b": 0.8129370629370629,
+     "diff": 0.015879953379953404,
+     "lo": -0.03140966492980172,
+     "hi": 0.06257418888735372,
+     "n": 310
+    }
+   },
+   "S": {
+    "mean_iou": {
+     "a": 0.642008512524195,
+     "b": 0.6545128533161705,
+     "diff": -0.012504340791975488,
+     "lo": -0.04877200608693603,
+     "hi": 0.02349972925472269,
+     "n": 207
+    },
+    "iou50": {
+     "a": 0.6971428571428572,
+     "b": 0.7028571428571428,
+     "diff": -0.005714285714285672,
+     "lo": -0.07734888845040781,
+     "hi": 0.06285714285714283,
+     "n": 207
+    },
+    "iou75": {
+     "a": 0.5257142857142857,
+     "b": 0.49714285714285716,
+     "diff": 0.028571428571428525,
+     "lo": -0.04069767441860461,
+     "hi": 0.09883720930232553,
+     "n": 207
+    },
+    "edge_mae": {
+     "a": 0.03911828571428571,
+     "b": 0.039688857142857144,
+     "diff": -0.0005705714285714342,
+     "lo": -0.006840848621553897,
+     "hi": 0.005757445645273915,
+     "n": 207
+    },
+    "conf_ece": {
+     "a": 0.1378180678631975,
+     "b": 0.20200250689850732,
+     "diff": -0.06418443903530982,
+     "lo": -0.1177079016494848,
+     "hi": 0.01043995566019323,
+     "n": 207
+    },
+    "absent_auroc": {
+     "a": 0.8794642857142857,
+     "b": 0.8041071428571429,
+     "diff": 0.07535714285714279,
+     "lo": 0.021442316791581532,
+     "hi": 0.13182714621069347,
+     "n": 207
+    }
+   },
+   "R": {
+    "mean_iou": {
+     "a": 0.8147179961974892,
+     "b": 0.8074875804698863,
+     "diff": 0.007230415727602857,
+     "lo": -0.011560093855046945,
+     "hi": 0.02656121829761707,
+     "n": 151
+    },
+    "iou50": {
+     "a": 0.8741721854304636,
+     "b": 0.8741721854304636,
+     "diff": 0.0,
+     "lo": -0.026490066225165587,
+     "hi": 0.026490066225165587,
+     "n": 151
+    },
+    "iou75": {
+     "a": 0.7549668874172185,
+     "b": 0.7615894039735099,
+     "diff": -0.0066225165562914245,
+     "lo": -0.04635761589403975,
+     "hi": 0.0331125827814569,
+     "n": 151
+    },
+    "edge_mae": {
+     "a": 0.02774453642384106,
+     "b": 0.028117384105960267,
+     "diff": -0.0003728476821192074,
+     "lo": -0.005217673841059604,
+     "hi": 0.0044510099337748375,
+     "n": 151
+    },
+    "conf_ece": {
+     "a": 0.3259223929180995,
+     "b": 0.25648105615760114,
+     "diff": 0.06944133676049835,
+     "lo": 0.0186883174403326,
+     "hi": 0.1344884994943364,
+     "n": 151
+    }
+   }
+  },
+  "qwen38_27b": {
+   "large": {
+    "mean_iou": {
+     "a": 0.8590941126607964,
+     "b": 0.6999101006202176,
+     "diff": 0.15918401204057875,
+     "lo": 0.08711484068906081,
+     "hi": 0.23845433558380613,
+     "n": 48
+    },
+    "iou50": {
+     "a": 0.975,
+     "b": 0.775,
+     "diff": 0.19999999999999996,
+     "lo": 0.08108108108108114,
+     "hi": 0.33333333333333337,
+     "n": 48
+    },
+    "iou75": {
+     "a": 0.75,
+     "b": 0.525,
+     "diff": 0.22499999999999998,
+     "lo": 0.07894736842105254,
+     "hi": 0.3783783783783784,
+     "n": 48
+    },
+    "edge_mae": {
+     "a": 0.010367500000000003,
+     "b": 0.0274675,
+     "diff": -0.017099999999999997,
+     "lo": -0.029667909628378373,
+     "hi": -0.0055442640977443605,
+     "n": 48
+    },
+    "conf_ece": {
+     "a": 0.32954326220780933,
+     "b": 0.2469295429319505,
+     "diff": 0.08261371927585884,
+     "lo": -0.09192531350956508,
+     "hi": 0.2262924084209495,
+     "n": 48
+    },
+    "absent_auroc": {
+     "a": 0.8625,
+     "b": 0.8109375,
+     "diff": 0.05156250000000007,
+     "lo": -0.09523809523809523,
+     "hi": 0.20241815476190428,
+     "n": 48
+    }
+   },
+   "not_large": {
+    "mean_iou": {
+     "a": 0.8742808450716396,
+     "b": 0.7289299648827761,
+     "diff": 0.14535088018886355,
+     "lo": 0.11639593154617188,
+     "hi": 0.17502553338977836,
+     "n": 310
+    },
+    "iou50": {
+     "a": 0.9405594405594405,
+     "b": 0.7832167832167832,
+     "diff": 0.1573426573426573,
+     "lo": 0.11267605633802813,
+     "hi": 0.2021276595744681,
+     "n": 310
+    },
+    "iou75": {
+     "a": 0.8811188811188811,
+     "b": 0.6328671328671329,
+     "diff": 0.24825174825174823,
+     "lo": 0.19423923547728983,
+     "hi": 0.30345592562080725,
+     "n": 310
+    },
+    "edge_mae": {
+     "a": 0.01637543706293706,
+     "b": 0.035288723776223774,
+     "diff": -0.018913286713286712,
+     "lo": -0.02469915069686412,
+     "hi": -0.0133091940736621,
+     "n": 310
+    },
+    "conf_ece": {
+     "a": 0.1575958930948557,
+     "b": 0.21184578074254556,
+     "diff": -0.05424988764768987,
+     "lo": -0.10461919989452698,
+     "hi": -0.012379601297571725,
+     "n": 310
+    },
+    "absent_auroc": {
+     "a": 0.8854895104895105,
+     "b": 0.8129370629370629,
+     "diff": 0.07255244755244761,
+     "lo": 0.012040009657296059,
+     "hi": 0.13281355803087755,
+     "n": 310
+    }
+   },
+   "S": {
+    "mean_iou": {
+     "a": 0.9140518423356935,
+     "b": 0.6545128533161705,
+     "diff": 0.259538989019523,
+     "lo": 0.22085536586129403,
+     "hi": 0.30101132210270054,
+     "n": 207
+    },
+    "iou50": {
+     "a": 0.9885714285714285,
+     "b": 0.7028571428571428,
+     "diff": 0.2857142857142857,
+     "lo": 0.22159005851932495,
+     "hi": 0.3532934131736527,
+     "n": 207
+    },
+    "iou75": {
+     "a": 0.9257142857142857,
+     "b": 0.49714285714285716,
+     "diff": 0.42857142857142855,
+     "lo": 0.35359116022099446,
+     "hi": 0.5028910184903492,
+     "n": 207
+    },
+    "edge_mae": {
+     "a": 0.007517428571428572,
+     "b": 0.039688857142857144,
+     "diff": -0.03217142857142857,
+     "lo": -0.04071938064759036,
+     "hi": -0.023869019172168618,
+     "n": 207
+    },
+    "conf_ece": {
+     "a": 0.14341065949828524,
+     "b": 0.20200250689850732,
+     "diff": -0.05859184740022208,
+     "lo": -0.1407342411029558,
+     "hi": -0.0044302048969941795,
+     "n": 207
+    },
+    "absent_auroc": {
+     "a": 0.9271428571428572,
+     "b": 0.8041071428571429,
+     "diff": 0.12303571428571425,
+     "lo": 0.05729343760625638,
+     "hi": 0.19074152542372882,
+     "n": 207
+    }
+   },
+   "R": {
+    "mean_iou": {
+     "a": 0.8241656542263206,
+     "b": 0.8074875804698863,
+     "diff": 0.016678073756434264,
+     "lo": -0.00526282177360749,
+     "hi": 0.03840663432620792,
+     "n": 151
+    },
+    "iou50": {
+     "a": 0.8940397350993378,
+     "b": 0.8741721854304636,
+     "diff": 0.019867549668874163,
+     "lo": -0.013245033112582849,
+     "hi": 0.052980132450331174,
+     "n": 151
+    },
+    "iou75": {
+     "a": 0.7947019867549668,
+     "b": 0.7615894039735099,
+     "diff": 0.0331125827814569,
+     "lo": -0.019867549668874163,
+     "hi": 0.08609271523178808,
+     "n": 151
+    },
+    "edge_mae": {
+     "a": 0.025049834437086093,
+     "b": 0.028117384105960267,
+     "diff": -0.003067549668874174,
+     "lo": -0.007500024834437083,
+     "hi": 0.0013985016556291377,
+     "n": 151
+    },
+    "conf_ece": {
+     "a": 0.2195847053062332,
+     "b": 0.25648105615760114,
+     "diff": -0.03689635085136794,
+     "lo": -0.07562687002744431,
+     "hi": 0.02629794489104942,
+     "n": 151
+    }
+   }
+  }
+ },
+ "vs_constant": {
+  "qwen35_4b": {
+   "S": {
+    "diff": 0.5551621993941649,
+    "lo": 0.508252014899718,
+    "hi": 0.6033994039672609,
+    "n": 175
+   },
+   "R": {
+    "diff": 0.44704342153543775,
+    "lo": 0.4052273470507728,
+    "hi": 0.48822650926835803,
+    "n": 151
+   }
+  },
+  "qwen35_9b": {
+   "S": {
+    "diff": 0.5426578586021895,
+    "lo": 0.49313941469208983,
+    "hi": 0.5904584055595834,
+    "n": 175
+   },
+   "R": {
+    "diff": 0.4542738372630405,
+    "lo": 0.4125392399953426,
+    "hi": 0.4935778429851607,
+    "n": 151
+   }
+  },
+  "qwen38_27b": {
+   "S": {
+    "diff": 0.814701188413688,
+    "lo": 0.7924515796735113,
+    "hi": 0.835457455376472,
+    "n": 175
+   },
+   "R": {
+    "diff": 0.4637214952918719,
+    "lo": 0.42427422036183887,
+    "hi": 0.5022618184852689,
+    "n": 151
+   }
+  }
+ },
+ "large_pictures": {
+  "budget_pixels": 1146880,
+  "report_items": 48
+ }
+}

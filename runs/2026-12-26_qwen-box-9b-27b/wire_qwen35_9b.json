@@ -1,0 +1,155 @@
+{
+ "items": {
+  "R": "R-box-0001",
+  "S": "S-box-picture-0001"
+ },
+ "probes": {
+  "plain": {
+   "status": 200,
+   "error": null,
+   "x_decisio_box": "calibrated=false; tokens=32; flags=none",
+   "header_ok": true,
+   "answer_keys": [
+    "q"
+   ],
+   "answer_types": {
+    "q": "box"
+   },
+   "box_problems": {
+    "q": []
+   },
+   "top_keys": [
+    "answers",
+    "model",
+    "usage"
+   ],
+   "item": "R-box-0001"
+  },
+  "mixed_box_noul": {
+   "status": 200,
+   "error": null,
+   "x_decisio_box": "calibrated=false; tokens=32; flags=none",
+   "header_ok": true,
+   "answer_keys": [
+    "has",
+    "q"
+   ],
+   "answer_types": {
+    "q": "box",
+    "has": "noul"
+   },
+   "box_problems": {
+    "q": []
+   },
+   "top_keys": [
+    "answers",
+    "model",
+    "usage"
+   ]
+  },
+  "two_boxes": {
+   "status": 200,
+   "error": null,
+   "x_decisio_box": "calibrated=false; tokens=63; flags=none",
+   "header_ok": true,
+   "answer_keys": [
+    "q",
+    "q2"
+   ],
+   "answer_types": {
+    "q": "box",
+    "q2": "box"
+   },
+   "box_problems": {
+    "q": [],
+    "q2": []
+   },
+   "top_keys": [
+    "answers",
+    "model",
+    "usage"
+   ]
+  },
+  "question_image": {
+   "status": 200,
+   "error": null,
+   "x_decisio_box": "calibrated=false; tokens=31; flags=none",
+   "header_ok": true,
+   "answer_keys": [
+    "q"
+   ],
+   "answer_types": {
+    "q": "box"
+   },
+   "box_problems": {
+    "q": []
+   },
+   "top_keys": [
+    "answers",
+    "model",
+    "usage"
+   ],
+   "item": "S-box-picture-0001"
+  },
+  "refuse_no_image": {
+   "status": 400,
+   "error": {
+    "error_type": "api_usage_error",
+    "message": "a Box question needs an image: put one in the state or in the question's instructions"
+   },
+   "x_decisio_box": null,
+   "header_ok": null,
+   "answer_keys": null,
+   "answer_types": null,
+   "box_problems": null,
+   "top_keys": [
+    "detail"
+   ]
+  },
+  "refuse_orders_2": {
+   "status": 400,
+   "error": {
+    "error_type": "api_usage_error",
+    "message": "a Box question is read in one order: send the request without orders 2"
+   },
+   "x_decisio_box": null,
+   "header_ok": null,
+   "answer_keys": null,
+   "answer_types": null,
+   "box_problems": null,
+   "top_keys": [
+    "detail"
+   ]
+  },
+  "refuse_task": {
+   "status": 400,
+   "error": {
+    "error_type": "api_usage_error",
+    "message": "a Box question applies no registered task: send the request without \"task\""
+   },
+   "x_decisio_box": null,
+   "header_ok": null,
+   "answer_keys": null,
+   "answer_types": null,
+   "box_problems": null,
+   "top_keys": [
+    "detail"
+   ]
+  },
+  "refuse_header_layout": {
+   "status": 400,
+   "error": {
+    "error_type": "api_usage_error",
+    "message": "a Box question is read under the plain layout: send the request with \"layout\": \"plain\" or without \"layout\""
+   },
+   "x_decisio_box": null,
+   "header_ok": null,
+   "answer_keys": null,
+   "answer_types": null,
+   "box_problems": null,
+   "top_keys": [
+    "detail"
+   ]
+  }
+ }
+}

@@ -153,7 +153,7 @@ An image in the state is in the prompt every question shares, so it is read from
 An image in a question's instructions or criteria is in that question's own part of the prompt only: no other question's prompt, tokens or `usage.input_tokens` carry it.
 The prefix is padded to the engine's block and ends after the state's last image, never inside it.
 `usage.input_tokens` is the request's text plus each image's tokens, the state's once and a question's own once.
-A `box` question is refused with 400 on this route ("Box questions are not answered on the --image-model route; serve a Gemma 4 base or Qwen3.5-4B with --images on"); Box is read by the engine that reads text, on a Gemma base or Qwen3.5-4B, and the Qwen MoE base's grounding is not verified.
+A `box` question is refused with 400 on this route ("Box questions are not answered on the --image-model route; serve a Gemma 4 base, Qwen3.5-4B or Qwen3.8-27B with --images on"); Box is read by the engine that reads text, on a Gemma base, Qwen3.5-4B or Qwen3.8-27B, and the Qwen MoE base's grounding is not verified.
 
 Deprecated: the earlier layout of this route, every image at the start of the turn and so visible to every question, stays for a notice period as `--image-prompt legacy` and is removed in a later release (`docs/upgrading.md`).
 With it every response to a request with images carries `Deprecation: true` and `Warning: 299 - "..."` headers, and the server logs a warning when it starts and once for every 1,000 such requests.
@@ -224,7 +224,7 @@ An adapter keeps its own temperatures.
 - The server needs `--images on`, on the vLLM server with a Gemma base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B, or on a Mac (`--backend mlx`) with a conversion that keeps the vision weights or the base's vision add-on; a server without it answers 400 and says how to start one.
 - On a Mac both Gemma bases read noul, choice and score questions about images as above; a conversion made for text, without the vision weights, takes the base's vision add-on, and Box is not served on the Gemma bases there yet (`images.box` is false in `/health`; Qwen3.5-4B answers it), and an adapter is refused as it is for text ([Images on a Mac](running.md#images-on-a-mac)).
 - Image sizes are not limited to System One's window; the scaling above applies to any size, up to the 20 MB and 20 megapixel limits.
-- Memory at start-up, text latency, first-read latency and how well each base reads images are measured in `EVAL_CARD.md` section 10; `/health` reports `images` (`enabled`, `budget`, `max_images`, and `box`: true when this server answers Box questions, false on a Mac with a Gemma base).
+- Memory at start-up, text latency, first-read latency and how well each base reads images are measured in `EVAL_CARD.md` section 10; `/health` reports `images` (`enabled`, `budget`, `max_images`, and `box`: true when this server answers Box questions, false on a Mac with a Gemma base and on Qwen3.5-9B).
 
 ### Images on Qwen3.5-4B (`--images on`)
 
@@ -276,13 +276,15 @@ The page [box.md](box.md) says how to ask well and how to read the answer; this 
 - `instructions` says what to find: a sentence, or an object or array (written out as compact JSON).
   A target given as a picture is an asset placeholder in the instructions (`"the shape in REFERENCE that matches the shape in SCENE"`); the image of a question belongs to that question alone.
 - A request may mix Box questions with noul, choice and score questions, and carry several Box questions; each is one box.
-- `usage.output_tokens` counts the tokens a Box question wrote (at most 32), one per question for the others.
+- `usage.output_tokens` counts the tokens a Box question generated: its reply (at most 32) and the short decodes of the likeliest other digits that the box's edges are read from (at most 16 of at most 6 tokens each; about 127 in all at the median on the Qwen bases, `EVAL_CARD.md` 10.15), and one per question for the others.
 
 Each Box question is one greedy generation after the state and the question's own text, in one batch with the request's other Box questions, on the cached prefix of the state.
 Beside it the server reads one yes/no question, "Is this in the picture: ...", on the same prefix, which is what makes the confidence fall when the target is absent.
 A Box question always has a box, even when the target is absent: read `confidence`, or ask a noul question beside it.
 When the model's reply says there is no box (`null` as the list or as its first coordinate; Gemma bases only, Qwen's reply starts inside a list that the server writes for it), the answer is 200 with the whole image (`top` 0, `bottom` 1, `left` 0, `right` 1) and `confidence` 0.0, the header `x-decisio-box` ends with `absent=true`, and the question's entry in `timing.box.questions` has `"absent": true`.
 The presence read is unchanged.
+
+Refused with 422 and `{"detail": {"error_type": "api_usage_error", "message": ...}}`, before any other rule: a Box question on a server whose base does not answer Box, Qwen3.5-9B (it writes some boxes in pixels instead of the grid, [box.md](box.md#not-on-qwen35-9b)); the message names the bases that do, and `/health` reports `images.box` false.
 
 Refused with 400 and `{"detail": {"error_type": "api_usage_error", "message": ...}}`:
 - a request with a Box question and no image;
@@ -353,7 +355,7 @@ The served model in System One's format; the name is the base's served name unle
 The conformance check compares the request and response fields with System One's published OpenAPI document (version 0.2.0) and fails on any difference that is not in this list:
 - **`model` is optional.** System One requires it and refuses a request without it with 422; here a request without it is answered and the response names the served model.
 - **A score may have more than 10 levels.** System One refuses more than 10 with 422 (`too_long`); decisio accepts more (up to the engine's 255 labels) and does not cap them.
-- **`box` questions are answered on a Gemma server started with `--images on`.** Elsewhere a request with `"type": "box"` is refused with 400 and the reason ([Box questions](#box-questions)).
+- **`box` questions are answered on a server started with `--images on` on a Gemma base, Qwen3.5-4B or Qwen3.8-27B.** Elsewhere a request with `"type": "box"` is refused with 400 and the reason, and on Qwen3.5-9B with 422 ([Box questions](#box-questions)).
 - **Images (`assets`) are read, with these differences.** Images per request are limited by the context, as on System One (about 110 images of 320 by 320 pixels in System One's 32k tokens, more with its long-context header), up to the engine's `--max-images` (128 by default); no size window (System One takes sides of 280 to 1,568 pixels and refuses others with "Invalid image dimensions"; here the image is resized, up to 20 megapixels and 20 MB per image); WebP bytes are accepted besides PNG and JPEG (System One refuses them); an animated image is refused, a body over 32 MiB is a 413, an image part's content type, a placeholder name's length (1,024 bytes, 65,536 in all) and an empty or whitespace-only name follow System One's rules, and the `TypeSafe-Danger-Zone-Images` header is accepted and never required; a placeholder is replaced longest name first (System One replaces naively, so `PHOTO_1` inside `PHOTO_10` breaks it); an image costs the Qwen image engine's tokens, not System One's; a multipart request needs `X-Decisio-Client`, `X-TypeSafe-SDK` or `TypeSafe-Danger-Zone-Images` (TypeSafe's SDK sends the second); and the image route runs on a server started with `--image-model`, on the Qwen base.
 - **Unknown fields are accepted.** System One refuses a request with an unknown top-level field (400 `Invalid request.`), so its `images`-style extensions cannot be sent to it; decisio ignores unknown fields (imajev's `images` and `orders` are such extensions).
 - **`usage.output_tokens` is 1 per question**, not the tokens a generating model produced.

@@ -1,0 +1,194 @@
+[
+ {
+  "side": 320,
+  "state": "The picture: SCENE",
+  "answer": {
+   "top": 0.59,
+   "bottom": 0.91,
+   "left": 0.27,
+   "right": 0.48
+  },
+  "iou_truth": 0.0,
+  "iou_if_pixels": 0.0
+ },
+ {
+  "side": 320,
+  "state": "SCENE",
+  "answer": {
+   "top": 0.57,
+   "bottom": 0.85,
+   "left": 0.3,
+   "right": 0.46
+  },
+  "iou_truth": 0.0,
+  "iou_if_pixels": 0.0
+ },
+ {
+  "side": 480,
+  "state": "The picture: SCENE",
+  "answer": {
+   "top": 0.31,
+   "bottom": 0.4,
+   "left": 0.3,
+   "right": 0.55
+  },
+  "iou_truth": 0.0,
+  "iou_if_pixels": 0.41379310344827586
+ },
+ {
+  "side": 480,
+  "state": "SCENE",
+  "answer": {
+   "top": 0.3,
+   "bottom": 0.45,
+   "left": 0.31,
+   "right": 0.56
+  },
+  "iou_truth": 0.0,
+  "iou_if_pixels": 0.34108527131782923
+ },
+ {
+  "side": 512,
+  "state": "The picture: SCENE",
+  "answer": {
+   "top": 0.33,
+   "bottom": 0.48,
+   "left": 0.32,
+   "right": 0.55
+  },
+  "iou_truth": 0.0,
+  "iou_if_pixels": 0.4221352711011738
+ },
+ {
+  "side": 512,
+  "state": "SCENE",
+  "answer": {
+   "top": 0.32,
+   "bottom": 0.48,
+   "left": 0.32,
+   "right": 0.56
+  },
+  "iou_truth": 0.0,
+  "iou_if_pixels": 0.4266666666666666
+ },
+ {
+  "side": 640,
+  "state": "The picture: SCENE",
+  "answer": {
+   "top": 0.4,
+   "bottom": 0.6,
+   "left": 0.4,
+   "right": 0.59
+  },
+  "iou_truth": 0.0,
+  "iou_if_pixels": 0.6736842105263164
+ },
+ {
+  "side": 640,
+  "state": "SCENE",
+  "answer": {
+   "top": 0.4,
+   "bottom": 0.59,
+   "left": 0.4,
+   "right": 0.59
+  },
+  "iou_truth": 0.0,
+  "iou_if_pixels": 0.7091412742382279
+ },
+ {
+  "side": 800,
+  "state": "The picture: SCENE",
+  "answer": {
+   "top": 0.5,
+   "bottom": 0.7,
+   "left": 0.5,
+   "right": 0.7
+  },
+  "iou_truth": 0.0580645161290322,
+  "iou_if_pixels": 1.0
+ },
+ {
+  "side": 800,
+  "state": "SCENE",
+  "answer": {
+   "top": 0.5,
+   "bottom": 0.7,
+   "left": 0.5,
+   "right": 0.7
+  },
+  "iou_truth": 0.0580645161290322,
+  "iou_if_pixels": 1.0
+ },
+ {
+  "side": 1000,
+  "state": "The picture: SCENE",
+  "answer": {
+   "top": 0.62,
+   "bottom": 0.88,
+   "left": 0.61,
+   "right": 0.87
+  },
+  "iou_truth": 0.8896151053013799,
+  "iou_if_pixels": 0.8896151053013799
+ },
+ {
+  "side": 1000,
+  "state": "SCENE",
+  "answer": {
+   "top": 0.62,
+   "bottom": 0.88,
+   "left": 0.61,
+   "right": 0.88
+  },
+  "iou_truth": 0.8903133903133902,
+  "iou_if_pixels": 0.8903133903133902
+ },
+ {
+  "side": 1024,
+  "state": "The picture: SCENE",
+  "answer": {
+   "top": 0.64,
+   "bottom": 0.9,
+   "left": 0.63,
+   "right": 0.89
+  },
+  "iou_truth": 0.7938641847638743,
+  "iou_if_pixels": 0.9257116408238834
+ },
+ {
+  "side": 1024,
+  "state": "SCENE",
+  "answer": {
+   "top": 0.64,
+   "bottom": 0.9,
+   "left": 0.63,
+   "right": 0.9
+  },
+  "iou_truth": 0.7663893510815305,
+  "iou_if_pixels": 0.9335612535612532
+ },
+ {
+  "side": 1280,
+  "state": "The picture: SCENE",
+  "answer": {
+   "top": 0.8,
+   "bottom": 1.0,
+   "left": 0.79,
+   "right": 1.0
+  },
+  "iou_truth": 0.06496815286624198,
+  "iou_if_pixels": 0.3831417624521069
+ },
+ {
+  "side": 1280,
+  "state": "SCENE",
+  "answer": {
+   "top": 0.8,
+   "bottom": 1.0,
+   "left": 0.79,
+   "right": 1.0
+  },
+  "iou_truth": 0.06496815286624198,
+  "iou_if_pixels": 0.3831417624521069
+ }
+]

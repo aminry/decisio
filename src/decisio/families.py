@@ -96,6 +96,11 @@ class Family:
     # Box), "qwen" (decisio.serve.qwen_images: the budget as the processor's upper pixel bound, Box) or "" (no
     # `--images on`; the Qwen MoE reads images with `--image-model`)
     image_route: str = ""
+    # whether a server on this base with `--images on` answers Box questions (`"type": "box"`): measured per base on
+    # the Box set of EVAL_CARD.md section 10. False refuses every Box request with 422 and reports `images.box`
+    # false in /health: Qwen3.5-9B answers some pictures in absolute pixels instead of the 0-1000 grid its dialect
+    # reads (section 10.15), which would give a wrong box with no error
+    box: bool = True
     # with `--images on`: the architecture each `--model-class` is built under instead of `classes` (None: the
     # checkpoint's own multimodal class). Empty: `classes`, and a text-only class falls back to the checkpoint's own
     image_classes: dict = field(default_factory=dict)
@@ -409,6 +414,8 @@ QWEN35_9B = Family(
     hidden_size=4096,
     image_budget=16384,
     image_route="qwen",
+    # Box refused (`box` above): on plain pictures its reply is in pixels, not on the grid (EVAL_CARD.md 10.15)
+    box=False,
     # Conservative working-set allowances pending a full 32k-token MLX server measurement.
     # The 6-bit conversion's 100-image diagnostic peaked at 11.4 GB in MLX.
     mlx_working_gb=10,
@@ -423,6 +430,8 @@ QWEN38_27B = replace(
     served_name="decisio-qwen3.8-27b-letters",
     image_temperature_scale=1.0753299664088496,
     hidden_size=5120,
+    # Box measured on the grid at every picture size (EVAL_CARD.md 10.15), unlike the 9B's
+    box=True,
     vllm_only=True,
     mlx_working_gb=0,
     mlx_working_images_gb=0,
@@ -439,6 +448,9 @@ FAMILIES = (
     QWEN38_27B,
 )
 BASES = {f.key: f for f in FAMILIES}
+# the bases whose `--images on` server answers Box questions, as the refusals and the docs name them; a test checks it
+# against `Family.box` and `Family.image_route`
+BOX_BASES = "a Gemma 4 base, Qwen3.5-4B or Qwen3.8-27B"
 # the base a vLLM server serves when neither --base nor --model is given (0.10.0; before, the server refused to start
 # and the container served the Qwen base); a --model alone still brings the base its checkpoint declares
 DEFAULT_BASE = "gemma-4-31b"
