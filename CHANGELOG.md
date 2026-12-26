@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.68.0](https://github.com/aminry/decisio/compare/v0.67.0...v0.68.0) (2026-12-26)
+
+
+### Features
+
+* the residual head on image tasks ([#636](https://github.com/aminry/decisio/issues/636)) ([fd03d2d](https://github.com/aminry/decisio/commit/fd03d2d82e28504463c49a9f890da42979ab3f8e))
+
 ## [0.67.0](https://github.com/aminry/decisio/compare/v0.66.0...v0.67.0) (2026-12-25)
 
 
