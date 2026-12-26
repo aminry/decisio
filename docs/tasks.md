@@ -1445,9 +1445,10 @@ The residual head's state mean is taken before any question, so it is the same f
 A request with questions of both kinds is read in two parts, one per layout, and answered as one response:
 - the answers in the request's order, the tasks in `x-decisio-tasks`, the stages of both parts summed in `x-decisio-stages`;
 - `x-decisio-layouts: header=N; plain=M` says how many questions each part read;
-- the state is read once per part, which is what such a request costs over one read whole.
+- the state is read once per part, which is what such a request costs over one read whole;
+- the header part's header still lists every question the request's header listed when read whole, the state-first ones included, so its questions' prompts, and so their answers, are what they were.
 
-The split is not made for a request that names a task (`"task"`) fitted under the header, carries an adapter, a Box question or `"calculator": false`, or names `"layout": "plain"` (read whole state first); such a request is read whole, as before.
+The split is not made for a request that names a task (`"task"`) fitted under the header, carries an adapter, a Box question or `"calculator": false`, asks for two-order averaging (`"orders": 2`), or names `"layout": "plain"` (read whole state first); such a request is read whole, as before.
 
 ## Task context
 

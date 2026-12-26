@@ -50,7 +50,7 @@ from decisio import flavors
 from decisio.names import DEBUG_KEY, check_format, header, request_header, same_fingerprint
 from decisio.readout import box as boxmod
 from decisio.readout import labels_needed, residual_head
-from decisio.readout.letters import CONTEXT_SEP, context_state, fmt_state, header_instructions
+from decisio.readout.letters import CONTEXT_SEP, SHARED_KEY, context_state, fmt_state, header_instructions
 from decisio.serve import calculator_serving as calcs
 from decisio.serve import dynamic, header_limit
 from decisio.serve import fast_table as FT
@@ -590,7 +590,10 @@ def prompt_figures(infos, totals=False) -> dict:
 # the response fields of a request's groups (`SystemOne._answer_groups`) that are means over questions, merged weighted
 # by each group's questions; the ones that name one read, the first group's
 _MEAN_FIELDS = frozenset(("prompt_tokens_mean", "cached_tokens_mean"))
-_FIRST_FIELDS = frozenset(("request_id", "route", "model", "adapter"))
+# what names one read, one state or one setting: the first part's (the state is the same in each part)
+_FIRST_FIELDS = frozenset(
+    ("request_id", "route", "model", "adapter", "state_truncated", "factor", "budget", "layout", "header_limited")
+)
 
 
 def _merged(items, key=None):
@@ -612,6 +615,8 @@ def _merged(items, key=None):
     if all(isinstance(v, list) for v in vals):
         if key == "tasks":
             return sorted({x for v in vals for x in v})
+        if key == "types":
+            return list(dict.fromkeys(x for v in vals for x in v))
         return [x for v in vals for x in v]
     if all(v == vals[0] for v in vals):
         return vals[0]
@@ -1611,6 +1616,21 @@ class SystemOne:
                 timing["stages"]["calculator"] = decision.ms
         return out
 
+    def header_shared(self, names, gen_names, qs, listed_with, words, abstain):
+        """The engine questions whose lines the header part of a split request lists (`_answer_groups`), in the
+        request's order, or None when this is not such a part: this part's questions read in its shared engine call
+        (`gen_names`; None: all of them, for the header plan) and the request's state-first questions, rendered as a
+        header request read whole rendered them. `listed_with`: {"order": every question name of the request in
+        order, "moved": {name: wire question} of its state-first questions}."""
+        if not listed_with or self.request_layout != "header":
+            return None
+        own = {n: q for n, q in zip(names, qs) if gen_names is None or n in gen_names}
+        moved = {}
+        for n, q in listed_with["moved"].items():
+            eq, keys, _ = self.engine_question(q, words=words)
+            moved[n] = with_abstain(eq, keys, self.abstain_option)[0] if abstain else eq
+        return [own.get(n) or moved[n] for n in listed_with["order"] if n in own or n in moved]
+
     def layout_groups(self, req, images, route, adapter, imajev_ext):
         """[(layout, question names, the "task" it gets)] for a request whose questions are not all read under one
         layout, else None (the request is read whole under the layout in effect). A question that finds a task fitted
@@ -1624,6 +1644,8 @@ class SystemOne:
             return None
         if any(q.type == "box" for q in req.questions.values()):
             return None
+        if int((req.model_extra or {}).get("orders") or self.orders) == 2:
+            return None  # two-order averaging lists a second order of each question: read whole, as before
         own = self.reads_images_itself()
         if (images or route == "image") and not own:
             return None  # the --image-model engine applies no registered task
@@ -1648,10 +1670,15 @@ class SystemOne:
             first, found_tasks = [], []
             for name, q in req.questions.items():
                 found = None
-                if readout:
-                    found = self.image_readout_task(q, selected) if with_images else self.readout_task(q, selected)
-                if found is None and abstention:
-                    found = self.task_for(q, imajev_ext, task_route)
+                try:
+                    if readout:
+                        found = self.image_readout_task(q, selected) if with_images else self.readout_task(q, selected)
+                    if found is None and abstention:
+                        found = self.task_for(q, imajev_ext, task_route)
+                except TaskSelectionError:
+                    if not with_images:  # several state-first tasks ask it, each with a context: the request's layout
+                        continue  # decides, and refuses it there if it must (`refuse_context_elsewhere`)
+                    raise
                 if found is not None:
                     first.append(name)
                     found_tasks.append(found)
@@ -1667,6 +1694,9 @@ class SystemOne:
         layout: what a request that mixes the two costs over one read whole."""
         t0 = time.perf_counter()
         outs = []
+        order = list(req.questions)
+        first = next(names for layout, names, _ in groups if layout == lay.STATE_FIRST)
+        moved = {"order": order, "moved": {n: req.questions[n] for n in first}}
         for layout, names, task_id in groups:
             extra = {k: v for k, v in (req.model_extra or {}).items() if k != "task"}
             if layout == lay.STATE_FIRST:
@@ -1680,13 +1710,27 @@ class SystemOne:
                     (
                         layout,
                         len(names),
-                        self._answer(sub, adapter, images, imajev_ext, route, debug, over_limit, think, image_tag),
+                        self._answer(
+                            sub,
+                            adapter,
+                            images,
+                            imajev_ext,
+                            route,
+                            debug,
+                            over_limit,
+                            think,
+                            image_tag,
+                            listed_with=moved if layout != lay.STATE_FIRST else None,
+                            request_questions=len(order),
+                        ),
                     )
                 )
         if len(outs) == 1:
             out = outs[0][2]
         else:
-            out = merge_group_outputs([(o, n) for _, n, o in outs], list(req.questions))
+            # in the order of each part's first question, so what names one read (a request id) is the first's
+            parts = sorted(outs, key=lambda x: min(order.index(n) for n in x[2]["answers"]))
+            out = merge_group_outputs([(o, n) for _, n, o in parts], order)
             out["_timing"]["server_ms"] = (time.perf_counter() - t0) * 1000
             out["_timing"]["layout"] = self.request_layout
         out["_timing"]["layouts"] = {layout: n for layout, n, _ in outs}
@@ -1983,6 +2027,8 @@ class SystemOne:
         over_limit=None,
         think=None,
         image_tag=None,
+        listed_with=None,
+        request_questions=None,
     ) -> dict:
         """`images`: decoded PIL images (the request is then served by the image engine); `imajev_ext`: the request used
         imajev's `images` extension, so every answer also carries `unknown_probability` and `abstained` (0.0 and false:
@@ -2123,7 +2169,10 @@ class SystemOne:
         if truncate:
             req, cut = self.truncated_request(req, qs, engine, context)
         read = self.read_state(context, req.state)
-        hp = None if pictures else self.header_plan(read, qs, engine, context)
+        # the header part of a request read under two layouts (`_answer_groups`): its header lists what the request's
+        # header listed when read whole, the state-first questions' lines included, so its answers are those
+        shared = self.header_shared(names, gen_names=None, qs=qs, listed_with=listed_with, words=words, abstain=abstain)
+        hp = None if pictures else self.header_plan(read, shared if shared is not None else qs, engine, context)
         if context is not None and not truncate and getattr(getattr(engine, "fmt", None), "layout", "plain") == "plain":
             self.refuse_over_context(read, qs, engine, context)
         header_lines = hp["listed"] if hp is not None and hp["limited"] else None
@@ -2183,7 +2232,13 @@ class SystemOne:
                 q2, perm = second_order(names[i], *mapped[i])
                 plan[i] = (len(engine_qs), perm)
                 engine_qs.append(q2)
-        engine_qs = hq.stamp(engine_qs, declared)
+        if declared is None and listed_with:
+            lines = self.header_shared(names, {names[i] for i in gen}, qs, listed_with, words, abstain)
+            if lines:
+                shared = [q["instructions"] for q in lines]
+                engine_qs = [{**q, SHARED_KEY: shared} for q in engine_qs]
+        else:
+            engine_qs = hq.stamp(engine_qs, declared)
         probs, info, prepared_head_row = [], {}, None
         if engine_qs:
             if images:
@@ -2554,7 +2609,7 @@ class SystemOne:
             answers,
             plain_of,
             forecast_eligible=(
-                len(wire) == 1
+                (request_questions or len(wire)) == 1
                 and cut is None
                 and hl is None
                 and orders == CERTIFIED_ORDERS

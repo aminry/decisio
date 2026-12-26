@@ -30,7 +30,7 @@ from __future__ import annotations
 import hashlib
 import time
 
-from decisio.readout.letters import fmt_state, layout_header
+from decisio.readout.letters import fmt_state, header_instructions, layout_header
 from decisio.serve import image_marks as marks
 from decisio.serve.vllm_engine import pad_prompt, question_text, user_turn
 
@@ -101,7 +101,7 @@ class PlacedImageRequests:
             raise ValueError("--read-twice-under is not served with images")
         body = fmt_state(state)
         if fmt.layout == "header":
-            body = layout_header([marks.marks_as_text(q["instructions"], tag) for q in questions]) + body
+            body = layout_header([marks.marks_as_text(line, tag) for line in header_instructions(questions)]) + body
         tail = self._template_tail()
         texts = [question_text(self.tok, q, fmt) for q in questions]
         suffixes = [self._enc_placed(t + tail, tag) for t, _, _ in texts]

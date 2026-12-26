@@ -197,3 +197,49 @@ def test_s6_the_store_lookup_under_state_first_finds_an_image_task_of_a_header_s
     assert store.fingerprint == FP["header"]
     with lay.using(lay.STATE_FIRST):
         assert store.fingerprint == FP["plain"]
+
+
+# ---- S7 -------------------------------------------------------------------------------------------------------------
+
+
+def test_s7_the_header_part_lists_the_same_header_so_an_untasked_answer_is_unchanged(monkeypatch=None):
+    from test_request_layout import RowEngine
+
+    eng = RowEngine("header")
+    client, so = server(eng, "header")
+    body = two_questions("1:0.9:y")
+
+    def ask_rows():
+        eng.scored.clear()
+        r = client.post("/v1/systemone", json=body)
+        assert r.status_code == 200, r.text
+        return r, [list(ids) for ids in eng.scored]
+
+    before, rows_before = ask_rows()  # no task: one header call, the rows of q1 then other
+    assert len(rows_before) == 2
+    r = post_task(client, {"id": "p", "layout": "plain", "examples": examples(60, 0.9)})
+    assert r.status_code == 200, r.text
+    after, rows_after = ask_rows()
+    assert after.headers["x-decisio-tasks"] == "p" and after.headers["x-decisio-layouts"] == "header=1; plain=1"
+    assert rows_before[1] in rows_after  # the untasked question's row, token for token
+    assert after.json()["answers"]["other"] == before.json()["answers"]["other"]
+
+
+def test_s7_without_the_shared_header_the_untasked_row_would_change(monkeypatch):
+    from decisio.serve.systemone import SystemOne
+
+    monkeypatch.setattr(SystemOne, "header_shared", lambda self, *a, **k: None)
+    import pytest
+
+    with pytest.raises(AssertionError):
+        test_s7_the_header_part_lists_the_same_header_so_an_untasked_answer_is_unchanged()
+
+
+def test_s6_merge_takes_per_state_and_per_setting_fields_once():
+    cut = {"kept_tokens": 900, "of_tokens": 2000, "part": "start"}
+    think = {"factor": 1.3, "budget": 512, "types": ["choice"], "tokens": 10}
+    a = {"answers": {"a": {}}, "state_truncated": cut, "thinking": think, "_timing": {}}
+    b = {"answers": {"b": {}}, "state_truncated": cut, "thinking": {**think, "tokens": 5}, "_timing": {}}
+    out = merge_group_outputs([(a, 1), (b, 1)], ["a", "b"])
+    assert out["state_truncated"] == cut
+    assert out["thinking"] == {"factor": 1.3, "budget": 512, "types": ["choice"], "tokens": 15}

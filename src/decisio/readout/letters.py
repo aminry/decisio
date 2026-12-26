@@ -227,15 +227,21 @@ READ_AGAIN = "\n\nRead the same input again before answering:\n"
 # a request's declared question list (`"header_questions"`): carried on each engine question under this key, it replaces
 # the request's own instruction lines in the header (decisio.serve.header_questions)
 DECLARED_KEY = "header_questions"
+# the lines the header part of a request read under two layouts lists (decisio.serve.systemone `_answer_groups`): what
+# the request's header listed when it was read whole, so its other questions' rows are unchanged. Unlike a declared
+# list it is cut by the header limit as the request's own lines are.
+SHARED_KEY = "_header_shared"
 
 
 def header_instructions(questions) -> list[str]:
     """The instruction lines the header of a request lists, before any header limit: the list the request declared
-    (the same on every question of it) where it declared one, else each question's own instructions in order."""
-    for q in questions:
-        declared = q.get(DECLARED_KEY)
-        if declared is not None:
-            return list(declared)
+    (the same on every question of it) where it declared one, else the lines it shares with the request it is part of
+    (`SHARED_KEY`), else each question's own instructions in order."""
+    for key in (DECLARED_KEY, SHARED_KEY):
+        for q in questions:
+            lines = q.get(key)
+            if lines is not None:
+                return list(lines)
     return [q["instructions"] for q in questions]
 
 
