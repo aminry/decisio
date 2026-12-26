@@ -249,8 +249,13 @@ class MixMonitor:
                     "reason": f"No estimate is available yet. It needs {missing} more distinct answered requests.",
                 }
             estimate = labels_needed.estimate(
-                sample["scores"], sample["correct"], list(self._coverage.values()), n_now=sample["n_now"],
-                route="examples", alpha=sample["alpha"], target_share=sample["target_share"],
+                sample["scores"],
+                sample["correct"],
+                list(self._coverage.values()),
+                n_now=sample["n_now"],
+                route="examples",
+                alpha=sample["alpha"],
+                target_share=sample["target_share"],
                 rng=np.random.default_rng(zlib.crc32(sample["certificate"].encode())),
             )
             result = (
@@ -260,7 +265,6 @@ class MixMonitor:
             )
             self._forecast_result = result
             return result
-
 
     @property
     def alerting(self) -> bool:

@@ -50,6 +50,9 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
+      - name: Format
+        run: uv run ruff format --check .
+
       # Every file needs a licence: an SPDX header, or an annotation in REUSE.toml (data, logs, run records, CHANGELOG.md).
       - name: REUSE compliance
         run: uvx --from "reuse[charset-normalizer]==6.2.0" reuse lint

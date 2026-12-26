@@ -514,6 +514,7 @@ def _served_budget(monkeypatch, tmp_path, base, *argv):
     d.mkdir(exist_ok=True)
     (d / "config.json").write_text(json.dumps({"model_type": BASES[base].model_types[0]}))
     monkeypatch.setattr(mlx, "MLXLettersEngine", Engine)
+
     def hidden(engine, **kw):
         got["hidden"] = kw
         return type("H", (), {"facts": lambda self: {}})()

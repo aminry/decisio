@@ -521,7 +521,7 @@ class LettersEngine:
             if "max_num_seqs" in (engine_kw or {}) and kw["max_num_seqs"] > 128:
                 raise ValueError(
                     'qwen3.8-27b at this GPU share needs --engine JSON with "max_num_seqs": 128 or less '
-                    '(Mamba cache blocks)'
+                    "(Mamba cache blocks)"
                 )
             kw["max_num_seqs"] = min(kw["max_num_seqs"], 128)
         # the adapters' names are checked, and mapped to the served class's layout, before the engine is built: a
@@ -1867,9 +1867,7 @@ def make_app(engine, systemone=None, health=None, *, monitoring=None, metrics_po
             **so,
         }
 
-    def answer(
-        req: Request, http_request: HttpRequest
-    ):  # FastAPI runs this in a thread
+    def answer(req: Request, http_request: HttpRequest):  # FastAPI runs this in a thread
         if req.task is not None:
             raise HTTPException(
                 422,
@@ -1920,8 +1918,10 @@ def make_app(engine, systemone=None, health=None, *, monitoring=None, metrics_po
                 "context_ms": "context",
             }
             metadata = {
-                "route": "text", "stages": {v: info[k] for k, v in stage_names.items() if k in info},
-                **info, **prompt_figures([info], totals=True),
+                "route": "text",
+                "stages": {v: info[k] for k, v in stage_names.items() if k in info},
+                **info,
+                **prompt_figures([info], totals=True),
             }
             http_request.scope["decisio_observation"] = answer_metadata(
                 metadata,
@@ -3091,7 +3091,8 @@ def build_parser():
     # served default: CUDA graphs captured up to 4,096 tokens halve one question's latency at 500-2,000 token
     # states (236 -> 119 ms), answers bit-identical; engine start +105 s (+11 min with an adapter loaded)
     ap.add_argument(
-        "--engine", default=json.dumps(SERVED_ENGINE),
+        "--engine",
+        default=json.dumps(SERVED_ENGINE),
         help="extra LLM(...) keyword arguments as JSON; qwen3.8-27b at a GPU share of 0.49 or less "
         "defaults to max_num_seqs 128 and refuses an explicit larger setting",
     )

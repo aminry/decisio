@@ -2,14 +2,14 @@
 # SPDX-FileCopyrightText: Copyright contributors to the decisio project
 """Which bases answer Box questions (`Family.box`, `decisio.families.BOX_BASES`), on a fake engine (no model).
 
-  Z1  the list the refusals and the docs name is the bases whose `--images on` server answers Box: the Gemma bases,
-      Qwen3.5-4B and Qwen3.8-27B; Qwen3.5-9B is refused (EVAL_CARD.md 10.15: it answers plain pictures in pixels)
-  Z2  a Box request on Qwen3.5-9B is a 422 naming the bases that answer one, before any other Box rule (also under
-      "layout": "header" or orders 2)
-  Z3  /health says `images.box` false on Qwen3.5-9B and true on Qwen3.8-27B and Qwen3.5-4B
-  Z4  the 400 refusals of a server that cannot answer a Box name the same bases
+Z1  the list the refusals and the docs name is the bases whose `--images on` server answers Box: the Gemma bases,
+    Qwen3.5-4B and Qwen3.8-27B; Qwen3.5-9B is refused (EVAL_CARD.md 10.15: it answers plain pictures in pixels)
+Z2  a Box request on Qwen3.5-9B is a 422 naming the bases that answer one, before any other Box rule (also under
+    "layout": "header" or orders 2)
+Z3  /health says `images.box` false on Qwen3.5-9B and true on Qwen3.8-27B and Qwen3.5-4B
+Z4  the 400 refusals of a server that cannot answer a Box name the same bases
 
-  uv run pytest -q tests/unit/test_box_bases.py
+uv run pytest -q tests/unit/test_box_bases.py
 """
 
 import base64

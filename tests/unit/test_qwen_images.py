@@ -428,7 +428,8 @@ def test_qwen_image_start_passes_the_shared_card_sequence_limit_to_vllm(monkeypa
         assert captured["max_num_seqs"] == expected
         assert captured["limit_mm_per_prompt"]["image"] == 6
         assert captured["mm_processor_kwargs"]["size"] == {
-            "shortest_edge": 65536, "longest_edge": budget * 1024,
+            "shortest_edge": 65536,
+            "longest_edge": budget * 1024,
         }
 
 

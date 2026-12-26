@@ -12,7 +12,7 @@
 ## Checklist
 
 - [ ] Every commit is signed off (`git commit -s`, DCO).
-- [ ] `uv run pytest` and `uv run ruff check` pass.
+- [ ] `uv run pytest`, `uv run ruff check` and `uv run ruff format --check` pass.
 - [ ] Tests cover the change.
 - [ ] No measured answer changes, or the measurement is included (a run under `runs/` or a bit-identity check).
 - [ ] No benchmark item text, keys, machine addresses or personal data in any file.

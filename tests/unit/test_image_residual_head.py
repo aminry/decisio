@@ -2,23 +2,23 @@
 # SPDX-FileCopyrightText: Copyright contributors to the decisio project
 """The residual head on image tasks (docs/tasks.md, "The residual head" and "Image tasks").
 
-  RH1  the tap's state-span job averages the positions of several ranges (an image state's image blocks), and only
-       those
-  RH2  the image blocks of a state are located in the engine's expanded prompt: each from its begin-of-image token to
-       its end-of-image token, as the CPU stand-in of the vLLM path expands it
-  RH3  the vLLM path's reader (`TapHidden.image_state_mean_read`): one engine call with the pictures, every token
-       computed, the mean over the image blocks of the layer's states, kept per prefix
-  RH4  the Mac's image engine: the state's mean comes out of the prefix's own forward (equal to a cold read and to
-       mlx-vlm's own forward), and reading it changes no answer
-  RH5  registration and serving: an image task fits the head on top of its gated calibration, as a text task does
-       (choice of three or more options and, on images, yes/no), serves exactly `apply_residual_head` on what the task
-       serves without it, and certifies on that; out of scope (two options, letter options, 50 examples or fewer, no
-       state mean on this server, another base) the record says why and the task serves as before
-  RH6  metrics: answers and registrations with the head are counted by route
-  RH7  both engines that read images (the CPU stand-in of the vLLM path and the tiny MLX model): an image task with a
-       head registers, certifies and serves
+RH1  the tap's state-span job averages the positions of several ranges (an image state's image blocks), and only
+     those
+RH2  the image blocks of a state are located in the engine's expanded prompt: each from its begin-of-image token to
+     its end-of-image token, as the CPU stand-in of the vLLM path expands it
+RH3  the vLLM path's reader (`TapHidden.image_state_mean_read`): one engine call with the pictures, every token
+     computed, the mean over the image blocks of the layer's states, kept per prefix
+RH4  the Mac's image engine: the state's mean comes out of the prefix's own forward (equal to a cold read and to
+     mlx-vlm's own forward), and reading it changes no answer
+RH5  registration and serving: an image task fits the head on top of its gated calibration, as a text task does
+     (choice of three or more options and, on images, yes/no), serves exactly `apply_residual_head` on what the task
+     serves without it, and certifies on that; out of scope (two options, letter options, 50 examples or fewer, no
+     state mean on this server, another base) the record says why and the task serves as before
+RH6  metrics: answers and registrations with the head are counted by route
+RH7  both engines that read images (the CPU stand-in of the vLLM path and the tiny MLX model): an image task with a
+     head registers, certifies and serves
 
-  uv run pytest -q tests/unit/test_image_residual_head.py
+uv run pytest -q tests/unit/test_image_residual_head.py
 """
 
 import base64
@@ -153,8 +153,12 @@ class TapStandIn:
             else:
                 exp.append(t)
         types_ = torch.tensor([[int(t == e.image_token_id) for t in exp]])
-        return exp, {"pixel_values": enc["pixel_values"], "image_position_ids": enc["image_position_ids"],
-                     "attention_mask": torch.ones(1, len(exp), dtype=torch.long), "mm_token_type_ids": types_}
+        return exp, {
+            "pixel_values": enc["pixel_values"],
+            "image_position_ids": enc["image_position_ids"],
+            "attention_mask": torch.ones(1, len(exp), dtype=torch.long),
+            "mm_token_type_ids": types_,
+        }
 
 
 def test_rh3_the_tap_reader_reads_the_image_blocks_mean_once_per_prefix(hf_engine):
@@ -170,7 +174,7 @@ def test_rh3_the_tap_reader_reads_the_image_blocks_mean_once_per_prefix(hf_engin
     exp, kw = eng.forward_inputs(row["row"][0], imgs)
     with torch.no_grad():
         hs = hf_engine.model(input_ids=torch.tensor([exp]), output_hidden_states=True, **kw).hidden_states
-    (a, b), = row["blocks"]
+    ((a, b),) = row["blocks"]
     want = hs[2][0, a:b].float().mean(0).numpy()
     assert np.allclose(got[2], want, atol=1e-5) and got[2].dtype == np.float32
     assert eng.span_reads == 1

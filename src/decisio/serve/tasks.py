@@ -643,9 +643,7 @@ class TaskStore:
         fp = self.fingerprint_of(route)
         if fp is None:
             return []
-        return [
-            t for t in self.of_question(key) if route_of(t) == route and same_fingerprint(t["fingerprint"], fp)
-        ]
+        return [t for t in self.of_question(key) if route_of(t) == route and same_fingerprint(t["fingerprint"], fp)]
 
     def lookup(self, key, route: str = "text"):
         """The task of question `key` that a request naming no task gets under the layout in effect, or None: the one
