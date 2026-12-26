@@ -54,6 +54,7 @@ hidden state at the same position comes out of the same forward, so the intent h
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import threading
 import time
@@ -310,6 +311,8 @@ class MLXLettersEngine(LettersEngine):
         from decisio.serve.combine import FairLock
 
         self._lock = FairLock()
+        # a one-shot tap on the calling thread's next cold prefix feed (`MLXHiddenReadout.capturing`), or none
+        self._prefix_tap = threading.local()
         self._mx = mx
         if warm_up:
             self._warm_up()
@@ -383,7 +386,13 @@ class MLXLettersEngine(LettersEngine):
                 self._feed(pre[split:], base)
             else:
                 base = self.model.make_cache()
-                if prefix:
+                tap = getattr(getattr(self, "_prefix_tap", None), "fn", None)
+                if prefix and tap is not None:
+                    # the prefix's own forward from an empty cache: the tap keeps what it reads in it (the residual
+                    # head's state mean), then feeds it as below
+                    self._prefix_tap.fn = None
+                    tap(rows[0][0], prefix, lambda: self._feed(pre, base))
+                elif prefix:
                     self._feed(pre, base)
             if prefix and cache is not None:
                 cache.put(pre, base, split, keep=pre[:split] if split else None)
@@ -614,6 +623,61 @@ class MLXHiddenReadout:
                 self._state_means.popitem(last=False)
             return got
 
+    @contextlib.contextmanager
+    def capturing(self, state):
+        """Within the block, the calling thread's next engine read of a prompt whose shared prefix is fed from an
+        empty cache (a prefix-cache miss of a request without a task context, `MLXLettersEngine._score`) also keeps
+        `state`'s layer means, read in that same forward, under the key `state_mean_read` looks them up by. So the
+        residual head of a question read alone (a certified task's question, or a request of one question) costs no
+        second forward. Nothing is kept when the read is a cache hit, has a context, or the span is not found:
+        `state_mean_read` then reads the mean on its own, as before."""
+        tap = getattr(self.engine, "_prefix_tap", None)
+        if not self.state_mean_layers or tap is None:
+            yield
+            return
+        tap.fn = lambda ids, shared, feed: self._tap_prefix(state, ids, shared, feed)
+        try:
+            yield
+        finally:
+            tap.fn = None
+
+    def _tap_prefix(self, state, ids, shared, feed):
+        """Feed the prefix (`feed`) with the layers captured, and keep the state span's means from it."""
+        from decisio.readout.state_span import StateSpanError, state_span, state_text_of
+
+        ids = list(ids)
+        try:
+            start, end = state_span(self.tok, ids, state_text_of(state), within=shared, occurrence="last")
+        except StateSpanError:
+            return feed()
+        key = (hashlib.sha256(np.asarray(ids[:end], dtype="<i8").tobytes()).digest(), start)
+        if key in self._state_means:
+            return feed()
+        self._sink = {}
+        try:
+            out = feed()
+            got = self._sink
+        finally:
+            self._sink = None
+        means = self._means_of(got, start, end, shared)
+        self._state_means[key] = means
+        while len(self._state_means) > self.STATE_MEANS_KEPT:
+            self._state_means.popitem(last=False)
+        return out
+
+    def _means_of(self, got, start, end, n):
+        """{layer: float32 mean of positions start..end} from the captured outputs of an `n`-token forward."""
+        mx = self.engine._mx
+        means = {}
+        for layer in self.state_mean_layers:
+            h = mx.concatenate(got[layer], axis=1)[0]
+            if h.shape[0] != n:
+                raise RuntimeError(f"layer {layer} saw {h.shape[0]} positions of a {n}-token prompt")
+            m = h[start:end].astype(mx.float32).mean(axis=0)
+            mx.eval(m)
+            means[layer] = np.array(m, dtype=np.float32)
+        return means
+
     def _span_means(self, ids, start):
         """{layer: float32 mean of positions start..len(ids)} from one forward of `ids` into an empty cache."""
         mx = self.engine._mx
@@ -623,14 +687,7 @@ class MLXHiddenReadout:
             got = self._sink
         finally:
             self._sink = None
-        means = {}
-        for layer in self.state_mean_layers:
-            h = mx.concatenate(got[layer], axis=1)[0]
-            if h.shape[0] != len(ids):
-                raise RuntimeError(f"layer {layer} saw {h.shape[0]} positions of a {len(ids)}-token prompt")
-            m = h[start:].astype(mx.float32).mean(axis=0)
-            mx.eval(m)
-            means[layer] = np.array(m, dtype=np.float32)
+        means = self._means_of(got, start, len(ids), len(ids))
         mx.clear_cache()
         return means
 

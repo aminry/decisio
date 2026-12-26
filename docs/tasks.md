@@ -258,7 +258,8 @@ An image task gets it too, on the mean over its picture's tokens, for choice que
   A repeat of the same prompt can take the kept mean without rebuilding the prompt or waiting for the engine.
   A new state mean needs a read that computes every token through the end of the state without the prefix cache.
   When the answer has already prepared the same standalone prompt, the new state read reuses that prompt.
-  Each state read runs in its own engine call.
+  On a Mac, a question read alone (a certified task's question, or a request of one question) takes the mean in that read's own forward, bit for bit what a separate read computes, so it costs no second forward; a prefix-cache hit computes no state token, and the mean is then read on its own.
+  Otherwise each state read runs in its own engine call.
   On vLLM the engine must be started with `--residual-head on`, which adds the two layer-36 keys (`decisio_tap_layers` and `decisio_tap_state_mean_layers`) to the engine setting in effect: the default one, or your own `--engine`, whose other keys are kept.
   The flag is refused on a base the head is not measured on.
   Setting the keys yourself in `--engine`'s `additional_config` works too, but a `--engine` replaces the default engine setting, so that route drops the default `compilation_config` unless you repeat it.
@@ -297,7 +298,8 @@ An image task ([Image tasks](#image-tasks)) fits and serves the residual head as
   The head is fitted after the no-harm gate has decided, on what the task serves: the calibration where the gate applied it, else the model's own confidence at the image temperature.
 - **What the server needs.**
   On vLLM, the same flag as for text tasks, `--residual-head on`; the state-mean read is one more engine call with the picture, which computes the whole prompt.
-  On a Mac (`--backend mlx`), nothing: the image engine reads the mean in the state's own forward, so a question whose state was just read costs no extra call.
+  On a Mac (`--backend mlx`), nothing: the image engine reads the mean in the state's own forward, so a question read alone (a certified task's question, or a request of one question) costs no extra read.
+  A request of several questions that the task does not certify is read with all of them in its header, which is not the question's own prompt, so each such question with a head costs one more read of its own prompt, picture included, on the Mac as on vLLM ([What it costs](#what-it-costs)).
   Without it the task registers with `head_v2.applied` false and the reason says so.
 - **Measured.**
   Offline, with this code on stored reads of the tuned 12B on a Mac, four questions on three public image sets, 20 draws each, half of the labelled examples held out for a certificate (`runs/2026-12-25_image-residual-head/`):

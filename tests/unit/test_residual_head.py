@@ -694,3 +694,48 @@ def test_r11_certification_from_traffic_labels_never_reads_the_head():
     x = Tap.vec(state["message"]).astype(np.float32).astype(np.float64)
     want = RH.apply_residual_head(served_base(so, task, state, question3()), x, task["head_v2"], task["options"])
     assert np.allclose([low["probabilities"][k] for k in task["options"]], want, atol=1e-6)
+
+
+class CapturingTap(Tap):
+    """A tap that, like the Mac's reader, can take the state mean in the question's own read (`capturing`)."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.armed = []
+
+    def capturing(self, state):
+        import contextlib
+
+        self.armed.append(state["message"])
+        return contextlib.nullcontext()
+
+
+@pytest.mark.parametrize("certify", [False, True])
+def test_r10_a_question_read_alone_asks_its_reader_for_the_mean_in_the_same_read(certify):
+    client, so = fleet(tap=CapturingTap())
+    body = {"id": "routing", "examples": labelled(400)}
+    if certify:
+        body["certify"] = {}
+    assert post_task(client, body).status_code == 200
+    so.hidden_engine.armed.clear()
+    one = client.post("/v1/systemone", json=wire("2:0.8:901"))
+    assert one.status_code == 200, one.text
+    # a certified question is read alone by served_rows, an uncertified request of one question by its own read
+    assert so.hidden_engine.armed == ["2:0.8:901"]
+    stages = dict(kv.split("=") for kv in one.headers["x-decisio-stages"].split(";"))
+    assert ("task" in stages) if certify else ("state_mean" in stages)
+
+
+def test_r10_an_uncertified_request_of_several_questions_times_its_state_mean_reads():
+    client, so = fleet(tap=CapturingTap())
+    assert post_task(client, {"id": "routing", "examples": labelled(400)}).status_code == 200
+    so.hidden_engine.armed.clear()
+    request = wire("2:0.8:902")
+    other = dict(request["questions"]["q1"], instructions="Which queue does it go to?")
+    request["questions"]["q2"] = other
+    r = client.post("/v1/systemone", json=request)
+    assert r.status_code == 200, r.text
+    # the request's own read lists both questions: its forward is not a question's standalone prompt, so nothing is
+    # armed, and the state-mean reads are their own stage
+    assert so.hidden_engine.armed == []
+    assert "state_mean" in dict(kv.split("=") for kv in r.headers["x-decisio-stages"].split(";"))

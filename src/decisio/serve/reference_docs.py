@@ -371,8 +371,9 @@ RESPONSE_HEADERS = {
     "`engine` is the request's own engine call (`prepare` to `readout` are its parts), `context` a task context's "
     "warm-up or prefix when the request was read with one, summed over the reads that read it (within `engine`, `task` "
     "or `head`), `task` the questions of a "
-    "certified task, read one at a time or answered by its fast table, `head` the intent head's read, `think` the "
-    "reasoning pass, `wait` the time spent waiting for the engine.",
+    "certified task, read one at a time or answered by its fast table, `head` the intent head's read, `state_mean` "
+    "the residual head's state-mean reads for the questions outside `task`, `think` the reasoning pass, `wait` the time "
+    "spent waiting for the engine.",
     "x-decisio-box": "`calibrated=false; tokens=19; flags=none`, on a request with Box questions: whether their confidences went through a fitted calibration, the tokens they wrote, and the readout's flags (`clipped`, `swapped_x`, `swapped_y`, `degenerate_x`, `degenerate_y`).",
     "x-decisio-wait-behind": "`registration` when a boundary registration was running when the request arrived.",
 }

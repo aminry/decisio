@@ -27,6 +27,7 @@ total-variation distance of each branch from their average) goes to a branch log
 from __future__ import annotations
 
 import base64
+import contextlib
 import functools
 import hashlib
 import json
@@ -2058,15 +2059,18 @@ class SystemOne:
                 # A standalone answer uses the same header, state and padding as the residual head's own prompt.
                 # Requests that declared a header or changed the question's options keep the standalone reader.
                 read_prepared = getattr(engine, "answer_with_prepared", None)
-                if (
-                    read_prepared is not None
-                    and len(engine_qs) == 1
+                alone = (
+                    len(engine_qs) == 1
                     and engine_qs[0] == asked[gen[0]][0]
                     and self.head_v2_on(rts[gen[0]], wire[gen[0]])
-                ):
-                    probs, info, prepared_head_row = read_prepared(read, engine_qs[0], adapter)
-                else:
-                    probs, info = engine.answer(read, engine_qs, adapter)
+                )
+                # a request of one question with a residual head reads the head's standalone prompt: where the reader
+                # can, that read's own forward also gives the state mean (`state_mean_capture`)
+                with self.state_mean_capture(rts[gen[0]], wire[gen[0]], read) if alone else contextlib.nullcontext():
+                    if alone and read_prepared is not None:
+                        probs, info, prepared_head_row = read_prepared(read, engine_qs[0], adapter)
+                    else:
+                        probs, info = engine.answer(read, engine_qs, adapter)
         at = {i: n for n, i in enumerate(gen)}
         effective_think = self.think if think is None else bool(think)
         second, think_report, think_ms = {}, None, 0.0
@@ -2113,6 +2117,7 @@ class SystemOne:
         abstained_by_task = 0  # of those, the questions answered through an abstention task
         calibrated_count = 0
         head_v2_count = 0  # questions answered with a residual head (decisio_teach_residual_head_answers_total)
+        state_mean_ms = 0.0  # the residual head's state-mean reads of the questions answered here (x-decisio-stages)
         for i, (name, q, (eq, keys)) in enumerate(zip(names, wire, mapped)):
             t = rts[i]
             if i in served:  # a certified task's question: the registration's own function, already applied
@@ -2220,6 +2225,7 @@ class SystemOne:
                     if debug:
                         dbg[name].update(path="temperature", temperature=t_img, adapter=adapter)
                 skipped = self.head_v2_skipped
+                t_mean = time.perf_counter()
                 if p2 is None and i not in second and not use_image and not with_images and self.head_v2_on(t, q):
                     # the residual head on what the task serves (decisio.readout.residual_head); order 1 only
                     p = self.with_head_v2(t, read, q, p, eq=asked[i][0], prepared=prepared_head_row)
@@ -2232,6 +2238,7 @@ class SystemOne:
                     head_v2_count += self.head_v2_skipped == skipped
                     if debug:
                         dbg[name].update(head_v2=t["id"])
+                state_mean_ms += (time.perf_counter() - t_mean) * 1000
             if plans[i]:
                 answers[name] = self.abstention_answer(q, keys, p, plans[i], imajev_ext)
                 if observing:
@@ -2495,6 +2502,9 @@ class SystemOne:
                     # its fast table), and the intent head's hidden-state read
                     **({"task": task_ms} if own else {}),
                     **({"head": head_ms} if head else {}),
+                    # the residual head's state means read for the questions not read by a certified task's function
+                    # (a mean kept from an earlier read costs about nothing)
+                    **({"state_mean": state_mean_ms} if head_v2_count else {}),
                 },
             },
         }
@@ -4453,7 +4463,8 @@ class SystemOne:
                 out.append(np.asarray(p, dtype=np.float64))
                 continue
             eq, _, swapped = self.engine_question(q)
-            probs, info = self.engine.answer(state, [eq])
+            with self.state_mean_capture(t, q, state):
+                probs, info = self.engine.answer(state, [eq])
             self.collect_read(info)
             p = np.asarray(probs[0], dtype=np.float64)
             if swapped:
@@ -5691,6 +5702,16 @@ class SystemOne:
         if means is not None:
             means[key] = mean
         return mean
+
+    def state_mean_capture(self, t, q, state):
+        """A context for the engine read of question `q` alone about `state`, when task `t` applies its residual head
+        to it: on a reader that can (the Mac's, `MLXHiddenReadout.capturing`), the read's own forward also keeps the
+        state's mean, so `state_mean_read` finds it instead of computing the prompt a second time. A no-op
+        elsewhere: the answer and the mean are what they were."""
+        capturing = getattr(self.hidden_engine, "capturing", None)
+        if capturing is None or not self.head_v2_on(t, q):
+            return contextlib.nullcontext()
+        return capturing(state)
 
     def head_v2_on(self, t, q) -> bool:
         """Whether a question of task `t` is served with its residual head: the record is applied (the intent head
