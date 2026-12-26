@@ -1,0 +1,1518 @@
+{
+ "bf16": {
+  "server": "Decisio-12b-tuned-v3-calibrated b40b4e58 (bf16, vLLM)",
+  "images": {
+   "ref": null,
+   "bars": {
+    "H1": true,
+    "H2": true,
+    "H3": true,
+    "P2prime": true,
+    "P3prime": true
+   },
+   "plain": {
+    "pet": {
+     "acc": 1.0,
+     "log_loss": 0.014752371135923065,
+     "ece": 0.01454084596244474
+    },
+    "footwear": {
+     "acc": 0.9686520376175548,
+     "log_loss": 0.10734434472716699,
+     "ece": 0.047541010519320706
+    },
+    "fashion": {
+     "acc": 0.7102803738317757,
+     "log_loss": 0.8874932145056695,
+     "ece": 0.07147219698949787
+    },
+    "eurosat": {
+     "acc": 0.41875,
+     "log_loss": 1.7564248618520666,
+     "ece": 0.24229084268505885
+    }
+   },
+   "runs": [
+    {
+     "id": "pet-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 1.0,
+     "log_loss": 8.356113199707607e-05,
+     "ece": 8.346244997681218e-05,
+     "certified_n": 319,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "pet-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 1.0,
+     "log_loss": 0.0018343589651059935,
+     "ece": 0.0018309546516881436,
+     "certified_n": 317,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "footwear-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 1.0,
+     "log_loss": 0.006167949109865266,
+     "ece": 0.004708176974325336,
+     "certified_n": 316,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000087,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "footwear-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 0.9968652037617555,
+     "log_loss": 0.008686532806453422,
+     "ece": 0.007771191078404029,
+     "certified_n": 319,
+     "certified_wrong": 1,
+     "h3_p": 1.0000000000000062,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "fashion-200-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.7596408775004838,
+     "acc": 0.7632398753894081,
+     "log_loss": 0.7227878247046127,
+     "ece": 0.06785148288863814,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "fashion-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.42690395200514597,
+     "acc": 0.7165109034267912,
+     "log_loss": 0.8266066714723114,
+     "ece": 0.05116140218837273,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "eurosat-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.8658792247189336,
+     "acc": 0.878125,
+     "log_loss": 0.37757890849182596,
+     "ece": 0.03219103586707084,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "eurosat-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.33008608458273647,
+     "acc": 0.61875,
+     "log_loss": 1.0068671235392412,
+     "ece": 0.08460003820429152,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    }
+   ]
+  },
+  "text": {
+   "ref": null,
+   "bars": {
+    "H1": true,
+    "H2": true,
+    "H3": true
+   },
+   "plain": {
+    "arxiv": {
+     "acc": 0.6033333333333334,
+     "log_loss": 1.302569532021479,
+     "ece": 0.15214614463237808
+    },
+    "cfpb": {
+     "acc": 0.34,
+     "log_loss": 3.318472017944692,
+     "ece": 0.30333849313530253
+    },
+    "clinc150": {
+     "acc": 0.9266666666666666,
+     "log_loss": 0.2937195041137009,
+     "ece": 0.022831101766351627
+    },
+    "scicite": {
+     "acc": 0.7933333333333333,
+     "log_loss": 0.5703794786431893,
+     "ece": 0.10120890917192184
+    },
+    "snips": {
+     "acc": 0.9366666666666666,
+     "log_loss": 0.18710750284795305,
+     "ece": 0.031566128052321056
+    }
+   },
+   "runs": [
+    {
+     "id": "arxiv-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.7415532926176007,
+     "acc": 0.6533333333333333,
+     "log_loss": 1.195854548497115,
+     "ece": 0.10694444310819179,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "arxiv-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.31739499024824414,
+     "acc": 0.6366666666666667,
+     "log_loss": 1.1290761177238509,
+     "ece": 0.0769680003627471,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "cfpb-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.9332059719254824,
+     "acc": 0.37333333333333335,
+     "log_loss": 2.2688694442122617,
+     "ece": 0.1512788017360684,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "cfpb-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.5009660833355729,
+     "acc": 0.38666666666666666,
+     "log_loss": 2.7420150105034273,
+     "ece": 0.225550190138147,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "clinc150-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 1.4705484971655984,
+     "acc": 0.9466666666666667,
+     "log_loss": 0.20371292773995303,
+     "ece": 0.029071437511273127,
+     "certified_n": 295,
+     "certified_wrong": 11,
+     "h3_p": 0.9999846388569184,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "clinc150-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.41105676125752094,
+     "acc": 0.93,
+     "log_loss": 0.2884069714364828,
+     "ece": 0.0168153670080967,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "scicite-200-s0",
+     "gate": true,
+     "head": false,
+     "alpha": null,
+     "acc": 0.8033333333333333,
+     "log_loss": 0.4811438281088564,
+     "ece": 0.049482202209835846,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "scicite-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.4539365189170111,
+     "acc": 0.8133333333333334,
+     "log_loss": 0.5025118561872404,
+     "ece": 0.07259625839485467,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "snips-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 1.0860332570478042,
+     "acc": 0.9766666666666667,
+     "log_loss": 0.08430186178902867,
+     "ece": 0.014120630781219431,
+     "certified_n": 300,
+     "certified_wrong": 7,
+     "h3_p": 0.9999999587646938,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    },
+    {
+     "id": "snips-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.5802810930278275,
+     "acc": 0.9633333333333334,
+     "log_loss": 0.11477099695227959,
+     "ece": 0.017835893916925354,
+     "certified_n": 300,
+     "certified_wrong": 11,
+     "h3_p": 0.9999893162385896,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": null,
+     "ref": null
+    }
+   ]
+  }
+ },
+ "fp8v3": {
+  "server": "Decisio-12b-tuned-v3-fp8-calibrated c564ce95 (FP8, vLLM)",
+  "images": {
+   "ref": "bf16 v3 on the same card",
+   "bars": {
+    "H1": true,
+    "H2": true,
+    "H3": true,
+    "P2prime": true,
+    "P3prime": true,
+    "P1": true,
+    "P2": true,
+    "P3": false
+   },
+   "plain": {
+    "pet": {
+     "acc": 1.0,
+     "log_loss": 0.015820516785498683,
+     "ece": 0.015434622239845461
+    },
+    "footwear": {
+     "acc": 0.9686520376175548,
+     "log_loss": 0.10974460129323782,
+     "ece": 0.028591582711505144
+    },
+    "fashion": {
+     "acc": 0.6978193146417445,
+     "log_loss": 0.8947713055235001,
+     "ece": 0.07878733552972954
+    },
+    "eurosat": {
+     "acc": 0.40625,
+     "log_loss": 1.7819407523727697,
+     "ece": 0.255805680501473
+    }
+   },
+   "runs": [
+    {
+     "id": "pet-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 1.0,
+     "log_loss": 0.0008400249050314106,
+     "ece": 0.000751036325201428,
+     "certified_n": 319,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.011151706781572695
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 2.0,
+      "threshold": 0.9980582293388328,
+      "acc": 1.0,
+      "log_loss": 8.356113199707607e-05,
+      "ece": 8.346244997681218e-05
+     }
+    },
+    {
+     "id": "pet-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 1.0,
+     "log_loss": 0.002191824223192009,
+     "ece": 0.002164578341947865,
+     "certified_n": 316,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000087,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.012902504614681613
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.6666666666666666,
+      "threshold": 0.9914449489486463,
+      "acc": 1.0,
+      "log_loss": 0.0018343589651059935,
+      "ece": 0.0018309546516881436
+     }
+    },
+    {
+     "id": "footwear-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 1.0,
+     "log_loss": 0.0037299300033284835,
+     "ece": 0.0031126463858994055,
+     "certified_n": 316,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000087,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.018568205675936096
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 2.0,
+      "threshold": 0.6656306959712557,
+      "acc": 1.0,
+      "log_loss": 0.006167949109865266,
+      "ece": 0.004708176974325336
+     }
+    },
+    {
+     "id": "footwear-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 1.0,
+     "log_loss": 0.008640786195311027,
+     "ece": 0.007825895252992446,
+     "certified_n": 318,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.021086789372524256
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": false,
+      "head": true,
+      "alpha": 0.6666666666666666,
+      "threshold": 0.5041062640101431,
+      "acc": 0.9968652037617555,
+      "log_loss": 0.008686532806453422,
+      "ece": 0.007771191078404029
+     }
+    },
+    {
+     "id": "fashion-200-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 1.2320094231024916,
+     "acc": 0.735202492211838,
+     "log_loss": 0.7361128169168802,
+     "ece": 0.059496533391476314,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.03246105919003116,
+      "log_loss": 0.7400659157224433
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": false,
+      "head": true,
+      "alpha": 0.7596408775004838,
+      "threshold": null,
+      "acc": 0.7632398753894081,
+      "log_loss": 0.7227878247046127,
+      "ece": 0.06785148288863814
+     }
+    },
+    {
+     "id": "fashion-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.4488045942612611,
+     "acc": 0.7102803738317757,
+     "log_loss": 0.8443900192988706,
+     "ece": 0.06230168923424003,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": false,
+     "p3_bars": {
+      "acc": 0.03246105919003116,
+      "log_loss": 0.843884762490142
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": false,
+      "head": true,
+      "alpha": 0.42690395200514597,
+      "threshold": null,
+      "acc": 0.7165109034267912,
+      "log_loss": 0.8266066714723114,
+      "ece": 0.05116140218837273
+     }
+    },
+    {
+     "id": "eurosat-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.8568125501971697,
+     "acc": 0.85,
+     "log_loss": 0.4205690267150043,
+     "ece": 0.06083403868379782,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": false,
+     "p3_bars": {
+      "acc": 0.032500000000000015,
+      "log_loss": 0.4130947990125291
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.8658792247189336,
+      "threshold": null,
+      "acc": 0.878125,
+      "log_loss": 0.37757890849182596,
+      "ece": 0.03219103586707084
+     }
+    },
+    {
+     "id": "eurosat-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.2824236465290302,
+     "acc": 0.6,
+     "log_loss": 1.073146299733701,
+     "ece": 0.06483783470704169,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": false,
+     "p3_bars": {
+      "acc": 0.032500000000000015,
+      "log_loss": 1.0423830140599444
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.33008608458273647,
+      "threshold": null,
+      "acc": 0.61875,
+      "log_loss": 1.0068671235392412,
+      "ece": 0.08460003820429152
+     }
+    }
+   ]
+  },
+  "text": {
+   "ref": "bf16 v3 on the same card",
+   "bars": {
+    "H1": true,
+    "H2": true,
+    "H3": true,
+    "P1": true,
+    "P2": "10/10",
+    "P2_pass": true,
+    "P3": "10/10",
+    "P3_pass": true
+   },
+   "plain": {
+    "arxiv": {
+     "acc": 0.6166666666666667,
+     "log_loss": 1.3288453320344282,
+     "ece": 0.13328917988978112
+    },
+    "cfpb": {
+     "acc": 0.33666666666666667,
+     "log_loss": 3.3419024196168317,
+     "ece": 0.3033374005919717
+    },
+    "clinc150": {
+     "acc": 0.9366666666666666,
+     "log_loss": 0.28117360517183615,
+     "ece": 0.026612948435082127
+    },
+    "scicite": {
+     "acc": 0.7933333333333333,
+     "log_loss": 0.5790339065357364,
+     "ece": 0.10713937531751802
+    },
+    "snips": {
+     "acc": 0.9366666666666666,
+     "log_loss": 0.18128005571328695,
+     "ece": 0.03199280930304078
+    }
+   },
+   "runs": [
+    {
+     "id": "arxiv-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.7074968703790282,
+     "acc": 0.6366666666666667,
+     "log_loss": 1.213011614771659,
+     "ece": 0.10919108216186935,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.03333333333333331,
+      "log_loss": 0.03627580001294927
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.7415532926176007,
+      "threshold": null,
+      "acc": 0.6533333333333333,
+      "log_loss": 1.195854548497115,
+      "ece": 0.10694444310819179
+     }
+    },
+    {
+     "id": "arxiv-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.2881228930636496,
+     "acc": 0.6366666666666667,
+     "log_loss": 1.1406075224653878,
+     "ece": 0.07264011695176303,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.03333333333333331,
+      "log_loss": 0.03627580001294927
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.31739499024824414,
+      "threshold": null,
+      "acc": 0.6366666666666667,
+      "log_loss": 1.1290761177238509,
+      "ece": 0.0769680003627471
+     }
+    },
+    {
+     "id": "cfpb-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.9747750132467171,
+     "acc": 0.38333333333333336,
+     "log_loss": 2.2731893918649546,
+     "ece": 0.14046951088749957,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.023333333333333355,
+      "log_loss": 0.033430401672139835
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.9332059719254824,
+      "threshold": null,
+      "acc": 0.37333333333333335,
+      "log_loss": 2.2688694442122617,
+      "ece": 0.1512788017360684
+     }
+    },
+    {
+     "id": "cfpb-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.5723533260144991,
+     "acc": 0.37666666666666665,
+     "log_loss": 2.7720045102528594,
+     "ece": 0.2098058047828228,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.023333333333333355,
+      "log_loss": 0.033430401672139835
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.5009660833355729,
+      "threshold": null,
+      "acc": 0.38666666666666666,
+      "log_loss": 2.7420150105034273,
+      "ece": 0.225550190138147
+     }
+    },
+    {
+     "id": "clinc150-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 1.381703230855923,
+     "acc": 0.9466666666666667,
+     "log_loss": 0.20209849615320494,
+     "ece": 0.027076250875560808,
+     "certified_n": 292,
+     "certified_wrong": 9,
+     "h3_p": 0.9999984107789404,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.03000000000000001,
+      "log_loss": 0.022545898941864755
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 1.4705484971655984,
+      "threshold": 0.45676379899201625,
+      "acc": 0.9466666666666667,
+      "log_loss": 0.20371292773995303,
+      "ece": 0.029071437511273127
+     }
+    },
+    {
+     "id": "clinc150-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 0.94,
+     "log_loss": 0.27491293119817195,
+     "ece": 0.018999501244198993,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.03000000000000001,
+      "log_loss": 0.022545898941864755
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.41105676125752094,
+      "threshold": null,
+      "acc": 0.93,
+      "log_loss": 0.2884069714364828,
+      "ece": 0.0168153670080967
+     }
+    },
+    {
+     "id": "scicite-200-s0",
+     "gate": true,
+     "head": false,
+     "alpha": null,
+     "acc": 0.8033333333333333,
+     "log_loss": 0.4829165415220384,
+     "ece": 0.05930586711509032,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.018654427892547114
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": false,
+      "alpha": null,
+      "threshold": null,
+      "acc": 0.8033333333333333,
+      "log_loss": 0.4811438281088564,
+      "ece": 0.049482202209835846
+     }
+    },
+    {
+     "id": "scicite-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.4368798767635593,
+     "acc": 0.7966666666666666,
+     "log_loss": 0.5014334402592256,
+     "ece": 0.0702571592379177,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.018654427892547114
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.4539365189170111,
+      "threshold": null,
+      "acc": 0.8133333333333334,
+      "log_loss": 0.5025118561872404,
+      "ece": 0.07259625839485467
+     }
+    },
+    {
+     "id": "snips-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.9976125847891228,
+     "acc": 0.9733333333333334,
+     "log_loss": 0.08411568157652477,
+     "ece": 0.009238825339038817,
+     "certified_n": 300,
+     "certified_wrong": 8,
+     "h3_p": 0.9999998003297613,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.0158274471346661
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 1.0860332570478042,
+      "threshold": 0.432177445045406,
+      "acc": 0.9766666666666667,
+      "log_loss": 0.08430186178902867,
+      "ece": 0.014120630781219431
+     }
+    },
+    {
+     "id": "snips-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.6401539362351861,
+     "acc": 0.9566666666666667,
+     "log_loss": 0.11176895716273322,
+     "ece": 0.028065826161319217,
+     "certified_n": 300,
+     "certified_wrong": 13,
+     "h3_p": 0.999908394736854,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.0158274471346661
+     },
+     "p3prime": null,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.5802810930278275,
+      "threshold": 0.32101544696482376,
+      "acc": 0.9633333333333334,
+      "log_loss": 0.11477099695227959,
+      "ece": 0.017835893916925354
+     }
+    }
+   ]
+  }
+ },
+ "fp8v1": {
+  "server": "Decisio-12b-tuned-fp8-calibrated d77c2790 (FP8, vLLM)",
+  "images": {
+   "ref": null,
+   "bars": {
+    "H1": true,
+    "H2": true,
+    "H3": true,
+    "P2prime": true,
+    "P3prime": true
+   },
+   "plain": {
+    "pet": {
+     "acc": 1.0,
+     "log_loss": 0.050249446210325635,
+     "ece": 0.04811228505268682
+    },
+    "footwear": {
+     "acc": 0.9686520376175548,
+     "log_loss": 0.19998947769101802,
+     "ece": 0.12828461216798567
+    },
+    "fashion": {
+     "acc": 0.7040498442367601,
+     "log_loss": 0.9479773648920722,
+     "ece": 0.07061417957772863
+    },
+    "eurosat": {
+     "acc": 0.4625,
+     "log_loss": 1.4953602390254148,
+     "ece": 0.09054712493554351
+    }
+   },
+   "runs": [
+    {
+     "id": "pet-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 1.0,
+     "log_loss": 4.082953333056571e-05,
+     "ece": 4.08195967768199e-05,
+     "certified_n": 320,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "pet-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 1.0,
+     "log_loss": 0.0038848422828768082,
+     "ece": 0.0038653522572118515,
+     "certified_n": 314,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000087,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "footwear-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 0.9968652037617555,
+     "log_loss": 0.0035649105873759093,
+     "ece": 0.002161863048009701,
+     "certified_n": 318,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "footwear-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 1.0,
+     "log_loss": 0.008401073698057574,
+     "ece": 0.008176804411433342,
+     "certified_n": 319,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "fashion-200-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 1.1247152881645137,
+     "acc": 0.7570093457943925,
+     "log_loss": 0.7487283924731787,
+     "ece": 0.05200242531625643,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "fashion-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.31794459833548416,
+     "acc": 0.7040498442367601,
+     "log_loss": 0.8586553025618092,
+     "ece": 0.05374733575428305,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "eurosat-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.9209788035975358,
+     "acc": 0.853125,
+     "log_loss": 0.41845064240922936,
+     "ece": 0.04379458371726719,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "eurosat-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.3521258558293559,
+     "acc": 0.621875,
+     "log_loss": 1.0228446279202554,
+     "ece": 0.09558373159024768,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    }
+   ]
+  }
+ },
+ "fp8b": {
+  "server": "stock --base gemma-4-12b-fp8 (FP8, vLLM)",
+  "images": {
+   "ref": null,
+   "bars": {
+    "H1": true,
+    "H2": true,
+    "H3": true,
+    "P2prime": true,
+    "P3prime": true
+   },
+   "plain": {
+    "pet": {
+     "acc": 1.0,
+     "log_loss": 0.015985038880416684,
+     "ece": 0.015659661576819098
+    },
+    "footwear": {
+     "acc": 0.9592476489028213,
+     "log_loss": 0.12192721174398559,
+     "ece": 0.022659015140871284
+    },
+    "fashion": {
+     "acc": 0.6666666666666666,
+     "log_loss": 1.002566738944573,
+     "ece": 0.06988296866531124
+    },
+    "eurosat": {
+     "acc": 0.421875,
+     "log_loss": 1.6406240920020099,
+     "ece": 0.19528805601566804
+    }
+   },
+   "runs": [
+    {
+     "id": "pet-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 1.0,
+     "log_loss": 0.0005157407727537403,
+     "ece": 0.0004864550414491371,
+     "certified_n": 318,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "pet-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 1.0,
+     "log_loss": 0.0022809687246432915,
+     "ece": 0.0022645628519294414,
+     "certified_n": 315,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000087,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "footwear-200-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 0.9937304075235109,
+     "log_loss": 0.026613061346700887,
+     "ece": 0.005714855356732106,
+     "certified_n": 314,
+     "certified_wrong": 1,
+     "h3_p": 1.0000000000000044,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "footwear-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 0.9968652037617555,
+     "log_loss": 0.010831476209275782,
+     "ece": 0.009466225418192323,
+     "certified_n": 96,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000027,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "fashion-200-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.8948550528174638,
+     "acc": 0.7414330218068536,
+     "log_loss": 0.7899526232550906,
+     "ece": 0.06918315131005691,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "fashion-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.3114001817953556,
+     "acc": 0.6822429906542056,
+     "log_loss": 0.9150642625729117,
+     "ece": 0.04283922381423738,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "eurosat-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.8404953103132272,
+     "acc": 0.840625,
+     "log_loss": 0.4638943844321547,
+     "ece": 0.02008313358374883,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    },
+    {
+     "id": "eurosat-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.28925533869389486,
+     "acc": 0.56875,
+     "log_loss": 1.1476698105894063,
+     "ece": 0.0629592612333863,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": null,
+     "p3_bars": null,
+     "p3prime": true,
+     "ref": null
+    }
+   ]
+  }
+ },
+ "mlx8": {
+  "server": "Decisio-12b-tuned-v3-mlx8-calibrated 048f34ed (MLX 8-bit, Mac)",
+  "images": {
+   "ref": "MLX 6-bit, its earlier Mac server check",
+   "bars": {
+    "H1": true,
+    "H2": true,
+    "H3": true,
+    "P2prime": true,
+    "P3prime": true,
+    "P1": true,
+    "P2": true,
+    "P3": true
+   },
+   "plain": {
+    "pet": {
+     "acc": 1.0,
+     "log_loss": 0.014445316890419413,
+     "ece": 0.014249268328448708
+    },
+    "footwear": {
+     "acc": 0.9592476489028213,
+     "log_loss": 0.10774526609958604,
+     "ece": 0.03105364565719489
+    },
+    "fashion": {
+     "acc": 0.7009345794392523,
+     "log_loss": 0.8876620218135315,
+     "ece": 0.07921035877743092
+    },
+    "eurosat": {
+     "acc": 0.428125,
+     "log_loss": 1.7558413719362378,
+     "ece": 0.23881418949541738
+    }
+   },
+   "runs": [
+    {
+     "id": "pet-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 1.0,
+     "log_loss": 9.095491747873323e-05,
+     "ece": 9.079619466256794e-05,
+     "certified_n": 318,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.013129235365913249
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 2.0,
+      "threshold": 0.9959867770799647,
+      "acc": 1.0,
+      "log_loss": 6.666937036779192e-05,
+      "ece": 6.662635042287146e-05
+     }
+    },
+    {
+     "id": "pet-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 1.0,
+     "log_loss": 0.001784341865041178,
+     "ece": 0.001781388030284936,
+     "certified_n": 317,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02,
+      "log_loss": 0.015001001225918811
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.6666666666666666,
+      "threshold": 0.986835747161067,
+      "acc": 1.0,
+      "log_loss": 0.0019384352303733546,
+      "ece": 0.0019351031723185974
+     }
+    },
+    {
+     "id": "footwear-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 2.0,
+     "acc": 0.9937304075235109,
+     "log_loss": 0.007563798602651059,
+     "ece": 0.004985196127113264,
+     "certified_n": 319,
+     "certified_wrong": 2,
+     "h3_p": 0.9999999999999166,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02313479623824453,
+      "log_loss": 0.01986899429519788
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 2.0,
+      "threshold": 0.8384222008798717,
+      "acc": 0.9937304075235109,
+      "log_loss": 0.008579362533888366,
+      "ece": 0.005493580540787952
+     }
+    },
+    {
+     "id": "footwear-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.6666666666666666,
+     "acc": 1.0,
+     "log_loss": 0.008582712591180569,
+     "ece": 0.007821558753227854,
+     "certified_n": 319,
+     "certified_wrong": 0,
+     "h3_p": 1.0000000000000089,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02313479623824453,
+      "log_loss": 0.01822040229953229
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": false,
+      "head": true,
+      "alpha": 0.6666666666666666,
+      "threshold": 0.5484295934342698,
+      "acc": 1.0,
+      "log_loss": 0.006930770538222774,
+      "ece": 0.0065471377642523166
+     }
+    },
+    {
+     "id": "fashion-200-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.8093012586024929,
+     "acc": 0.7507788161993769,
+     "log_loss": 0.7285947948476188,
+     "ece": 0.07378554065475756,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02311526479750779,
+      "log_loss": 0.7407547114474152
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": false,
+      "head": true,
+      "alpha": 1.3671111370454803,
+      "threshold": null,
+      "acc": 0.7507788161993769,
+      "log_loss": 0.7065753439164387,
+      "ece": 0.034498630483825364
+     }
+    },
+    {
+     "id": "fashion-100-s0",
+     "gate": false,
+     "head": true,
+     "alpha": 0.40801458346805697,
+     "acc": 0.7133956386292835,
+     "log_loss": 0.8289579790766177,
+     "ece": 0.06139638451726973,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.02311526479750779,
+      "log_loss": 0.8510938708539474
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": false,
+      "head": true,
+      "alpha": 0.3316407144795536,
+      "threshold": null,
+      "acc": 0.7102803738317757,
+      "log_loss": 0.8169145033229709,
+      "ece": 0.04921715202378652
+     }
+    },
+    {
+     "id": "eurosat-200-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 1.0615889085972483,
+     "acc": 0.875,
+     "log_loss": 0.3663257543254689,
+     "ece": 0.053123496758250885,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.051250000000000004,
+      "log_loss": 0.4401410124439658
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.8854146477365337,
+      "threshold": null,
+      "acc": 0.88125,
+      "log_loss": 0.3880934963208949,
+      "ece": 0.03133175848776185
+     }
+    },
+    {
+     "id": "eurosat-100-s0",
+     "gate": true,
+     "head": true,
+     "alpha": 0.33512858217383845,
+     "acc": 0.6125,
+     "log_loss": 1.003789672847623,
+     "ece": 0.06802591562725635,
+     "certified_n": 0,
+     "certified_wrong": 0,
+     "h3_p": 1.0,
+     "p3": true,
+     "p3_bars": {
+      "acc": 0.051250000000000004,
+      "log_loss": 1.068724247374382
+     },
+     "p3prime": true,
+     "ref": {
+      "gate": true,
+      "head": true,
+      "alpha": 0.34293418236646156,
+      "threshold": null,
+      "acc": 0.63125,
+      "log_loss": 1.0166767312513112,
+      "ece": 0.06960408524571778
+     }
+    }
+   ]
+  }
+ }
+}

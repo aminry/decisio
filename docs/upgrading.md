@@ -8,11 +8,22 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## Unreleased: the residual head on every Gemma 4 12B, and `--residual-head on`
+
+- The residual head now serves on FP8 Gemma 4 12B (`--base gemma-4-12b-fp8` and every repository that declares it) for text and image tasks, as on bf16 (`docs/tasks.md`, "Which 12B models get it").
+- On a Mac (`--backend mlx`) a Gemma 4 12B server now reads the text state mean itself, so text tasks get the head there too, with no setting; before, only image tasks did.
+- New flag `--residual-head on|off` (default `off`).
+  `on` adds the two layer-36 keys the head reads to the engine setting in effect: the default one, or your `--engine`, whose other keys are kept.
+  Starting with `--engine '{"additional_config": {...}}'` alone, as these notes said before, replaced the default engine setting and so dropped its `compilation_config` (`max_cudagraph_capture_size` 4096); use the flag instead, or repeat that key in your `--engine`.
+  The flag is refused on a base the head is not measured on; the raw `--engine` keys keep working.
+- Tasks registered on a server that could not read the head (FP8, or text on a Mac) serve as before, with no head, until they are registered again.
+- The flag changes only the engine setting a server starts with: a server started with `--residual-head on` serves what one started with the default engine setting plus the two keys serves.
+
 ## Unreleased: the residual head on image tasks
 
 - On Gemma 4 12B with `--images on`, an image task registered from more than 50 labelled examples can now get a residual head, as a text task can: for choice questions of 3 or more options and, on images only, yes/no questions (`docs/tasks.md`, "On image tasks").
   Cross-validation keeps it only where it helps, and its record (`head_v2`) says why when it does not.
-- On vLLM it needs the same engine setting as the text head: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`; on a Mac it needs nothing.
+- On vLLM it needs the same setting as the text head, now `--residual-head on`; on a Mac it needs nothing.
 - Image tasks registered before serve exactly as they did, with no head, until they are registered again.
 - Text tasks are unchanged: a text yes/no task still gets no residual head.
 - Two counters are added: `decisio_teach_residual_head_answers_total` and `decisio_teach_residual_head_registrations_total` (`docs/monitoring.md`).
@@ -105,6 +116,7 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
   It is a linear correction fitted at registration on the mean of layer 36's states over the request's state tokens, on top of what the task served before (its calibration, or the temperature alone), kept only when cross-validation on your examples prefers it.
   It is off at 50 labelled examples or fewer, counts for part of its fitted weight from 51 and fully from 200, and a task it is off for is served exactly as before, bit for bit.
 - **It needs the engine to read layer 36's state mean**, which is off by default: start the server with `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`.
+  Since the release after 0.68.0, `--residual-head on` does this without replacing the default engine setting.
   On a server without it, tasks register and serve as before, and each task's new `head_v2` record says why it has no head.
 - Where the intent head serves a task (10 or more options, at least 2 examples of each, its cross-validation passing), the task is served exactly as before.
 - **Tasks whose options are positional letters or numbers keep the base answer** (every option key a single letter or digit, and no description beyond it): the options are in the question's text and a head would learn only which slot to trust.

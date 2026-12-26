@@ -5521,8 +5521,7 @@ class SystemOne:
         if residual_head.LAYER not in getattr(self.hidden_engine, "state_mean_layers", ()):
             return (
                 f"this server's engine does not read layer {residual_head.LAYER}'s state mean: start it with "
-                f'--engine \'{{"additional_config": {{"decisio_tap_layers": [{residual_head.LAYER}], '
-                f'"decisio_tap_state_mean_layers": [{residual_head.LAYER}]}}}}\''
+                "--residual-head on"
             )
         return None
 
@@ -5604,8 +5603,7 @@ class SystemOne:
         if self.image_state_reader() is None:
             return (
                 f"this server's engine does not read layer {residual_head.LAYER}'s state mean: on vLLM start it with "
-                f'--engine \'{{"additional_config": {{"decisio_tap_layers": [{residual_head.LAYER}], '
-                f'"decisio_tap_state_mean_layers": [{residual_head.LAYER}]}}}}\''
+                "--residual-head on"
             )
         return None
 
