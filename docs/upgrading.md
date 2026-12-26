@@ -8,6 +8,18 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 
 **After any upgrade, certify certified tasks again.** A certificate covers one task on one serving setup, and the setup it is checked against includes the decisio version, the engine and its version, the card and the checkpoint (`docs/tasks.md`, "Certified answers"): after an upgrade the old certificate is suspended (`serving_stack_changed`) until `POST /v1/tasks/{id}/certify` makes it again.
 
+## Unreleased: abstention thresholds on requests with images
+
+- On a server whose base reads images itself (`--images on`), `POST /v1/abstention/tasks` now takes examples with images and registers a task for requests with images, with a declared or an appended abstain option (`docs/tasks.md`, "Abstention on image requests").
+  Before, such examples were refused unless the server also ran `--image-model`.
+- **A text abstention task no longer decides a request with images** on an `--images on` server.
+  Before, it did whenever the request asked its question, with a threshold fitted on text, although the docs said no threshold applied there.
+  A request with images that relied on it is now answered without a threshold: register an abstention task on image examples for it.
+- An image abstention task is accepted only when its leave-one-out gain also passes a one-sided exact sign test at 0.01; its record carries `"route": "image"` and the test's counts.
+  Text abstention tasks keep their rule, and text records and answers are unchanged.
+- A server whose images are read by `--image-model` is unchanged.
+- Two counters are added: `decisio_abstention_answers_total` (route, abstained) and `decisio_abstention_registrations_total` (route, applied) (`docs/monitoring.md`).
+
 ## Unreleased: the residual head on every Gemma 4 12B, and `--residual-head on`
 
 - The residual head now serves on FP8 Gemma 4 12B (`--base gemma-4-12b-fp8` and every repository that declares it) for text and image tasks, as on bf16 (`docs/tasks.md`, "Which 12B models get it").
