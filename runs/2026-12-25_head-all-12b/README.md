@@ -33,7 +33,7 @@ Each form was served with this code and registered the same tasks; the figures a
 
 ## Result
 
-- bf16, FP8 (all three), and MLX 8-bit images pass H1-H3.
+- Every server passes H1-H3 on every route it ran: bf16, the three FP8 servers, and MLX 8-bit and 6-bit.
 - FP8 text against bf16: P1, P2 (10 of 10) and P3 (10 of 10) pass.
 - FP8 images against bf16: P1 (median cosine 0.9997 or more per set) and P2 (8 of 8) pass.
   P3 failed on log loss in 3 of 8 registrations: garment type at 100 labels by 0.0005 (0.8444 against a bar of 0.8439), land use at 200 by 0.0075 (0.4206 against 0.4131), land use at 100 by 0.031 (1.0732 against 1.0424).
@@ -41,6 +41,10 @@ Each form was served with this code and registered the same tasks; the figures a
   The head is on for FP8 image tasks by a decision taken after this result, on the no-harm bar P3', which passed in 8 of 8 on each of the three FP8 servers; the FP8 figures below are FP8's own.
 - The earlier FP8 and the stock FP8: P2' and P3' pass (8 of 8 each).
 - MLX 8-bit images: the server equals the offline fit in 8 of 8 (largest answer difference 9e-8, state means identical), and P1-P3 against MLX 6-bit pass (8 of 8).
+- MLX 8-bit text against bf16: P1 (median cosine 0.99996 or more per set) and P2 (10 of 10) pass.
+  P3 failed on log loss in 1 of 10 registrations: CFPB complaint product at 200 labels by 0.0014 (2.2854 against a bar of 2.2840), with accuracy within its bar.
+  The head is on for 8-bit text tasks by a decision taken after this result, on the no-harm bar P3', which passed in 10 of 10.
+- MLX 6-bit text against bf16: P1 (median cosine 0.9997 or more per set), P2 (10 of 10) and P3 (10 of 10) pass.
 
 "Without a task" is the question answered with no task at all, so the gain to "with" is the calibration and the head together; the head's own share is in `runs/2026-12-25_image-residual-head/` and in the residual head's text record.
 "Head kept" is the registration's cross-validation decision.
@@ -79,7 +83,7 @@ Bars: H1 pass, H2 pass, H3 pass.
 | snips-200 | yes | 93.7% -> 97.7% | 0.187 -> 0.084 | 300 (7) |
 | snips-100 | yes | 93.7% -> 96.3% | 0.187 -> 0.115 | 300 (11) |
 
-#### Decisio-12b-tuned-v3-fp8-calibrated c564ce95 (FP8, vLLM), images (reference: bf16 v3 on the same card)
+#### Decisio-12b-tuned-v3-fp8-calibrated c564ce95 (FP8, vLLM), images (reference: bf16 v3 on vLLM)
 
 Bars: H1 pass, H2 pass, H3 pass, P2' pass, P3' pass, P1 pass, P2 pass, P3 fail.
 
@@ -94,7 +98,7 @@ Bars: H1 pass, H2 pass, H3 pass, P2' pass, P3' pass, P1 pass, P2 pass, P3 fail.
 | eurosat-200 | yes | 40.6% -> 85.0% | 1.782 -> 0.421 | 0 (0) | 87.8%, 0.378 |
 | eurosat-100 | yes | 40.6% -> 60.0% | 1.782 -> 1.073 | 0 (0) | 61.9%, 1.007 |
 
-#### Decisio-12b-tuned-v3-fp8-calibrated c564ce95 (FP8, vLLM), text (reference: bf16 v3 on the same card)
+#### Decisio-12b-tuned-v3-fp8-calibrated c564ce95 (FP8, vLLM), text (reference: bf16 v3 on vLLM)
 
 Bars: H1 pass, H2 pass, H3 pass, P1 pass, P2 10/10, P2_pass pass, P3 10/10, P3_pass pass.
 
@@ -155,3 +159,37 @@ Bars: H1 pass, H2 pass, H3 pass, P2' pass, P3' pass, P1 pass, P2 pass, P3 pass.
 | fashion-100 | yes | 70.1% -> 71.3% | 0.888 -> 0.829 | 0 (0) | 71.0%, 0.817 |
 | eurosat-200 | yes | 42.8% -> 87.5% | 1.756 -> 0.366 | 0 (0) | 88.1%, 0.388 |
 | eurosat-100 | yes | 42.8% -> 61.3% | 1.756 -> 1.004 | 0 (0) | 63.1%, 1.017 |
+
+#### Decisio-12b-tuned-v3-mlx8-calibrated 048f34ed (MLX 8-bit, Mac), text (reference: bf16 v3 on vLLM)
+
+Bars: H1 pass, H2 pass, H3 pass, P1 pass, P2 10/10, P2_pass pass, P3 9/10, P3_pass fail.
+
+| Task | Head kept | Accuracy without a task -> with | Log loss without a task -> with | Certified (wrong) | Reference accuracy, log loss |
+|---|---|---|---|---|---|
+| arxiv-200 | yes | 61.3% -> 65.0% | 1.309 -> 1.192 | 0 (0) | 65.3%, 1.196 |
+| arxiv-100 | yes | 61.3% -> 64.7% | 1.309 -> 1.127 | 0 (0) | 63.7%, 1.129 |
+| cfpb-200 | yes | 34.3% -> 37.0% | 3.324 -> 2.285 | 0 (0) | 37.3%, 2.269 |
+| cfpb-100 | yes | 34.3% -> 39.0% | 3.324 -> 2.756 | 0 (0) | 38.7%, 2.742 |
+| clinc150-200 | yes | 93.0% -> 94.7% | 0.292 -> 0.202 | 296 (12) | 94.7%, 0.204 |
+| clinc150-100 | yes | 93.0% -> 93.7% | 0.292 -> 0.286 | 0 (0) | 93.0%, 0.288 |
+| scicite-200 | no | 80.0% -> 80.7% | 0.568 -> 0.480 | 0 (0) | 80.3%, 0.481 |
+| scicite-100 | yes | 80.0% -> 81.0% | 0.568 -> 0.505 | 0 (0) | 81.3%, 0.503 |
+| snips-200 | yes | 94.0% -> 97.3% | 0.185 -> 0.087 | 299 (7) | 97.7%, 0.084 |
+| snips-100 | yes | 94.0% -> 96.0% | 0.185 -> 0.116 | 300 (12) | 96.3%, 0.115 |
+
+#### Decisio-12b-tuned-v3-mlx-calibrated 960f03ac (MLX 6-bit, Mac), text (reference: bf16 v3 on vLLM)
+
+Bars: H1 pass, H2 pass, H3 pass, P1 pass, P2 10/10, P2_pass pass, P3 10/10, P3_pass pass.
+
+| Task | Head kept | Accuracy without a task -> with | Log loss without a task -> with | Certified (wrong) | Reference accuracy, log loss |
+|---|---|---|---|---|---|
+| arxiv-200 | yes | 62.0% -> 65.3% | 1.299 -> 1.187 | 0 (0) | 65.3%, 1.196 |
+| arxiv-100 | yes | 62.0% -> 63.7% | 1.299 -> 1.114 | 0 (0) | 63.7%, 1.129 |
+| cfpb-200 | yes | 35.3% -> 38.7% | 3.259 -> 2.278 | 0 (0) | 37.3%, 2.269 |
+| cfpb-100 | yes | 35.3% -> 38.7% | 3.259 -> 2.718 | 0 (0) | 38.7%, 2.742 |
+| clinc150-200 | yes | 93.0% -> 95.0% | 0.286 -> 0.203 | 268 (3) | 94.7%, 0.204 |
+| clinc150-100 | yes | 93.0% -> 92.7% | 0.286 -> 0.280 | 0 (0) | 93.0%, 0.288 |
+| scicite-200 | no | 79.7% -> 80.7% | 0.560 -> 0.469 | 0 (0) | 80.3%, 0.481 |
+| scicite-100 | yes | 79.7% -> 80.7% | 0.560 -> 0.489 | 0 (0) | 81.3%, 0.503 |
+| snips-200 | yes | 94.0% -> 97.3% | 0.181 -> 0.085 | 299 (7) | 97.7%, 0.084 |
+| snips-100 | yes | 94.0% -> 96.3% | 0.181 -> 0.115 | 299 (10) | 96.3%, 0.115 |

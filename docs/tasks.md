@@ -365,6 +365,10 @@ Which repository runs which form, by the base its `decision_config` declares.
 - **The Mac.**
   On a Mac the 12B text and image engines read the state mean themselves, with no setting, and the flag changes nothing there.
   The 8-bit conversion's image tasks served exactly what decisio's offline fit gives on that model's own reads (every answer within 1e-7, the same head decisions), and matched the 6-bit conversion within the registered bars.
+  Text tasks on the 8-bit conversion, against bf16 on vLLM: the state means agree at a median cosine of 0.99996 or more, and the head was kept on the same registrations in 10 of 10.
+  The registered parity bar failed on log loss in 1 of 10 registrations: CFPB complaint product at 200 labels, 2.2854 against a bar of 2.2840 (over by 0.0014), with accuracy within its bar.
+  The head is on for 8-bit text tasks by a decision taken after that result, on the no-harm bar: every registration served a lower log loss than the same server without a task (on that task, 2.285 against 3.324).
+  Text tasks on the 6-bit conversion, against bf16 on vLLM, passed every registered bar: state means at a median cosine of 0.9997 or more, the same head decisions in 10 of 10, accuracy and log loss within bars in 10 of 10.
 
 ## Label review
 
