@@ -5395,9 +5395,31 @@ class SystemOne:
                 p = self.with_readout_task(req.state, q, eq, p)
             return q, p, keys.index(option["key"]), keys, p, keys
         eq2, keys2 = with_abstain(eq, keys, option["append"])
-        probs, _ = run([eq, eq2])
-        T = 1.0 if images else self.temperature
-        return (q, apply_temperature(probs[1], T), len(keys2) - 1, keys2, apply_temperature(probs[0], T), keys)
+        if images:  # the --image-model route, unchanged
+            probs, _ = run([eq, eq2])
+            return (
+                q,
+                np.asarray(probs[1], dtype=np.float64),
+                len(keys2) - 1,
+                keys2,
+                np.asarray(probs[0], dtype=np.float64),
+                keys,
+            )
+        # each read alone, as served: the question with the option in words at the question's temperature (a request
+        # whose threshold applies), and the question as it is served without the option, the plain behaviour the
+        # threshold must beat (a yes/no question in the server's rendering, then its text task or its temperature)
+        probs, _ = run([eq2])
+        p = np.asarray(probs[0], dtype=np.float64)
+        p = apply_temperature(p, self.temperature_of(q.type, None, len(p)))
+        return q, p, len(keys2) - 1, keys2, self.served_plain(req.state, q, run), keys
+
+    def served_plain(self, state, q, run) -> np.ndarray:
+        """A text question as a request without an abstention threshold is served (order 1, no context), in the
+        question's key order with yes/no as (yes, no): what an appended abstain option's threshold is compared with."""
+        eq, _, swapped = self.engine_question(q, words=bool(self.abstain_option))
+        probs, _ = run([eq])
+        p = np.asarray(probs[0], dtype=np.float64)
+        return self.with_readout_task(state, q, eq, p[::-1].copy() if swapped else p)
 
     def score_image_example(self, inp, q, option: dict):
         """`score_example` for an example with images on a server whose own engine reads them: the question read alone
