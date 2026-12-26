@@ -879,6 +879,13 @@ def option_keys(q) -> str:
     return hashlib.sha256(json.dumps(spec, ensure_ascii=False).encode()).hexdigest()
 
 
+def abstention_route(t: dict) -> str:
+    """The route an abstention task applies on: `image` for one fitted on image examples read by the server's own
+    engine (requests with images on an `--images on` base), else `text` (every record written before the field, and
+    a task of the `--image-model` engine, which applies where it always did)."""
+    return t.get("route") or "text"
+
+
 def _serial(method):
     """A method whose engine reads take the serial path on a batched server (decisio.serve.combine.serial_reads): a
     certified task's answers and a task's registration and certification reads stay a function of the request alone,
@@ -1892,13 +1899,14 @@ class SystemOne:
         asked = [self.engine_question(q, words=words) for q in wire]
         mapped = [(eq, keys) for eq, keys, _ in asked]
         swapped = [sw for _, _, sw in asked]
-        # per-task abstention: (abstain index, config, appended?) per question, or None
-        plans = [self.abstention_plan(q, keys, imajev_ext) for q, (_, keys) in zip(wire, mapped)]
+        # per-task abstention: (abstain index, config, appended?) per question, or None; a request with images read by
+        # this server's own engine finds the image abstention tasks only, any other request the others
+        plans = [self.abstention_plan(q, keys, imajev_ext, task_route) for q, (_, keys) in zip(wire, mapped)]
         for i, pl in enumerate(plans):  # an abstention task asks its yes/no question in words
             if pl and swapped[i]:
                 eq, keys, _ = self.engine_question(wire[i], words=True)
                 mapped[i], swapped[i] = (eq, keys), False
-                plans[i] = self.abstention_plan(wire[i], keys, imajev_ext)
+                plans[i] = self.abstention_plan(wire[i], keys, imajev_ext, task_route)
         for i, pl in enumerate(plans):
             if pl and pl[2]:
                 mapped[i] = with_abstain(*mapped[i], pl[3])
@@ -1944,10 +1952,11 @@ class SystemOne:
                 )
         # per-task calibration and head: the registered task of each text-route question (None when there is none). A
         # question answered through an abstention task (a declared abstain option) gets only a task without a context:
-        # its threshold was fitted on the state read alone, so it is never read with a context (docs/tasks.md)
+        # its threshold was fitted on the state read alone, so it is never read with a context (docs/tasks.md); an image
+        # question's threshold is fitted after its image task, as a text one after its task
         rts = [
             None
-            if no_tasks or (plans[i] and plans[i][2]) or abstain or (with_images and plans[i])
+            if no_tasks or (plans[i] and plans[i][2]) or abstain
             else self.image_readout_task(q, selected)
             if with_images
             else self.abstention_readout_task(q, selected, imajev_ext)
@@ -2101,6 +2110,7 @@ class SystemOne:
         answers, log = {}, []
         observing = getattr(self, "observe_requests", False)
         abstained_count = 0
+        abstained_by_task = 0  # of those, the questions answered through an abstention task
         calibrated_count = 0
         head_v2_count = 0  # questions answered with a residual head (decisio_teach_residual_head_answers_total)
         for i, (name, q, (eq, keys)) in enumerate(zip(names, wire, mapped)):
@@ -2224,10 +2234,12 @@ class SystemOne:
             if plans[i]:
                 answers[name] = self.abstention_answer(q, keys, p, plans[i], imajev_ext)
                 if observing:
-                    abstained_count += int(
+                    did = int(
                         answers[name]["abstained"] if "abstained" in answers[name]
                         else answers[name].get("choice") == keys[plans[i][0]]
                     )
+                    abstained_count += did
+                    abstained_by_task += did
                 continue
             if abstain:
                 answers[name] = abstain_answer(q, keys, p)
@@ -2432,6 +2444,13 @@ class SystemOne:
                             "route": task_route,
                             "calibration": teach_outcomes(rts),
                             "residual_head": head_v2_count,
+                        },
+                        # the questions answered through an abstention task, and how many abstained, by route
+                        # (decisio_abstention_answers_total)
+                        "abstention": {
+                            "route": task_route,
+                            "answered": sum(bool(p) for p in plans),
+                            "abstained": abstained_by_task,
                         },
                     }
                     if observing
@@ -5258,30 +5277,33 @@ class SystemOne:
 
     # ---- per-task abstention -------------------------------------------------------------------------------------
 
-    def task_for(self, q, imajev_ext: bool) -> dict | None:
+    def task_for(self, q, imajev_ext: bool, route: str = "text") -> dict | None:
+        """The abstention task question q finds, on the route of its request (`image`: a request with images read by
+        this server's own engine, whose tasks were fitted on image examples; `text`: any other request): the exact
+        option set or the imajev extension first, then the key set."""
         if not self.abstention or not self.tasks:
             return None
         fp = option_set(q, self.described(q)) if q.type == "choice" else None
         kp = option_keys(q) if q.type == "choice" else None
         for t in self.tasks.values():  # the exact option set first, then the imajev extension
-            if not self.abstention_applies(t):
+            if not self.abstention_applies(t) or abstention_route(t) != route:
                 continue
             m = t["match"]
             if (m.get("option_set") and m["option_set"] == fp) or (m.get("imajev_extension") and imajev_ext):
                 return t
         for t in self.tasks.values():  # then the key set alone: the most general match, so the last
-            if not self.abstention_applies(t):
+            if not self.abstention_applies(t) or abstention_route(t) != route:
                 continue
             if kp is not None and t["match"].get("option_keys") == kp:
                 return t
         return None
 
-    def abstention_plan(self, q, keys: list[str], imajev_ext: bool):
+    def abstention_plan(self, q, keys: list[str], imajev_ext: bool, route: str = "text"):
         """(abstain index, config, appended, append text) for a question whose task has an abstain option, else None.
         A declared option is the customer's own key; an appended one is served only with imajev's extension (a plain
         TypeSafe answer has no key for it) and only when the task's threshold was accepted (otherwise the question is
         served exactly as without the feature)."""
-        t = self.task_for(q, imajev_ext)
+        t = self.task_for(q, imajev_ext, route)
         if t is None:
             return None
         opt, cfg = t["option"], t.get("config") or {}
@@ -5317,6 +5339,8 @@ class SystemOne:
         if len(req.questions) != 1:
             raise ValueError("an abstention example carries exactly one question")
         ((name, q),) = req.questions.items()
+        if isinstance(images, ImageInput):  # this server's own engine reads the images (`--images on`)
+            return self.score_image_example(images, q, option)
         if images and self.image_engine is None:
             raise ValueError("an abstention example with images needs the --image-model engine")
         ctx = [] if images else self.context_tasks_of(q)
@@ -5346,6 +5370,34 @@ class SystemOne:
         T = 1.0 if images else self.temperature
         return (q, apply_temperature(probs[1], T), len(keys2) - 1, keys2, apply_temperature(probs[0], T), keys)
 
+    def score_image_example(self, inp, q, option: dict):
+        """`score_example` for an example with images on a server whose own engine reads them: the question read alone
+        with the state's images, as a request with images reads it. A declared option: what the question is served
+        with before its threshold (its image task's calibration and residual head where an image task asks it, else
+        the image temperature). An appended option: the question with and without it, each read alone, at the image
+        temperature (no image task applies to a question with an appended option)."""
+        if option.get("key") is not None:
+            eq, keys, _ = self.engine_question(q, words=True)
+            if q.type != "choice" or option["key"] not in keys:
+                raise ValueError(f"the declared abstain option {option['key']!r} is not one of the question's options")
+            t = self.image_readout_task(q)
+            if t is not None:
+                p = self.image_rows(t, [(inp, q)], commit=False)[0]
+            else:
+                p = self.image_plain(inp, q)
+                p = apply_temperature(p, self.image_temperature_of(q.type, None, len(p)))
+            return q, p, keys.index(option["key"]), keys, p, keys
+        eq, keys, _ = self.engine_question(q, words=True)
+        eq2, keys2 = with_abstain(eq, keys, option["append"])
+        out = []
+        for e in (eq2, eq):
+            probs, info = self.engine.answer(inp.state, [e], None, images=list(inp.images), tag=inp.tag)
+            self.collect_read(info)
+            p = np.asarray(probs[0], dtype=np.float64)
+            require_finite(p, "an image example's probability")
+            out.append(apply_temperature(p, self.image_temperature_of(q.type, None, len(p))))
+        return q, out[0], len(keys2) - 1, keys2, out[1], keys
+
     @_in_layout
     @_serial
     def register_task(self, task_id: str, option: dict, match: str, examples: list[tuple]) -> dict:
@@ -5360,6 +5412,12 @@ class SystemOne:
             raise ValueError("match: 'option_set', 'option_keys' or 'imajev_extension'")
         if option.get("append") and match != "imajev_extension" and not all(e[2] for e in examples):
             raise ValueError("an appended abstain option is answered only through imajev's extension")
+        own = [isinstance(e[1], ImageInput) for e in examples]
+        if any(own) and not all(own):
+            raise ValueError(
+                "an abstention task is text or image: examples with images (read by this server's own engine) and "
+                "examples without are not registered together"
+            )
         p_abs, unans, ok, plain_right, plain_false, fps, kps = [], [], [], [], [], set(), set()
         for req, images, ext, gold, tag in examples:
             q, p, idx, keys, p0, keys0 = self.score_example(req, images, option, ext, tag)
@@ -5400,6 +5458,9 @@ class SystemOne:
             "model": self.name,
             # the layout it was fitted under, written only when it is not plain, so plain records are what they were
             **({"layout": self.request_layout} if self.request_layout != "plain" else {}),
+            # fitted on image examples read by this server's own engine: applied to requests with images only; written
+            # only then, so the other records are what they were
+            **({"route": IMAGE_ROUTE} if own and all(own) else {}),
         }
         self.save_abstention(task)
         self.tasks[task_id] = task
@@ -6092,6 +6153,20 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
         for n, ex in enumerate(body["examples"]):
             payload = dict(ex.get("request") or {})
             refuse_adapter(payload, f"example {n}")
+            if systemone.reads_images_itself() and carries_images(payload):
+                # this server's own engine reads the images (`--images on`): the example is bound and read as a served
+                # request with images is (an image task's examples are), and fits an image abstention task
+                if layout is not None:
+                    raise HTTPException(
+                        422,
+                        f"example {n}: an image example is read by the image route, which has no layout: register the "
+                        'task without "layout"',
+                    )
+                ext = "images" in payload
+                inp, q = image_example(dict(payload), f"example {n}")
+                req = SystemOneRequest.model_validate({"state": inp.state, "questions": {"q": q}})
+                examples.append((req, inp, ext, ex.get("answer"), None))
+                continue
             example_layout(payload, f"example {n}", layout or systemone.layout)
             ext = "images" in payload
             imgs = payload.pop("images", None) or []
@@ -6148,6 +6223,12 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
         except Exception as e:
             raise_client_error(e)
             raise
+        request.scope["decisio_observation"] = {
+            "abstention_registration": {
+                "route": abstention_route(task),
+                "applied": bool((task.get("config") or {}).get("applied")),
+            }
+        }
         return with_version(dict(task), "abstention", task["id"])
 
     register.__annotations__["request"] = Request
@@ -6310,6 +6391,15 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
         return (
             "images" in payload
             or "assets" in payload
+            or (payload.get("state") is not None and bool(extract_state_images(payload["state"])[1]))
+        )
+
+    def carries_images(payload) -> bool:
+        """The request carries at least one picture (`"images": []`, imajev's extension on a text request, carries
+        none)."""
+        return (
+            bool(payload.get("images"))
+            or bool(payload.get("assets"))
             or (payload.get("state") is not None and bool(extract_state_images(payload["state"])[1]))
         )
 

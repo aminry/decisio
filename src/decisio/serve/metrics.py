@@ -158,6 +158,10 @@ class Monitoring:
         # head was kept ("true") or not ("false"), by route
         self.teach_head = self.counter("teach_residual_head_answers", ["route"])
         self.teach_head_registrations = self.counter("teach_residual_head_registrations", ["route", "applied"])
+        # questions answered through an abstention task, by route and by whether they abstained ("true", "false"), and
+        # abstention task registrations by route and by whether the threshold was kept
+        self.abstention_answers = self.counter("abstention_answers", ["route", "abstained"])
+        self.abstention_registrations = self.counter("abstention_registrations", ["route", "applied"])
         self.certificates = self.counter("certificate_answers", ["certified", "reason"])
         self.adapters = self.counter("adapter_answers", ["adapter"])
         self.tokens = self.counter("prompt_tokens")
@@ -365,6 +369,16 @@ class Monitoring:
                 self.teach_registrations.labels(reg["route"], reg["calibration"]).inc()
                 if "residual_head" in reg:
                     self.teach_head_registrations.labels(reg["route"], str(bool(reg["residual_head"])).lower()).inc()
+            ab = data.get("abstention") or {}
+            if ab.get("route") in ROUTES and ab.get("answered"):
+                did = int(ab.get("abstained") or 0)
+                if did:
+                    self.abstention_answers.labels(ab["route"], "true").inc(did)
+                if ab["answered"] - did:
+                    self.abstention_answers.labels(ab["route"], "false").inc(ab["answered"] - did)
+            areg = data.get("abstention_registration") or {}
+            if status < 400 and areg.get("route") in ROUTES:
+                self.abstention_registrations.labels(areg["route"], str(bool(areg.get("applied"))).lower()).inc()
             for reason, count in data.get("certificates", {}).items():
                 self.certificates.labels(str(reason == "certified").lower(), reason).inc(count)
             if data.get("adapter"):
@@ -420,6 +434,17 @@ def answer_metadata(timing, out, kinds, image_count, image_load_seconds):
                 }
             }
             if isinstance(timing.get("teach"), dict) and timing["teach"].get("calibration")
+            else {}
+        ),
+        **(
+            {
+                "abstention": {
+                    "route": timing["abstention"]["route"],
+                    "answered": int(timing["abstention"]["answered"]),
+                    "abstained": int(timing["abstention"].get("abstained") or 0),
+                }
+            }
+            if isinstance(timing.get("abstention"), dict) and timing["abstention"].get("answered")
             else {}
         ),
         "certificates": dict(certificates),
