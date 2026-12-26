@@ -147,8 +147,8 @@ class ScoreQuestion(BaseModel):
 class BoxQuestion(BaseModel):
     """Where one target is in an image. No criteria; extra fields are ignored like the other question types.
 
-    Served on the `--images on` route of the bases `decisio.families.BOX_BASES` names; a request with a Box and no image
-    is refused.
+    Served on the `--images on` route of a Gemma 4 base, Qwen3.5-4B or Qwen3.8-27B (`decisio.families.BOX_BASES`);
+    refused with 422 on Qwen3.5-9B, and a request with a Box and no image is refused.
     """
 
     type: Literal["box"]
