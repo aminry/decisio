@@ -5403,29 +5403,34 @@ class SystemOne:
         """`score_example` for an example with images on a server whose own engine reads them: the question read alone
         with the state's images, as a request with images reads it. A declared option: what the question is served
         with before its threshold (its image task's calibration and residual head where an image task asks it, else
-        the image temperature). An appended option: the question with and without it, each read alone, at the image
-        temperature (no image task applies to a question with an appended option)."""
-        if option.get("key") is not None:
-            eq, keys, _ = self.engine_question(q, words=True)
-            if q.type != "choice" or option["key"] not in keys:
-                raise ValueError(f"the declared abstain option {option['key']!r} is not one of the question's options")
-            t = self.image_readout_task(q)
-            if t is not None:
-                p = self.image_rows(t, [(inp, q)], commit=False)[0]
-            else:
-                p = self.image_plain(inp, q)
-                p = apply_temperature(p, self.image_temperature_of(q.type, None, len(p)))
-            return q, p, keys.index(option["key"]), keys, p, keys
+        the image temperature). An appended option: the question with it, read alone in words at the image temperature
+        (as a request is served when the threshold applies), and the question as it is served without the option (the
+        plain behaviour the threshold must beat), as for a declared option."""
         eq, keys, _ = self.engine_question(q, words=True)
+        declared = option.get("key") is not None
+        if declared and (q.type != "choice" or option["key"] not in keys):
+            raise ValueError(f"the declared abstain option {option['key']!r} is not one of the question's options")
+        t = self.image_readout_task(q)
+        if t is not None:
+            plain = self.image_rows(t, [(inp, q)], commit=False)[0]
+        else:
+            plain = self.image_plain(inp, q)
+            plain = apply_temperature(plain, self.image_temperature_of(q.type, None, len(plain)))
+        if declared:
+            return q, plain, keys.index(option["key"]), keys, plain, keys
         eq2, keys2 = with_abstain(eq, keys, option["append"])
-        out = []
-        for e in (eq2, eq):
-            probs, info = self.engine.answer(inp.state, [e], None, images=list(inp.images), tag=inp.tag)
-            self.collect_read(info)
-            p = np.asarray(probs[0], dtype=np.float64)
-            require_finite(p, "an image example's probability")
-            out.append(apply_temperature(p, self.image_temperature_of(q.type, None, len(p))))
-        return q, out[0], len(keys2) - 1, keys2, out[1], keys
+        probs, info = self.engine.answer(inp.state, [eq2], None, images=list(inp.images), tag=inp.tag)
+        self.collect_read(info)
+        p = np.asarray(probs[0], dtype=np.float64)
+        require_finite(p, "an image example's probability")
+        return (
+            q,
+            apply_temperature(p, self.image_temperature_of(q.type, None, len(p))),
+            len(keys2) - 1,
+            keys2,
+            plain,
+            keys,
+        )
 
     @_in_layout
     @_serial

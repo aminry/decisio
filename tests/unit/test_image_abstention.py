@@ -251,6 +251,23 @@ def test_ia3_an_appended_task_is_fitted_on_both_reads_at_the_image_temperature()
         assert a["abstained"] == A.decide(p, idx, t["config"], keys=keys)[0]
 
 
+def test_ia3_an_appended_task_kept_plain_is_fitted_against_the_question_as_served_without_it():
+    """The plain behaviour an appended threshold must beat is the question served without the option: a yes/no image
+    question is then read in letters and reversed, as on a Gemma 4 base (the stand-in reads the two forms
+    differently)."""
+    client, so, _ = make()
+    so.noul_rendering = "letters"
+    got = _scored(so)
+    body = appended()
+    body["examples"] = [e for e in body["examples"] if e["answer"] is not None]  # nothing to abstain on: kept plain
+    t = post(client, "/v1/abstention/tasks", body)
+    assert not t["config"]["applied"]
+    for ex, (_, _, _, _, p0, keys0) in zip(body["examples"], got):
+        a = served(client, ex["request"]).json()["answers"]["q"]
+        assert abs(a["noul"] - p0[keys0.index("yes")]) < 1e-12
+        assert a["unknown_probability"] == 0.0 and not a["abstained"]
+
+
 # ---- IA4 servers that do not read images themselves, and text examples ----------------------------------------------
 
 
