@@ -1,0 +1,1 @@
+--base qwen3.5-4b --images on --max-images 4 --deterministic-compile on --calculator off --host 127.0.0.1 --port 18731

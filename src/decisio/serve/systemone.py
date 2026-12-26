@@ -147,7 +147,8 @@ class ScoreQuestion(BaseModel):
 class BoxQuestion(BaseModel):
     """Where one target is in an image. No criteria; extra fields are ignored like the other question types.
 
-    Served on the `--images on` route of the Gemma bases and Qwen3.5-4B; a request with a Box and no image is refused.
+    Served on the `--images on` route of a Gemma 4 base, Qwen3.5-4B or Qwen3.8-27B (`decisio.families.BOX_BASES`);
+    refused with 422 on Qwen3.5-9B, and a request with a Box and no image is refused.
     """
 
     type: Literal["box"]
@@ -664,6 +665,11 @@ class ImageRequestError(ValueError):
 
 class BoxRequestError(ImageRequestError):
     """A Box question this request or this server cannot answer: 400 `api_usage_error`, with what to change."""
+
+
+class BoxBaseRefused(BoxRequestError):
+    """A Box question on a base whose Box answers are refused (`Family.box` false): 422 `api_usage_error`, naming the
+    bases that answer one. The request is well formed; this server's base does not answer it."""
 
 
 class BoxReadError(RuntimeError):
@@ -1496,6 +1502,7 @@ class SystemOne:
         route builds its own prompt and refuses the field (LayoutRefused)."""
         layout = lay.request_value(layout)
         if layout == "header" and any(q.type == "box" for q in req.questions.values()):
+            self.refuse_box_base()
             raise BoxRequestError(
                 'a Box question is read under the plain layout: send the request with "layout": "plain" '
                 'or without "layout"'
@@ -1595,22 +1602,36 @@ class SystemOne:
 
     PRESENCE_PREFIX = "__box_presence__"
 
+    def refuse_box_base(self) -> None:
+        """BoxBaseRefused (422) when this server's base does not answer Box questions (`Family.box` false); checked
+        before every other Box rule, so the caller hears first that no change to the request will help."""
+        from decisio.families import BOX_BASES
+
+        fam = getattr(self.engine, "family", None)
+        if fam is not None and not getattr(fam, "box", True):
+            raise BoxBaseRefused(
+                f"Box questions are not answered on {fam.key}: its boxes are not reliably on the grid decisio reads; "
+                f"serve {BOX_BASES} with --images on"
+            )
+
     def check_box_request(self, req, images, imajev_ext) -> None:
-        """The rules of a request with a Box question; each is a 400 `api_usage_error` that says what to change."""
+        """The rules of a request with a Box question; each is a 400 `api_usage_error` that says what to change, except
+        a base whose Box answers are refused (`Family.box` false), a 422 that names the bases that answer one."""
+        from decisio.families import BOX_BASES
+
+        self.refuse_box_base()
         if self.image_engine is not None:
             raise BoxRequestError(
-                "Box questions are not answered on the --image-model route; serve a Gemma 4 base or Qwen3.5-4B "
-                "with --images on"
+                f"Box questions are not answered on the --image-model route; serve {BOX_BASES} with --images on"
             )
         if not getattr(self.engine, "images_enabled", False):
             raise BoxRequestError(
-                "this server does not answer Box questions: start a server on a Gemma 4 base or Qwen3.5-4B with "
-                "--images on"
+                f"this server does not answer Box questions: start a server on {BOX_BASES} with --images on"
             )
         if not hasattr(self.engine, "box"):
             raise BoxRequestError(
                 "this server's engine does not answer Box questions (the image engines of a Gemma 4 base on vLLM and "
-                "of Qwen3.5-4B do)"
+                "of the Qwen bases do)"
             )
         extra = req.model_extra or {}
         if int(extra.get("orders") or self.orders) != 1:
@@ -5710,6 +5731,10 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
     @app.exception_handler(ImageRequestError)
     def image_request_error(request, exc):
         return JSONResponse({"detail": {"error_type": "api_usage_error", "message": str(exc)}}, status_code=400)
+
+    @app.exception_handler(BoxBaseRefused)
+    def box_base_refused(request, exc):
+        return JSONResponse({"detail": {"error_type": "api_usage_error", "message": str(exc)}}, status_code=422)
 
     @app.exception_handler(ImageRequestTooLarge)
     def image_request_too_large(request, exc):

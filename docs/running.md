@@ -43,7 +43,7 @@ uv run python -m decisio.serve.vllm_engine
   `legacy` is the earlier layout, every image at the start of the turn and visible to every question; it is deprecated and removed in a later release.
   With it every image response carries `Deprecation` and `Warning` headers and the server logs a warning at start and once for every 1,000 such requests.
   The Qwen route's measured figures were taken on the legacy layout and are not yet measured on the placed one.
-  Box questions need a Gemma base or Qwen3.5-4B with `--images on`: on the Qwen MoE base they are refused with 400.
+  Box questions need a Gemma base, Qwen3.5-4B or Qwen3.8-27B with `--images on`: on the Qwen MoE base they are refused with 400, and on Qwen3.5-9B with 422 ([box.md](box.md#not-on-qwen35-9b)).
 - `--image-model` adds a second engine on the same card for requests that carry images. The two engines default to the shares they were measured with, 0.47 for the text engine and 0.49 for the image engine (`EVAL_CARD.md` section 1); a pair that cannot fit, such as the text engine given at 0.90 beside the image engine's default, is refused at start, before either is loaded; the start prints the shares it uses (`ENGINE SHARES`). `--one-engine` serves both routes from the image engine alone, at `--gpu-memory-utilization`.
 - The image engine loads its checkpoint at a pinned revision, as the text engine does.
   `--image-model-revision` gives it; without it, an image model that is a base's own checkpoint (such as `Qwen/Qwen3.6-35B-A3B-FP8`) takes that base's pinned revision, and any other checkpoint is read at its hub head.
@@ -559,7 +559,8 @@ Use `--image-budget 560` to cap the picture at 573,440 pixels instead.
 The default size was selected on 2,370 labelled calibration questions, where it gave 86.1% accuracy against 83.8% at 560.
 The default image temperature scale is 1.20136293325129, fitted at that size on the same calibration questions.
 The same engine reads text and images with thinking off, using the checkpoint's own template and letter tokens.
-The intent head is unavailable, and text-only accuracy, Box accuracy and reporting-half calibration at smaller sizes have yet to be measured.
+The intent head is unavailable, and text-only accuracy and reporting-half calibration at smaller sizes have yet to be measured.
+Box questions are refused on this base with 422 ([box.md](box.md#not-on-qwen35-9b)).
 
 The model lost 5.52 accuracy points on CORD receipts (n=362, paired 95% interval -8.01 to -3.31), 8.45 on score questions (n=71, -16.90 to -1.41) and 4.33 on generated scene questions (n=208, -7.69 to -0.96).
 The single-question cold latency on vLLM has yet to be measured; at concurrency eight, 100 cold one-question reads had median latency 1,648.4 ms.
@@ -582,7 +583,8 @@ python -m decisio.serve.vllm_engine --base qwen3.8-27b --images on --max-images 
 The measured default is the checkpoint's upper pixel bound of 16,777,216 pixels (16,384 tokens maximum), with `--image-budget 560` as the smaller alternative (573,440 pixels).
 The calibration questions gave 88.4% accuracy at the default and 86.4% at 560.
 The default image temperature scale is 1.0753299664088496, fitted at the default size on the 2,370 labelled calibration questions.
-The intent head is unavailable, and text-only accuracy, Box accuracy and reporting-half calibration at smaller sizes have yet to be measured.
+The intent head is unavailable, and text-only accuracy and reporting-half calibration at smaller sizes have yet to be measured.
+Box questions are answered, near Gemma 4 12B on generated scenes ([box.md](box.md#box-on-qwen38-27b)).
 
 To share a 96 GB GPU with the tuned 12B text server, the measured allocation was 0.47 for text and 0.49 for images, with two separate servers.
 Start them in separate terminals on the same card:
