@@ -1419,7 +1419,7 @@ curl -s http://127.0.0.1:8000/v1/tasks -H 'Content-Type: application/json' \
 A task fitted under the header applies only to header requests: a request that names the header, or names none on a header server.
 - A question whose only task was fitted under the header, asked by a plain request, is answered as if the task did not exist: decisio's own read, under the request's layout.
   If the task is certified, the answer carries `certified: false`, the task's `certificate` and `certified_reason: "layout_mismatch"` (the pattern of `serving_stack_changed`); the traffic monitor does not count it.
-- A fast table, labelled or learned from traffic, never answers a request of the other layout, and a task that learns from traffic logs no row from one: such a row would be decisio's answer under another layout than the one its table is certified against.
+- A fast table, labelled or learned from traffic, answers only the questions its task answers, read under its task's layout, and a task that learns from traffic logs no row read under another layout: such a row would be decisio's answer under another layout than the one its table is certified against.
   A learning task's rows, versions and certificates are on its own layout's serving stack.
 - A certificate is checked against the serving stack of its task's layout, so a header task certified on a header server stays certified for header requests on a plain server whose stack is otherwise the same.
 
