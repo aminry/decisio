@@ -577,6 +577,29 @@ def test_r10_a_server_outside_the_scope_serves_the_base_whatever_the_record_says
         assert so.state_mean_read({"message": "2:0.8:900"}, q) is None
 
 
+@pytest.mark.parametrize("key", sorted(RH.BASES))
+def test_r10_every_measured_12b_base_fits_and_serves_the_head(key):
+    # the bf16 12B and the FP8 12B (and the MLX conversions, family gemma-4-12b): docs/tasks.md "Which servers"
+    client, so = fleet(engine_key=key)
+    assert so.head_v2_scope() is None
+    assert post_task(client, {"id": "routing", "examples": labelled(120)}).status_code == 200
+    task, state = so.task_store.by_id("routing"), {"message": "2:0.8:900"}
+    assert task["head_v2"]["applied"] and so.head_v2_on(task, question3())
+    x = Tap.vec(state["message"]).astype(np.float32).astype(np.float64)
+    want = RH.apply_residual_head(served_base(so, task, state, question3()), x, task["head_v2"], task["options"])
+    out = client.post("/v1/systemone", json=wire("2:0.8:900")).json()["answers"]["q1"]
+    assert np.allclose([out["probabilities"][k] for k in task["options"]], want, atol=1e-6)
+
+
+def test_r10_the_measured_bases_are_the_12b_in_bf16_and_fp8():
+    assert RH.BASES == {"gemma-4-12b", "gemma-4-12b-fp8"}
+    for key in ("gemma-4-31b", "gemma-4-31b-bf16", "qwen3.6-35b-a3b", "qwen3.5-4b"):
+        client, so = fleet(engine_key=key)
+        assert "Gemma 4 12B only" in so.head_v2_scope()
+        assert post_task(client, {"id": "routing", "examples": labelled(120)}).status_code == 200
+        assert not so.task_store.by_id("routing")["head_v2"]["applied"]
+
+
 def test_r10_a_state_span_that_is_not_found_serves_the_base_and_is_counted():
     client, so = fleet()
     assert post_task(client, {"id": "plain", "examples": labelled(120)}).status_code == 200

@@ -4223,9 +4223,13 @@ def main():
     hidden_engine = None
     if head_mode == "single-engine":
         if args.backend == "mlx":
+            from decisio.readout import residual_head
             from decisio.serve.mlx_engine import MLXHiddenReadout
 
-            hidden_engine = MLXHiddenReadout(engine)
+            hidden_engine = MLXHiddenReadout(
+                engine,
+                state_mean_layers=(residual_head.LAYER,) if args.family.key in residual_head.BASES else (),
+            )
         elif args.backend == "hf":
             from decisio.serve.hidden_engine import HFReservedHiddenEngine
 

@@ -5514,7 +5514,10 @@ class SystemOne:
             return "this server reads no hidden state (--model-class text-only or view, or --one-engine)"
         base = getattr(getattr(self.engine, "family", None), "key", None)
         if base not in residual_head.BASES:
-            return f"the residual head is tested on Gemma 4 12B only; this server runs {base or 'another base'}"
+            return (
+                "the residual head is measured on Gemma 4 12B only (bf16, FP8, MLX); "
+                f"this server runs {base or 'another base'}"
+            )
         if residual_head.LAYER not in getattr(self.hidden_engine, "state_mean_layers", ()):
             return (
                 f"this server's engine does not read layer {residual_head.LAYER}'s state mean: start it with "
@@ -5594,7 +5597,10 @@ class SystemOne:
             return "this server's own engine reads no images (--images on)"
         base = getattr(getattr(self.engine, "family", None), "key", None)
         if base not in residual_head.BASES:
-            return f"the residual head is tested on Gemma 4 12B only; this server runs {base or 'another base'}"
+            return (
+                "the residual head is measured on Gemma 4 12B only (bf16, FP8, MLX); "
+                f"this server runs {base or 'another base'}"
+            )
         if self.image_state_reader() is None:
             return (
                 f"this server's engine does not read layer {residual_head.LAYER}'s state mean: on vLLM start it with "

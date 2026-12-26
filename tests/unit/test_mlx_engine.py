@@ -491,11 +491,16 @@ def _served_budget(monkeypatch, tmp_path, base, *argv):
     d.mkdir(exist_ok=True)
     (d / "config.json").write_text(json.dumps({"model_type": BASES[base].model_types[0]}))
     monkeypatch.setattr(mlx, "MLXLettersEngine", Engine)
-    monkeypatch.setattr(mlx, "MLXHiddenReadout", lambda engine: type("H", (), {"facts": lambda self: {}})())
+    def hidden(engine, **kw):
+        got["hidden"] = kw
+        return type("H", (), {"facts": lambda self: {}})()
+
+    monkeypatch.setattr(mlx, "MLXHiddenReadout", hidden)
     monkeypatch.setattr(vllm_engine, "make_app", lambda engine, so: object())
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: None)
     monkeypatch.setattr(sys, "argv", ["vllm_engine", "--backend", "mlx", "--base", base, "--model", str(d), *argv])
     vllm_engine.main()
+    _served_budget.hidden = got.get("hidden")
     return got["prefix_cache_mb"]
 
 
@@ -508,6 +513,13 @@ def test_prefix_cache_budget_is_the_bases_and_the_flag_overrides_it(monkeypatch,
     assert _served_budget(monkeypatch, tmp_path, "gemma-4-12b") == 7400
     assert _served_budget(monkeypatch, tmp_path, "gemma-4-12b", "--prefix-cache-mb", "1024") == 1024
     assert _served_budget(monkeypatch, tmp_path, "gemma-4-12b", "--prefix-cache-mb", "0") == 0  # off, not the default
+
+
+def test_the_12b_text_route_reads_the_residual_heads_state_mean_and_other_bases_none(monkeypatch, tmp_path):
+    _served_budget(monkeypatch, tmp_path, "gemma-4-12b")
+    assert _served_budget.hidden == {"state_mean_layers": (36,)}
+    _served_budget(monkeypatch, tmp_path, "qwen3.6-35b-a3b")
+    assert _served_budget.hidden == {"state_mean_layers": ()}
 
 
 def test_the_12b_budget_stays_under_two_thirds_of_a_32_gib_mac():
@@ -591,3 +603,84 @@ def test_the_revision_is_in_the_fingerprint_only_when_given():
     plain = stack_facts(E(), **kw)["engine"]
     pinned = stack_facts(E(model_revision="v0.15.0"), **kw)["engine"]
     assert "model_revision" not in plain and pinned["model_revision"] == "v0.15.0"
+
+
+# ---- the residual head's input on the MLX text route (MLXHiddenReadout.state_mean_read) ------------------------------
+
+
+def _span(engine, questions):
+    from decisio.readout.state_span import state_span, state_text_of
+
+    rows, P = engine._prepare_separate(STATE, questions)
+    ids = list(rows[0][0])
+    start, end = state_span(engine.tok, ids, state_text_of(STATE), within=P, occurrence="last")
+    return ids, start, end
+
+
+def test_the_state_mean_is_the_state_spans_mean_of_the_layers_own_output(tiny):
+    import mlx.core as mx
+
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    n = len(tiny._backbone.layers)
+    before = tiny.answer(STATE, QUESTIONS)[0]
+    reader = MLXHiddenReadout(tiny, state_mean_layers=(2, n))
+    assert reader.facts()["state_mean_layers"] == [2, n]
+    got = reader.state_mean_read(STATE, QUESTIONS[:1])
+    ids, start, end = _span(tiny, QUESTIONS[:1])
+    assert 0 < start < end <= len(ids)
+    # the captured output is the layer's own: the last layer's, through the final norm, is the backbone's output
+    reader._sink = {}
+    try:
+        tiny._feed(ids[:end], tiny.model.make_cache())
+        sink = reader._sink
+    finally:
+        reader._sink = None
+    last = tiny._backbone.norm(mx.concatenate(sink[n], axis=1))[0]
+    whole = tiny._backbone(mx.array([ids[:end]]), cache=tiny.model.make_cache())[0]
+    assert np.allclose(np.array(last.astype(mx.float32)), np.array(whole.astype(mx.float32)), atol=1e-4)
+    for layer in (2, n):
+        h = mx.concatenate(sink[layer], axis=1)[0]
+        assert h.shape[0] == end
+        want = np.array(h[start:].astype(mx.float32).mean(axis=0), dtype=np.float32)
+        assert got[layer].dtype == np.float32 and got[layer].shape == (TINY_TEXT["hidden_size"],)
+        assert np.array_equal(got[layer], want)
+    # the capture is inert outside a state-mean read: the served answers are unchanged
+    assert all(np.array_equal(a, b) for a, b in zip(before, tiny.answer(STATE, QUESTIONS)[0]))
+
+
+def test_the_state_mean_does_not_depend_on_the_prefill_chunks(tiny, monkeypatch):
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    a = MLXHiddenReadout(tiny, state_mean_layers=(2,)).state_mean_read(STATE, QUESTIONS[:1])[2]
+    monkeypatch.setattr(tiny, "prefill_step", 64)
+    b = MLXHiddenReadout(tiny, state_mean_layers=(2,)).state_mean_read(STATE, QUESTIONS[:1])[2]
+    # the same positions, prefilled in other chunks: equal to the model's rounding (bf16 attention), not bit for bit
+    assert float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b))) > 0.9999 and np.max(np.abs(a - b)) < 1e-3
+
+
+def test_a_state_read_before_is_kept_and_another_state_is_read(tiny, monkeypatch):
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    reader = MLXHiddenReadout(tiny, state_mean_layers=(2,))
+    first = reader.state_mean_read(STATE, QUESTIONS[:1])
+    prepared = tiny._prepare_separate(STATE, QUESTIONS[:1])
+
+    def no_forward(*a, **kw):
+        raise AssertionError("a kept state was read again")
+
+    monkeypatch.setattr(reader, "_span_means", no_forward)
+    assert reader.state_mean_read(STATE, QUESTIONS[:1])[2] is first[2]
+    assert reader.state_mean_read(STATE, QUESTIONS[:1], prepared=prepared)[2] is first[2]
+    monkeypatch.undo()
+    other = reader.state_mean_read(STATE + " A second paragraph about something else entirely.", QUESTIONS[:1])
+    assert not np.array_equal(other[2], first[2])
+
+
+def test_without_state_span_layers_or_a_span_it_says_why(tiny):
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    assert "error" in MLXHiddenReadout(tiny).state_mean_read(STATE, QUESTIONS[:1])
+    assert "state_mean_layers" not in MLXHiddenReadout(tiny).facts()
+    with pytest.raises(ValueError, match="this model has layers 1 to"):
+        MLXHiddenReadout(tiny, state_mean_layers=(len(tiny._backbone.layers) + 1,))
