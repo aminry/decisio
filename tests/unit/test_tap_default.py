@@ -209,3 +209,55 @@ def test_d4_the_debug_readout_carries_the_layers_and_the_state_means():
     }
     dbg = s1.answer(SystemOneRequest.model_validate(body), debug="hidden")["decisio_debug"]["q"]
     assert dbg["layers"] == {"36": [2.0] * 4} and dbg["state_mean"] == {"36": [3.0] * 4} and dbg["h"] == [0.0] * 4
+
+
+def test_d5_residual_head_on_merges_the_tap_into_the_engine_setting_in_effect():
+    """--residual-head on adds layer 36 to both tap keys of whatever --engine is in effect, once, never replacing it."""
+    import json
+
+    from decisio.serve import vllm_engine as sv
+    from decisio.vllm_plugin import tap
+
+    default = json.dumps(sv.SERVED_ENGINE)
+    assert sv.with_residual_head(default, "off", "gemma-4-12b") == default  # off (the default): unchanged
+    on = json.loads(sv.with_residual_head(default, "on", "gemma-4-12b"))
+    assert on["compilation_config"] == sv.SERVED_ENGINE["compilation_config"]  # the default kept
+    assert on["additional_config"] == {tap.CONFIG_KEY: [36], tap.STATE_MEAN_KEY: [36]}
+    mine = json.dumps({"max_model_len": 8192, "additional_config": {tap.CONFIG_KEY: [12], "x": 1}})
+    got = json.loads(sv.with_residual_head(mine, "on", "gemma-4-12b-fp8"))
+    assert got["max_model_len"] == 8192 and got["additional_config"]["x"] == 1  # a user's --engine kept
+    assert got["additional_config"][tap.CONFIG_KEY] == [12, 36] and got["additional_config"][tap.STATE_MEAN_KEY] == [36]
+    raw = '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'
+    assert json.loads(sv.with_residual_head(raw, "on", "gemma-4-12b")) == json.loads(raw)  # the tap added once
+    twice = sv.with_residual_head(sv.with_residual_head(default, "on", "gemma-4-12b"), "on", "gemma-4-12b")
+    assert json.loads(twice) == on
+    for base in ("gemma-4-31b", "qwen3.6-35b-a3b", "qwen3.5-4b"):
+        with pytest.raises(ValueError, match="Gemma 4 12B only"):
+            sv.with_residual_head(default, "on", base)
+        assert sv.with_residual_head(default, "off", base) == default
+    assert sv.with_residual_head(default, "on", "gemma-4-12b", backend="mlx") == default  # the Mac reads it by family
+
+
+def test_d5_the_flag_parses_and_a_raw_engine_route_still_reads_the_state_mean(monkeypatch):
+    from decisio.serve import hidden_engine as he
+    from decisio.serve import vllm_engine as sv
+
+    assert sv.build_parser().get_default("residual_head") == "off"
+    got = {}
+    monkeypatch.setattr(he, "TapHidden", lambda engine, **kw: got.update(kw) or "tap")
+    for engine in (
+        sv.with_residual_head('{"compilation_config": {"max_cudagraph_capture_size": 4096}}', "on", "gemma-4-12b"),
+        '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}',
+    ):
+        got.clear()
+        args = types.SimpleNamespace(
+            family=GEMMA4,
+            model_class="hidden-readout",
+            engine_process="in",
+            model="m",
+            revision=None,
+            backend="vllm",
+            engine=engine,
+        )
+        assert sv.single_engine_reader(object(), args) == "tap"
+        assert got["state_mean_layers"] == (36,)

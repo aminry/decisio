@@ -386,7 +386,7 @@ def test_rh5_the_certificate_reads_the_served_distribution_with_the_head():
         ("two options", "at least 3 options"),
         ("letters", "positional letters"),
         ("fifty", "more than 50"),
-        ("no reader", "decisio_tap_state_mean_layers"),
+        ("no reader", "--residual-head on"),
         ("other base", "Gemma 4 12B only"),
     ],
 )

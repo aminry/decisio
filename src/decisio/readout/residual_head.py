@@ -42,7 +42,7 @@ from decisio.readout import intent_head
 
 FORMAT = record_format("residual-head")
 LAYER = 36  # the tapped layer whose state mean is the head's input
-BASES = frozenset({"gemma-4-12b"})  # the bases the head is tested on
+BASES = frozenset({"gemma-4-12b", "gemma-4-12b-fp8"})  # the bases the head is measured on (docs/tasks.md)
 MIN_OPTIONS = 3  # a two-option choice question is not served by this head
 MIN_EXAMPLES = 2  # labelled examples in the fit
 WEIGHT_FLOOR = 50  # no head at this many labelled examples or fewer

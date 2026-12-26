@@ -2211,6 +2211,32 @@ def resolve_images(args) -> int | None:
     return budget
 
 
+def with_residual_head(engine_json: str, setting: str, base: str, backend: str = "vllm") -> str:
+    """--engine's JSON with what `--residual-head on` adds: on vLLM, layer 36 in `additional_config`'s tap layers and
+    state-mean layers, merged into the setting in effect (the default, or a user's --engine), each layer once, every
+    other key kept. `off` returns the setting unchanged; a base the head is not measured on is refused (ValueError);
+    on another backend nothing is added (a Mac reads the state mean without an engine setting)."""
+    from decisio.readout import residual_head
+    from decisio.vllm_plugin import tap
+
+    if setting != "on":
+        return engine_json
+    if base not in residual_head.BASES:
+        raise ValueError(
+            f"--residual-head on: the residual head is measured on Gemma 4 12B only (bases "
+            f"{', '.join(sorted(residual_head.BASES))}); this server runs {base}"
+        )
+    if backend != "vllm":
+        return engine_json
+    kw = json.loads(engine_json)
+    extra = dict(kw.get("additional_config") or {})
+    for key in (tap.CONFIG_KEY, tap.STATE_MEAN_KEY):
+        layers = [int(x) for x in extra.get(key) or ()]
+        extra[key] = layers if residual_head.LAYER in layers else [*layers, residual_head.LAYER]
+    kw["additional_config"] = extra
+    return json.dumps(kw)
+
+
 def metrics_engine_kwargs(args, primary=True):
     kw = json.loads(args.engine)
     if hasattr(args, "vllm_metrics"):
@@ -3184,6 +3210,15 @@ def build_parser():
         "only bounds a request)",
     )
     ap.add_argument(
+        "--residual-head",
+        choices=("off", "on"),
+        default="off",
+        help="on: the engine reads what the residual head needs (docs/tasks.md, 'The residual head'): on vLLM it adds "
+        "decisio_tap_layers and decisio_tap_state_mean_layers [36] to the engine setting in effect (--engine's JSON, "
+        "or the default one), keeping every other key; a Mac reads it without a setting. Refused on a base the head "
+        "is not measured on. off (the default): the engine setting is used as given",
+    )
+    ap.add_argument(
         "--images",
         choices=("off", "on"),
         default="off",
@@ -3859,6 +3894,10 @@ def main():
         ap.error(str(e))
     tuned = bool((args.repository or {}).get("tuned"))
     print(base_line(args.family, args.model, args.backend, tuned), flush=True)
+    try:
+        args.engine = with_residual_head(args.engine, args.residual_head, args.family.key, args.backend)
+    except ValueError as e:
+        ap.error(str(e))
     if args.temperature <= 0:
         ap.error("--temperature must be positive (1 is off)")
     if args.repository_defaults:
@@ -4223,9 +4262,13 @@ def main():
     hidden_engine = None
     if head_mode == "single-engine":
         if args.backend == "mlx":
+            from decisio.readout import residual_head
             from decisio.serve.mlx_engine import MLXHiddenReadout
 
-            hidden_engine = MLXHiddenReadout(engine)
+            hidden_engine = MLXHiddenReadout(
+                engine,
+                state_mean_layers=(residual_head.LAYER,) if args.family.key in residual_head.BASES else (),
+            )
         elif args.backend == "hf":
             from decisio.serve.hidden_engine import HFReservedHiddenEngine
 

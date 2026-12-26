@@ -220,7 +220,7 @@ It corrects the answer the task serves without it (its calibration, or the tempe
 An image task gets it too, on the mean over its picture's tokens, for choice questions of 3 or more options and for yes/no questions ([On image tasks](#on-image-tasks)).
 
 - **Where it applies.**
-  Gemma 4 12B (bf16) only; choice questions with 3 or more options and options that have content of their own; a task whose intent head does not serve (the intent head serves 10 or more options with at least 2 examples of each and a passing cross-validation, and where it serves the task is exactly as before).
+  Gemma 4 12B only, in every form decisio serves it: bf16 and FP8 on vLLM, 6-bit and 8-bit MLX on a Mac ([Which 12B models get it](#which-12b-models-get-it)); choice questions with 3 or more options and options that have content of their own; a task whose intent head does not serve (the intent head serves 10 or more options with at least 2 examples of each and a passing cross-validation, and where it serves the task is exactly as before).
   Yes/no, score and two-option questions, tasks whose options change with every request, other bases and other model sizes are served as before and say so in `head_v2.reason`.
 - **Letter-choice tasks keep the base answer.**
   When every option key is a single letter or digit and the options have no description of their own beyond it ("option A", "choice B", nothing), the options are in the question's text and the labels are slots.
@@ -240,7 +240,10 @@ An image task gets it too, on the mean over its picture's tokens, for choice que
   A new state mean needs a read that computes every token through the end of the state without the prefix cache.
   When the answer has already prepared the same standalone prompt, the new state read reuses that prompt.
   Each state read runs in its own engine call.
-  The engine must be started with it: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`.
+  On vLLM the engine must be started with `--residual-head on`, which adds the two layer-36 keys (`decisio_tap_layers` and `decisio_tap_state_mean_layers`) to the engine setting in effect: the default one, or your own `--engine`, whose other keys are kept.
+  The flag is refused on a base the head is not measured on.
+  Setting the keys yourself in `--engine`'s `additional_config` works too, but a `--engine` replaces the default engine setting, so that route drops the default `compilation_config` unless you repeat it.
+  On a Mac (`--backend mlx`) the Gemma 4 12B text engine reads the mean with no setting, and the flag changes nothing.
   Without it the task registers with `head_v2.applied` false and the reason says so, and a task registered on such a server and served on one with it is served as before until registered again.
   A request whose state cannot be found in its prompt is served without the head (`/health` counts them in `systemone.head_v2_skipped`).
 - **What it does not do.**
@@ -274,7 +277,7 @@ An image task ([Image tasks](#image-tasks)) fits and serves the residual head as
 - **On the order of the fits.**
   The head is fitted after the no-harm gate has decided, on what the task serves: the calibration where the gate applied it, else the model's own confidence at the image temperature.
 - **What the server needs.**
-  On vLLM, the same engine setting as for text tasks: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`; the state-mean read is one more engine call with the picture, which computes the whole prompt.
+  On vLLM, the same flag as for text tasks, `--residual-head on`; the state-mean read is one more engine call with the picture, which computes the whole prompt.
   On a Mac (`--backend mlx`), nothing: the image engine reads the mean in the state's own forward, so a question whose state was just read costs no extra call.
   Without it the task registers with `head_v2.applied` false and the reason says so.
 - **Measured.**
@@ -291,8 +294,81 @@ An image task ([Image tasks](#image-tasks)) fits and serves the residual head as
 
   No task got worse in accuracy, log loss or calibration error, and every certified error stayed within the noise of its target; land use at 200 labels certified 27% of its answers at alpha 0.1, where it certified none without the head.
 - **Limits.**
-  Measured with one picture alone in the state, on one base on a Mac; states that mix text and pictures, several pictures, and other bases were not measured.
+  Measured with one picture alone in the state, on Gemma 4 12B (offline on a Mac, and served on each form in [Which 12B models get it](#which-12b-models-get-it)); states that mix text and pictures, several pictures, and other bases were not measured.
   At 100 labelled examples the head serves at about a third of its weight (the ramp above), which is where it leaves the most on the table.
+
+### Which 12B models get it
+
+Every Gemma 4 12B that decisio serves gets the residual head on text and image tasks, in every form: bf16 and FP8 on vLLM, and 6-bit and 8-bit MLX on a Mac.
+Each registration's five-fold cross-validation still decides per task whether the head is kept.
+The rules above (options, examples, letter-choice) are the same on every form.
+
+| Form | Server | Text tasks | Image tasks | What it needs |
+|---|---|---|---|---|
+| bf16 | vLLM | on, measured | on, measured | `--residual-head on` (and `--images on` for image tasks) |
+| FP8 | vLLM | on, measured | on, measured (see below) | `--residual-head on` (and `--images on`) |
+| MLX 6-bit | Mac (`--backend mlx`) | on, measured | on, measured | nothing (`--images on` for image tasks) |
+| MLX 8-bit | Mac (`--backend mlx`) | on, measured | on, measured | nothing (`--images on` for image tasks) |
+
+Which repository runs which form, by the base its `decision_config` declares.
+"Measured" means that repository was served and checked as described below; "by rule" means it declares the same base and gets the head by the same rule, with each registration's cross-validation deciding.
+
+| Repository | Form | Base | Head |
+|---|---|---|---|
+| `tachara-ai/Decisio-12b-tuned-v3-calibrated` | bf16 | `gemma-4-12b` | measured |
+| `tachara-ai/Decisio-12b-tuned-v3-commit` | bf16 | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-v3-fp8-calibrated` | FP8 | `gemma-4-12b-fp8` | measured |
+| `tachara-ai/Decisio-12b-tuned-v3-fp8-commit` | FP8 | `gemma-4-12b-fp8` | by rule |
+| `tachara-ai/Decisio-12b-tuned-v3-mlx-calibrated` | MLX 6-bit | `gemma-4-12b` | measured |
+| `tachara-ai/Decisio-12b-tuned-v3-mlx-commit` | MLX 6-bit | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-v3-mlx8-calibrated` | MLX 8-bit | `gemma-4-12b` | measured |
+| `tachara-ai/Decisio-12b-tuned-v3-mlx8-commit` | MLX 8-bit | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-v2-commit` | bf16 | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-calibrated` | bf16 | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-commit` | bf16 | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-commit-think` | bf16 | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-fp8-calibrated` | FP8 | `gemma-4-12b-fp8` | measured (image tasks) |
+| `tachara-ai/Decisio-12b-tuned-fp8-commit` | FP8 | `gemma-4-12b-fp8` | by rule |
+| `tachara-ai/Decisio-12b-tuned-mlx-calibrated` | MLX 6-bit | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-mlx-commit` | MLX 6-bit | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-mlx8-calibrated` | MLX 8-bit | `gemma-4-12b` | by rule |
+| `tachara-ai/Decisio-12b-tuned-mlx8-commit` | MLX 8-bit | `gemma-4-12b` | by rule |
+| `tachara-ai/decisio-gemma-4-12b` (`--base gemma-4-12b`) | bf16 | `gemma-4-12b` | by rule |
+| `tachara-ai/decisio-gemma-4-12b-fp8` (`--base gemma-4-12b-fp8`) | FP8 | `gemma-4-12b-fp8` | measured (image tasks) |
+
+`tachara-ai/decisio-gemma-4-12b-vision` is an add-on with no `decision_config` of its own, not a base: a server that uses it gets the head by the base it runs.
+
+- **Starting a vLLM server with it.**
+  `--residual-head on` adds the two layer-36 keys to the engine setting in effect and keeps every other key, the default `compilation_config` included; with your own `--engine`, your keys are kept too.
+  For example: `uv run python -m decisio.serve.vllm_engine --model tachara-ai/Decisio-12b-tuned-v3-fp8-calibrated --residual-head on --images on`.
+  On a base the head is not measured on, the flag is refused with the reason.
+- **How it was measured.**
+  Each form was served with this code and registered the same tasks: four image questions (`runs/2026-12-25_image-residual-head/`) and five English text tasks, each at 200 and 100 labelled examples, with a certificate at alpha 0.1, then answered held-out rows with the task and without any task (`runs/2026-12-25_head-all-12b/`).
+  On every form every registration recorded its head decision and reason, every row the head serves had its state mean, and no certificate's errors were above the noise of its target.
+  FP8 and the 6-bit and 8-bit MLX forms were compared with bf16 on the same tasks: their state means agree with bf16's at a median cosine of 0.9997 or more on FP8, and the head was kept on the same registrations as on bf16 in 8 of 8 image and 10 of 10 text registrations on FP8.
+- **FP8, text tasks.**
+  Every registered bar against bf16 on the same card passed: accuracy and log loss within the gap the two forms already have without a task.
+- **FP8, image tasks.**
+  The registered parity bar against bf16 failed on log loss in 3 of 8 registrations, by 0.0005 (garment type, 100 labels: 0.8444 against a bar of 0.8439), 0.0075 (land use, 200 labels: 0.4206 against 0.4131) and 0.031 (land use, 100 labels: 1.0732 against 1.0424); accuracy was within its bar in all 8.
+  The head is on for FP8 image tasks by a decision taken after that result, on the no-harm bar: on all three FP8 servers measured, every registration with the head had a lower log loss than the same server without a task, by far on most.
+  The FP8 figures below were measured on FP8 itself.
+
+  | Image task, 200 labels | FP8 without a task | FP8 with the task | bf16 with the task |
+  |---|---:|---:|---:|
+  | Land use (10 options), v3 FP8 | 40.6% | 85.0% | 87.8% |
+  | Land use, earlier FP8 | 46.3% | 85.3% | |
+  | Land use, `--base gemma-4-12b-fp8` | 42.2% | 84.1% | |
+  | Garment type (10 options), v3 FP8 | 69.8% | 73.5% | 76.3% |
+  | Footwear or not (yes/no), v3 FP8 | 96.9% | 100% | 100% |
+
+  "Without a task" is the question answered with no task at all; the task's gain over it includes its calibration as well as its head.
+- **The Mac.**
+  On a Mac the 12B text and image engines read the state mean themselves, with no setting, and the flag changes nothing there.
+  The 8-bit conversion's image tasks served exactly what decisio's offline fit gives on that model's own reads (every answer within 1e-7, the same head decisions), and matched the 6-bit conversion within the registered bars.
+  Text tasks on the 8-bit conversion, against bf16 on vLLM: the state means agree at a median cosine of 0.99996 or more, and the head was kept on the same registrations in 10 of 10.
+  The registered parity bar failed on log loss in 1 of 10 registrations: CFPB complaint product at 200 labels, 2.2854 against a bar of 2.2840 (over by 0.0014), with accuracy within its bar.
+  The head is on for 8-bit text tasks by a decision taken after that result, on the no-harm bar: every registration served a lower log loss than the same server without a task (on that task, 2.285 against 3.324).
+  Text tasks on the 6-bit conversion, against bf16 on vLLM, passed every registered bar: state means at a median cosine of 0.9997 or more, the same head decisions in 10 of 10, accuracy and log loss within bars in 10 of 10.
 
 ## Label review
 

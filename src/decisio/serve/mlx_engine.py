@@ -532,10 +532,27 @@ class MLXHiddenReadout:
     same forward that gives the letters (`MLXLettersEngine._score`), so a head is fitted and served on exactly the
     served readout. No second weight copy, no extra request; the engine's lock serialises it with the text route."""
 
-    def __init__(self, engine):
+    # the state-span means kept, one per (state's tokens, span start): a question about a state read before costs
+    # no extra forward
+    STATE_MEANS_KEPT = 4096
+
+    def __init__(self, engine, state_mean_layers=()):
         self.engine, self.tok, self._lock = engine, engine.tok, engine._lock
+        self.family = getattr(engine, "family", None)
         self.mode = "hidden (MLX engine, same forward as the letters)"
         self._read = threading.local()  # the calling thread's last read (read_info)
+        # `state_mean_layers` (tap numbering: layer L is decoder layer L's output, 0 the embeddings): the layers whose
+        # mean over a state's tokens `state_mean_read` gives, as the vLLM tap's state-span read does (the residual
+        # head's input). Each is captured in the engine's own forward while a state-mean read runs, and only then.
+        self.state_mean_layers = tuple(sorted({int(x) for x in state_mean_layers}))
+        layers = engine._backbone.layers
+        if any(not 1 <= x <= len(layers) for x in self.state_mean_layers):
+            got = list(self.state_mean_layers)
+            raise ValueError(f"state-mean layers {got}: this model has layers 1 to {len(layers)}")
+        self._sink = None  # {layer: [chunk outputs]} while a state-mean read runs, else None
+        self._state_means = OrderedDict()
+        for layer in self.state_mean_layers:
+            _capture_output(layers[layer - 1], layer, self)
 
     def _prepare_separate(self, state, questions):
         return self.engine._prepare_separate(state, questions)
@@ -562,4 +579,73 @@ class MLXHiddenReadout:
         self.engine.probe()
 
     def facts(self):
-        return {"mode": self.mode, "requests_per_question": 0}
+        return {
+            "mode": self.mode,
+            "requests_per_question": 0,
+            **({"state_mean_layers": list(self.state_mean_layers)} if self.state_mean_layers else {}),
+        }
+
+    def state_mean_read(self, state, questions, *, prepared=None):
+        """{layer: mean state over the state's tokens} (float32) of the standalone prompt of `questions` about
+        `state`, the same span the vLLM tap reads (`TapHidden.state_mean_read`): the state's text inside the row's
+        shared prefix (decisio.readout.state_span, its last occurrence), in a forward of the prompt from an empty
+        cache up to the span's end (no prefix cache, so every state token is computed). Kept per state's tokens.
+        {"error": why} when the engine reads no state-span layers or the span is not found. `prepared`: the
+        standalone prompt's rows and shared prefix, when the caller built them."""
+        from decisio.readout.state_span import StateSpanError, state_span, state_text_of
+
+        if not self.state_mean_layers:
+            return {"error": "the engine was built without state-span layers"}
+        with self._lock:
+            rows, shared = prepared if prepared is not None else self._prepare_separate(state, questions)
+            ids = list(rows[0][0])
+            try:
+                start, end = state_span(self.tok, ids, state_text_of(state), within=shared, occurrence="last")
+            except StateSpanError as e:
+                return {"error": str(e)}
+            key = (hashlib.sha256(np.asarray(ids[:end], dtype="<i8").tobytes()).digest(), start)
+            got = self._state_means.get(key)
+            if got is not None:
+                self._state_means.move_to_end(key)
+                return got
+            got = guarded(self.engine, self._span_means, ids[:end], start)
+            self._state_means[key] = got
+            while len(self._state_means) > self.STATE_MEANS_KEPT:
+                self._state_means.popitem(last=False)
+            return got
+
+    def _span_means(self, ids, start):
+        """{layer: float32 mean of positions start..len(ids)} from one forward of `ids` into an empty cache."""
+        mx = self.engine._mx
+        self._sink = {}
+        try:
+            self.engine._feed(ids, self.engine.model.make_cache())
+            got = self._sink
+        finally:
+            self._sink = None
+        means = {}
+        for layer in self.state_mean_layers:
+            h = mx.concatenate(got[layer], axis=1)[0]
+            if h.shape[0] != len(ids):
+                raise RuntimeError(f"layer {layer} saw {h.shape[0]} positions of a {len(ids)}-token prompt")
+            m = h[start:].astype(mx.float32).mean(axis=0)
+            mx.eval(m)
+            means[layer] = np.array(m, dtype=np.float32)
+        mx.clear_cache()
+        return means
+
+
+def _capture_output(module, layer, owner):
+    """Make the decoder layer `module` hand its output (the hidden state, its first return value when it returns
+    several) to `owner._sink[layer]` while `owner._sink` is set; it computes and returns exactly as before. The
+    instance's class is swapped for a subclass, so the model's parameter tree is unchanged."""
+    base = type(module)
+
+    def __call__(self, *args, **kwargs):
+        out = base.__call__(self, *args, **kwargs)
+        sink = owner._sink
+        if sink is not None:
+            sink.setdefault(layer, []).append(out[0] if isinstance(out, tuple) else out)
+        return out
+
+    module.__class__ = type(base.__name__, (base,), {"__call__": __call__, "__module__": base.__module__})
