@@ -224,7 +224,13 @@ An abstention task keeps its threshold only when its labelled examples show it d
   A threshold accepted on a margin of one or two examples abstained on more answerable requests of new traffic than it did on its examples, on text and on images.
 - There is no error target: the threshold is the one that gets the most of your examples right, so it is as good as your examples are like your traffic, and what counts as unanswerable is whatever your null-labelled examples show.
 
-TEXT_ABSTENTION_MEASURED
+**Measured** (`runs/2026-12-26_text-abstention`), on the tuned Gemma 4 12B on a Mac, three text questions from public intent sets, each with a quarter of its rows replaced by out-of-scope messages: CLINC150 with its declared "out of scope" option, BANKING77's 77 intents with an appended "can't tell", and a yes/no question on BANKING77 messages with an appended "can't tell".
+There were 20, 100 or 200 labelled examples per task, 20 draws each, and every task was measured on 400 held-out rows.
+- With the sign test, no task got significantly fewer held-out rows right or made significantly more false abstentions than the question served without it, in any draw.
+  It kept a threshold only on the BANKING77 question (5 of 20 draws at 100 examples: 22.9 more rows right on average, out of 400; 1 of 20 at 200).
+- Without it, thresholds kept on small margins added false abstentions: on the yes/no question at 100 and 200 examples, in one draw on CLINC150 at 20, and at 20 examples on BANKING77, where they also caught three quarters of the out-of-scope messages (72.7 more rows right, 2.5 more false abstentions out of 300 answerable rows).
+  A task with few unanswerable examples now keeps the plain behaviour instead.
+- Fitted as 0.69.0 fitted an appended option (the global temperature, the plain question in words), BANKING77 kept a threshold in 8 to 16 draws of 20 and added 2.0 to 3.7 false abstentions on average.
 
 ## The residual head
 

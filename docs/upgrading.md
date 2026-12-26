@@ -14,12 +14,13 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
   Before, both reads used the global temperature, and the plain question was read in words with no readout task.
   On a tuned repository these differ: on the tuned Gemma 4 12B the global temperature is 3.592, while choice questions are served at 1.0835 and yes/no questions at 1.4339, in letters.
 - **Register such tasks again.** A task registered before keeps its stored threshold, which was fitted on other probabilities than the ones it decides; registering the same examples again may keep a different threshold or none.
-  Tasks with a declared option (`{"key": ...}`) were already fitted on what is served and are unchanged.
+  Tasks with a declared option (`{"key": ...}`) were already fitted on what is served; only the sign test below changes them.
 - A server with one temperature and yes/no questions in words (the defaults without a tuned repository) fits exactly as before.
 - **Every abstention task, text or image, now also needs a sign test** to keep its threshold: leave-one-out, its wins against its losses over the question served without it must pass a one-sided exact sign test at 0.01 (`docs/tasks.md`, "When an abstention threshold is kept").
   A task whose threshold was kept on a margin of one or two examples is kept plain when it is registered again.
   Records gain `acceptance`, `loo_wins`, `loo_losses` and `sign_p` in `config`.
   A task registered before keeps its stored decision until it is registered again.
+  This replaces the note below that text abstention tasks keep their rule: since this change they take the image tasks' rule.
 
 ## Unreleased: abstention thresholds on requests with images
 
@@ -28,7 +29,8 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
 - **A text abstention task no longer decides a request with images** on an `--images on` server.
   Before, it did whenever the request asked its question, with a threshold fitted on text, although the docs said no threshold applied there.
   A request with images that relied on it is now answered without a threshold: register an abstention task on image examples for it.
-- An image abstention task's record carries `"route": "image"`; the acceptance rule, for text and image tasks alike, is in the section above.
+- An image abstention task is accepted only when its leave-one-out gain also passes a one-sided exact sign test at 0.01; its record carries `"route": "image"` and the test's counts.
+  Text abstention tasks keep their rule, and text records and answers are unchanged.
 - A server whose images are read by `--image-model` is unchanged.
 - Two counters are added: `decisio_abstention_answers_total` (route, abstained) and `decisio_abstention_registrations_total` (route, applied) (`docs/monitoring.md`).
 
