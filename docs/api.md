@@ -220,7 +220,7 @@ An adapter keeps its own temperatures.
 
 **What stays different from System One.**
 - `layout` works with images here (it does not on the `--image-model` route).
-- A request with images is answered through image tasks only: tasks registered from examples with images, with calibration (kept by a no-harm gate), the residual head on Gemma 4 12B where it is kept, and certificates ([tasks.md](tasks.md#image-tasks)); `task` names one, and naming a text task is refused. No text task, intent head, fast table or abstention threshold is applied to it; thinking when unsure is not served with images, and neither is a state cut with `over_limit: "truncate"`.
+- A request with images is answered through image tasks only: tasks registered from examples with images, with calibration (kept by a no-harm gate), the residual head on Gemma 4 12B where it is kept, and certificates ([tasks.md](tasks.md#image-tasks)); `task` names one, and naming a text task is refused. No text task, intent head or fast table is applied to it; an abstention threshold is, from an abstention task registered on image examples ([tasks.md](tasks.md#abstention-on-image-requests)); thinking when unsure is not served with images, and neither is a state cut with `over_limit: "truncate"`.
 - The server needs `--images on`, on the vLLM server with a Gemma base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B, or on a Mac (`--backend mlx`) with a conversion that keeps the vision weights or the base's vision add-on; a server without it answers 400 and says how to start one.
 - On a Mac both Gemma bases read noul, choice and score questions about images as above; a conversion made for text, without the vision weights, takes the base's vision add-on, and Box is not served on the Gemma bases there yet (`images.box` is false in `/health`; Qwen3.5-4B answers it), and an adapter is refused as it is for text ([Images on a Mac](running.md#images-on-a-mac)).
 - Image sizes are not limited to System One's window; the scaling above applies to any size, up to the 20 MB and 20 megapixel limits.
@@ -468,6 +468,7 @@ It is deliberately the whole key set and not the abstain key alone: the probabil
 When several tasks match a question, the exact `option_set` one wins over an `option_keys` one.
 The server then abstains when that option's probability exceeds the threshold, and otherwise answers the best of the other options; the probabilities themselves are reported unchanged.
 The threshold is kept only when the examples justify it.
+On a server whose base reads images itself (`--images on`), examples with images register a task for requests with images (its record carries `"route": "image"`), which decides requests with images only; a task registered on examples without images decides requests without images only ([tasks.md](tasks.md#abstention-on-image-requests)).
 `GET /v1/abstention/tasks` lists the tasks and whether thresholds are applied (`--abstention`, on by default).
 
 ## `GET /health`

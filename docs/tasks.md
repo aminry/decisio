@@ -1601,11 +1601,59 @@ These are refused at registration with 422, or not served on a request with imag
 - a fast table, labels from traffic and the `average_error` mode, a `context`, `"options": "dynamic"` and `coverage_examples`;
 - thinking when unsure and `over_limit: "truncate"`, which are not served on a request with images;
 - the label review, which was measured on text tasks.
-An abstention task (`POST /v1/abstention/tasks`) with image examples is read by the `--image-model` engine; an abstention threshold is not applied to a request with images on a base that reads images itself.
+An abstention threshold on a request with images is registered from image examples ([Abstention on image requests](#abstention-on-image-requests)).
 The `--image-model` route, a second engine, applies no registered task.
+
+### Abstention on image requests
+
+An abstention threshold (`POST /v1/abstention/tasks`, [api.md](api.md#abstention)) applies to requests with images as it does to text requests: the server abstains when the abstain option's probability is above the threshold, and otherwise answers the best of the other options.
+On a server whose base reads images itself (`--images on`), register it from examples whose requests carry their images, with the same body as a text abstention task:
+
+```bash
+curl -s http://127.0.0.1:8000/v1/abstention/tasks -H 'Content-Type: application/json' -d '{
+  "id": "land-cover-unsure",
+  "option": {"key": "cannot tell"},
+  "match": "option_set",
+  "examples": [
+    {"request": {"state": "[image 1]", "images": ["data:image/jpeg;base64,..."],
+                 "questions": {"q": {"type": "choice", "instructions": "Which land cover is shown?",
+                                     "criteria": {"forest": null, "river": null, "pasture": null, "cannot tell": null}}}},
+     "answer": "forest"},
+    {"request": {...a picture the question cannot be answered on...}, "answer": null},
+    ...
+  ]
+}'
+```
+
+- **What it is fitted on.**
+  Each example is read as a request with images reads its question: alone, with the state's pictures at their places.
+  A declared abstain option (one of the question's own keys) is fitted on what the question is served with before its threshold: the image task's calibration and residual head where an image task asks that question ([Image tasks](#image-tasks)), else the model's own confidence at the image temperature.
+  Register the image task first and the abstention task second, as on text.
+  An appended option (`{"append": "can't tell"}`, answered through imajev's extension, `match: "imajev_extension"`) is fitted on the question with the option, at the image temperature, against the question as it is served without the option (the plain behaviour, with its image task where one asks it).
+- **The text rule, and a sign test.**
+  At least 10 examples, with 2 or more unanswerable and 2 or more answerable ones.
+  As on text, the threshold is kept only when, leave-one-out, it gets at least one more example right than the question served without it, with no more false abstentions.
+  An image task also needs that gain to be clear: among the examples where the two differ, the threshold's wins against its losses must pass a one-sided exact sign test at 0.01 (`acceptance`, `loo_wins`, `loo_losses` and `sign_p` in the record's `config`).
+  A threshold accepted on a margin of one or two examples abstained on noticeably more answerable pictures of new rows than it did on the examples, so an image task keeps the plain behaviour there.
+  There is no error target: the threshold is the one that gets the most of your examples right, so it is as good as your examples are like your traffic, and what counts as unanswerable is whatever your null-labelled examples show.
+- **Which requests it decides.**
+  The record carries `"route": "image"`: the task decides requests with images that ask its question, and no request without images.
+  A text abstention task decides requests without images only; before this release a text task on an `--images on` server also decided requests with images that asked its question, with a threshold fitted on text.
+  Text and image abstention tasks for the same question can be registered side by side.
+- **Refused at registration (422):** a mix of examples with and without images, and a `layout` (the image route has none).
+- **The `--image-model` route is unchanged:** on a server that reads images with a second engine, an abstention task with image examples is read by that engine, as before.
+
+**Measured** (`runs/2026-12-26_image-abstention`), on the tuned Gemma 4 12B with its vision add-on on a Mac (`--backend mlx --images on`), four public image questions, each with about a quarter of its rows replaced by pictures of another set, on which the question cannot be answered.
+There were 100 or 200 labelled examples per task, 20 draws each, and every task was measured on about 428 held-out rows.
+- Cat or not (Oxford-IIIT Pet, satellite pictures as unanswerable), appended option: the threshold applied in all 40 draws and abstained on all 107 unanswerable rows, with no false abstention; without it the server answers every one of them.
+- Footwear (Fashion-MNIST), garment type (10 options) and land use (EuroSAT, 10 options): the examples did not justify a threshold, so the tasks keep the plain behaviour.
+  With a declared option, the plain behaviour already abstains when that option is on top (90.7% of the unanswerable garment rows, 89.7% of the land-use rows).
+- In no draw did a task get significantly fewer rows right, or make significantly more false abstentions, than the question served without it.
+
 
 **Monitoring.**
 `decisio_teach_answers_total` and `decisio_teach_registrations_total` carry the route (`text` or `image`) and the calibration outcome (`applied`, `gate_kept_base`, `not_applied`); `decisio_teach_residual_head_answers_total` and `decisio_teach_residual_head_registrations_total` count the residual head by route ([monitoring.md](monitoring.md)).
+`decisio_abstention_answers_total` and `decisio_abstention_registrations_total` count abstention by route ([monitoring.md](monitoring.md)).
 
 ## Limits
 

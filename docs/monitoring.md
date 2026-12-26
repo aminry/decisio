@@ -54,6 +54,8 @@ The Prometheus client also exports `_created` timestamps for its counters and hi
 | `decisio_feature_answers_total` | counter | feature | Answers using a feature, including teach, intent head, dynamic options, context, abstention, table answered, table deferred, table explored, calculator, thinking, header layout, state truncation and header limiting. |
 | `decisio_abstention_ratio` | gauge | | Share of answered questions that abstained. |
 | `decisio_abstention_eligible_ratio` | gauge | | Share of questions with an abstention option that abstained. |
+| `decisio_abstention_answers_total` | counter | route, abstained | Questions answered through an abstention task, by route (`text` or `image`) and by whether they abstained ([tasks.md](tasks.md#abstention-on-image-requests)). |
+| `decisio_abstention_registrations_total` | counter | route, applied | Successful abstention task registrations, by route and by whether the threshold was kept (`true`) or not (`false`). |
 | `decisio_certificate_answers_total` | counter | certified, reason | Answers reporting a certificate, by whether it certified and reason (`certified`, the reasons in [the API](api.md), or `other`). |
 | `decisio_certificates_suspended` | gauge | | Registered certificates currently suspended. |
 | `decisio_registrations_total` | counter | kind, outcome | Teach and certify attempts by `success` or `error`. |
