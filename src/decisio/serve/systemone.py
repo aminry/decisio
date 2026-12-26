@@ -2120,7 +2120,8 @@ class SystemOne:
                 if observing and via.get(i) not in ("table", "learn:table", "learn:spot_check"):
                     calibrated_count += int(
                         bool(t.get("calibration", {}).get("applied"))
-                        and not head_applies(t) and not self.head_stale(t)
+                        and not head_applies(t)
+                        and not self.head_stale(t)
                         and not self.calibration_stale(t, q.type, len(p))
                     )
                 if swapped[i]:
@@ -2235,7 +2236,8 @@ class SystemOne:
                 answers[name] = self.abstention_answer(q, keys, p, plans[i], imajev_ext)
                 if observing:
                     did = int(
-                        answers[name]["abstained"] if "abstained" in answers[name]
+                        answers[name]["abstained"]
+                        if "abstained" in answers[name]
                         else answers[name].get("choice") == keys[plans[i][0]]
                     )
                     abstained_count += did
@@ -2401,10 +2403,20 @@ class SystemOne:
             usage["output_tokens"] += think_report["tokens"]
             usage["thinking_tokens"] = think_report["tokens"]
         first_id = self.label_answers(
-            req, names, wire, rts, answers, plain_of,
+            req,
+            names,
+            wire,
+            rts,
+            answers,
+            plain_of,
             forecast_eligible=(
-                len(wire) == 1 and cut is None and hl is None and orders == CERTIFIED_ORDERS and not second
-                and not getattr(self._probe, "on", False) and not info.get("batch")
+                len(wire) == 1
+                and cut is None
+                and hl is None
+                and orders == CERTIFIED_ORDERS
+                and not second
+                and not getattr(self._probe, "on", False)
+                and not info.get("batch")
             ),
         )
         out = {
@@ -2421,10 +2433,12 @@ class SystemOne:
                         "features": {
                             "teach": calibrated_count,
                             "dynamic": sum(bool(t and t.get("dynamic")) for t in rts),
-                            "intent_head": len(hidden) + sum(
+                            "intent_head": len(hidden)
+                            + sum(
                                 i in served and head_applies(t) and not self.head_stale(t)
                                 for i, t in enumerate(rts)
-                                if t is not None and via.get(i) not in ("table", "learn:table", "learn:spot_check")
+                                if t is not None
+                                and via.get(i) not in ("table", "learn:table", "learn:spot_check")
                                 and self.hidden_engine is not None
                             ),
                             "context": len(wire) if context is not None else 0,
@@ -3156,9 +3170,9 @@ class SystemOne:
         if (traffic := label_record.get("traffic")) is not None:
             if LB.supports_labels_needed(traffic):
                 key = label_record["secret"]["digest_key"]
-                task["monitor"]["traffic_forecast_excluded"] = sorted({
-                    LB.hk1(key, LB.state_text(state)) for _, state, _ in (*fit_ex, *cert_ex)
-                })
+                task["monitor"]["traffic_forecast_excluded"] = sorted(
+                    {LB.hk1(key, LB.state_text(state)) for _, state, _ in (*fit_ex, *cert_ex)}
+                )
             return
         if (
             task.get("fast_table")
@@ -4967,7 +4981,16 @@ class SystemOne:
         return new
 
     def certified_fields(
-        self, t, q, keys, p, chosen: int, shared: bool = False, via: str | None = None, before=None, traffic=None,
+        self,
+        t,
+        q,
+        keys,
+        p,
+        chosen: int,
+        shared: bool = False,
+        via: str | None = None,
+        before=None,
+        traffic=None,
         forecast_state=None,
     ) -> dict:
         """The fields an answer of a certified task carries: whether it is certified, the certificate (of kind gold:
@@ -5011,8 +5034,12 @@ class SystemOne:
             reason = "below_threshold"
         m = monitors.get(t["id"])
         if (
-            m is not None and m.base is t.get("monitor") and m.forecast_pending
-            and forecast_state is not None and not shared and not getattr(self._probe, "on", False)
+            m is not None
+            and m.base is t.get("monitor")
+            and m.forecast_pending
+            and forecast_state is not None
+            and not shared
+            and not getattr(self._probe, "on", False)
             and reason in (None, "below_threshold", "nothing_certified")
         ):
             m.observe_forecast(coverage_digest(forecast_state), float(max(p)))
@@ -5181,8 +5208,10 @@ class SystemOne:
             if log is not None and log.secret == task["labels"]["secret"]:
                 return {**out, **log.labels_needed_status(excluded)}
             reason = "No estimate is available yet. It needs answered requests and certification-region labels."
-        elif not traffic and (monitor := self.task_store.monitors.get(task["id"])) is not None and (
-            monitor.base is task.get("monitor") and monitor.forecast_sample
+        elif (
+            not traffic
+            and (monitor := self.task_store.monitors.get(task["id"])) is not None
+            and (monitor.base is task.get("monitor") and monitor.forecast_sample)
         ):
             return {**out, **monitor.labels_needed_status()}
         else:
@@ -5403,7 +5432,7 @@ class SystemOne:
     def register_task(self, task_id: str, option: dict, match: str, examples: list[tuple]) -> dict:
         """Fit and store a task from labelled examples [(request, images, imajev_ext, gold, tag)], gold None for
         unanswerable (decisio.serve.abstention.fit, its acceptance rule)."""
-        from decisio.serve.abstention import decide, fit
+        from decisio.serve.abstention import IMAGE_SIGN_ALPHA, decide, fit
 
         self.task_precheck("abstention", task_id)
         if bool(option.get("key") is not None) == bool(option.get("append")):
@@ -5443,7 +5472,7 @@ class SystemOne:
             )
         if match == "option_keys" and len(kps) != 1:
             raise ValueError("the examples of an option-keys task must share one set of option keys")
-        cfg = fit(p_abs, unans, ok, plain_right, plain_false)
+        cfg = fit(p_abs, unans, ok, plain_right, plain_false, sign_alpha=IMAGE_SIGN_ALPHA if own and all(own) else None)
         task = {
             "id": task_id,
             "option": option,
@@ -6562,8 +6591,12 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
         try:
             task, fitted = await run_in_threadpool(
                 functools.partial(
-                    systemone.register_readout_task, layout=layout, labels=labels, average_error=average_error,
-                    coverage_examples=coverage_examples, route=route,
+                    systemone.register_readout_task,
+                    layout=layout,
+                    labels=labels,
+                    average_error=average_error,
+                    coverage_examples=coverage_examples,
+                    route=route,
                 ),
                 str(body["id"]),
                 examples,

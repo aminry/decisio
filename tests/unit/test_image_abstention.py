@@ -14,6 +14,9 @@
   IA4  a server without its own image engine is unchanged: an image example still needs --image-model there, and
        text examples with imajev's extension (`"images": []`) register a text task on an --images on server
   IA5  metrics: decisio_abstention_answers_total and decisio_abstention_registrations_total carry the route
+  IA7  the image acceptance rule: an image abstention task also needs a one-sided exact sign test on its leave-one-out
+       wins and losses against plain at IMAGE_SIGN_ALPHA; a margin the text rule accepts is kept plain, and a text
+       task's record and fit are what they were
   IA6  both engines that read images (the CPU stand-in of the vLLM path and the tiny MLX model): an image abstention
        task registers and serves, its served probabilities the registration's
 
@@ -127,6 +130,40 @@ def test_ia1_a_mix_of_text_and_image_examples_and_a_layout_are_refused():
     assert r.status_code == 422 and "text or image" in r.text
     r = client.post("/v1/abstention/tasks", json={**declared(), "layout": "plain"})
     assert r.status_code == 422 and "no layout" in r.text
+
+
+# ---- IA7 the image acceptance rule ----------------------------------------------------------------------------------
+
+
+def _margin(n_unanswerable, n=20):
+    """n examples with an appended option: the unanswerable ones read sure of the option, the others sure of their
+    gold; plain (without the option) gets every answerable one right and no unanswerable one."""
+    u = [i < n_unanswerable for i in range(n)]
+    p_abs = [0.9 if x else 0.1 for x in u]
+    ok = [not x for x in u]
+    return p_abs, u, ok, list(ok), [False] * n
+
+
+def test_ia7_a_margin_the_text_rule_accepts_is_kept_plain_on_an_image_task():
+    text = A.fit(*_margin(2))
+    image = A.fit(*_margin(2), sign_alpha=A.IMAGE_SIGN_ALPHA)
+    assert text["applied"] and not image["applied"]
+    assert image["loo_wins"] == 2 and image["loo_losses"] == 0 and image["sign_p"] == 0.25
+    assert image["acceptance"] == "sign test at 0.01" and "sign test P 0.25" in image["reason"]
+    strong = A.fit(*_margin(10), sign_alpha=A.IMAGE_SIGN_ALPHA)
+    assert strong["applied"] and strong["sign_p"] == 2**-10 and strong["threshold"] == text["threshold"]
+
+
+def test_ia7_a_text_fit_and_record_are_what_they_were():
+    keys = {"format", "n", "n_unanswerable", "applied", "threshold", "loo_right_threshold", "loo_false_threshold"}
+    keys |= {"right_plain", "false_plain", "reason"}
+    assert set(A.fit(*_margin(2))) == keys
+    assert set(A.fit(*_margin(1))) == {"format", "n", "n_unanswerable", "applied", "threshold", "reason"}
+    client, _, _ = make()
+    txt = post(client, "/v1/abstention/tasks", declared("txt", kind="text"))["config"]
+    img = post(client, "/v1/abstention/tasks", declared())["config"]
+    assert "acceptance" not in txt and "sign_p" not in txt
+    assert img["acceptance"] == "sign test at 0.01" and img["sign_p"] <= 0.01 and img["applied"]
 
 
 # ---- IA2 routing --------------------------------------------------------------------------------------------------

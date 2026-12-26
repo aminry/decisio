@@ -27,6 +27,9 @@ from decisio.names import record_format
 FORMAT = record_format("abstention")
 MIN_EXAMPLES = 10  # fewer examples: no threshold
 MIN_EACH = 2  # at least this many unanswerable and answerable examples
+# image abstention tasks (records with "route": "image") also need a one-sided exact sign test on the leave-one-out
+# wins and losses against the plain behaviour at this level (fit's `sign_alpha`); text tasks keep the rule above
+IMAGE_SIGN_ALPHA = 0.01
 EPS = 1e-9
 
 
@@ -69,7 +72,13 @@ def best_threshold(p_abs, unanswerable, answer_ok) -> float:
     return best_t
 
 
-def fit(p_abs, unanswerable, answer_ok, plain_right, plain_false) -> dict:
+def sign_test_p(wins: int, losses: int) -> float:
+    """One-sided exact sign test: P(X >= wins) for X ~ Binomial(wins + losses, 1/2)."""
+    m = wins + losses
+    return sum(math.comb(m, i) for i in range(wins, m + 1)) / 2**m if m else 1.0
+
+
+def fit(p_abs, unanswerable, answer_ok, plain_right, plain_false, sign_alpha: float | None = None) -> dict:
     """A task's abstention config from its labelled examples.
 
     p_abs: the abstain option's probability per example; unanswerable: the example's reference is "abstain";
@@ -80,7 +89,11 @@ def fit(p_abs, unanswerable, answer_ok, plain_right, plain_false) -> dict:
     Acceptance rule (fixed in the experiment's PREREG.md before any measurement): at least MIN_EXAMPLES examples with at
     least MIN_EACH unanswerable and MIN_EACH answerable ones; leave-one-out, the threshold rule gets at least one more
     example right than the plain behaviour and makes no more false abstentions. Otherwise the task keeps the plain
-    behaviour (`applied` false, no threshold)."""
+    behaviour (`applied` false, no threshold).
+
+    With `sign_alpha` (image abstention tasks, IMAGE_SIGN_ALPHA), the threshold must also beat the plain behaviour by a
+    one-sided exact sign test on the examples it gets right and plain gets wrong (wins) and the reverse (losses),
+    leave-one-out, at that level; the record then carries those counts, the test's P and `acceptance`."""
     n = len(p_abs)
     n_u = int(sum(bool(u) for u in unanswerable))
     base = {"format": FORMAT, "n": n, "n_unanswerable": n_u, "applied": False, "threshold": None}
@@ -90,13 +103,15 @@ def fit(p_abs, unanswerable, answer_ok, plain_right, plain_false) -> dict:
             "reason": f"needs at least {MIN_EXAMPLES} examples with {MIN_EACH} unanswerable and "
             f"{MIN_EACH} answerable ones",
         }
-    loo_right = loo_false = 0
+    loo_right = loo_false = wins = losses = 0
     for i in range(n):
         keep = [j for j in range(n) if j != i]
         t = best_threshold([p_abs[j] for j in keep], [unanswerable[j] for j in keep], [answer_ok[j] for j in keep])
         r, f = outcome(p_abs[i], unanswerable[i], answer_ok[i], t)
         loo_right += r
         loo_false += f
+        wins += bool(r) and not bool(plain_right[i])
+        losses += bool(plain_right[i]) and not bool(r)
     plain_r, plain_f = int(sum(plain_right)), int(sum(plain_false))
     t = best_threshold(p_abs, unanswerable, answer_ok)
     evidence = {
@@ -105,20 +120,29 @@ def fit(p_abs, unanswerable, answer_ok, plain_right, plain_false) -> dict:
         "right_plain": plain_r,
         "false_plain": plain_f,
     }
-    if loo_right >= plain_r + 1 and loo_false <= plain_f:
+    accepted = loo_right >= plain_r + 1 and loo_false <= plain_f
+    sign = ""
+    if sign_alpha is not None:
+        sp = sign_test_p(wins, losses)
+        evidence.update(
+            {"acceptance": f"sign test at {sign_alpha:g}", "loo_wins": wins, "loo_losses": losses, "sign_p": sp}
+        )
+        sign = f", sign test P {sp:.3g} against {sign_alpha:g}"
+        accepted = accepted and sp <= sign_alpha
+    if accepted:
         return {
             **base,
             **evidence,
             "applied": True,
             "threshold": t,
-            "reason": f"leave-one-out {loo_right} of {n} right against {plain_r} for the plain behaviour",
+            "reason": f"leave-one-out {loo_right} of {n} right against {plain_r} for the plain behaviour{sign}",
         }
     return {
         **base,
         **evidence,
         "fitted_threshold": t,
         "reason": f"leave-one-out {loo_right} right, {loo_false} false abstentions against the plain behaviour's "
-        f"{plain_r}, {plain_f}: kept plain",
+        f"{plain_r}, {plain_f}{sign}: kept plain",
     }
 
 
