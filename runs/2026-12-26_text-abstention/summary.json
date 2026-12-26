@@ -1,0 +1,2062 @@
+{
+ "server": "tuned Gemma 4 12B, six-bit MLX conversion, calibrated; --backend mlx; its repository defaults (yes/no in letters, choice 1.0835, yes/no 1.4339, global 3.592); prefix cache off",
+ "rule": "text and image abstention: the leave-one-out rule (at least one more example right than plain, no more false abstentions) and a one-sided exact sign test on the leave-one-out wins and losses at 0.01",
+ "held_out": "400 rows per question: 300 answerable, 100 out-of-scope messages labelled null",
+ "arms": {
+  "0.69.0 fit, rule without the sign test": {
+   "clinc-200": {
+    "applied_draws": 2,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     0.05,
+     -0.05465120272041313,
+     0.15465120272041313
+    ],
+    "d_false_abstentions_mean_95": [
+     0.1,
+     -0.044051794835243074,
+     0.24405179483524309
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9929999999999998,
+    "threshold_side_answered_unanswerable": 0.25849999999999995,
+    "threshold_side_accuracy_answered_in_scope": 0.8959381284884641,
+    "threshold_side_abstained_unanswerable": 0.7415,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": [
+     {
+      "seed": 5,
+      "threshold": 0.33367281232493784,
+      "right_wins": 1,
+      "right_losses": 1,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 0.75,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 12,
+      "threshold": 0.3210216112499552,
+      "right_wins": 2,
+      "right_losses": 1,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 0.875,
+      "p_false_more": 0.5
+     }
+    ]
+   },
+   "clinc-100": {
+    "applied_draws": 3,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     0.7,
+     -0.3960144519083597,
+     1.7960144519083596
+    ],
+    "d_false_abstentions_mean_95": [
+     0.25,
+     -0.22716213294288456,
+     0.7271621329428846
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9924999999999999,
+    "threshold_side_answered_unanswerable": 0.2505,
+    "threshold_side_accuracy_answered_in_scope": 0.8958874833366789,
+    "threshold_side_abstained_unanswerable": 0.7495,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": [
+     {
+      "seed": 5,
+      "threshold": 0.3852471872884023,
+      "right_wins": 0,
+      "right_losses": 1,
+      "false_more": 0,
+      "false_fewer": 1,
+      "p_right_worse": 0.5,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 10,
+      "threshold": 0.07997117949004294,
+      "right_wins": 11,
+      "right_losses": 3,
+      "false_more": 4,
+      "false_fewer": 0,
+      "p_right_worse": 0.9935302734375,
+      "p_false_more": 0.0625
+     },
+     {
+      "seed": 19,
+      "threshold": 0.14743865058477898,
+      "right_wins": 9,
+      "right_losses": 2,
+      "false_more": 2,
+      "false_fewer": 0,
+      "p_right_worse": 0.994140625,
+      "p_false_more": 0.25
+     }
+    ]
+   },
+   "clinc-20": {
+    "applied_draws": 1,
+    "G1_every_applied_draw": false,
+    "G2": true,
+    "d_right_mean_95": [
+     0.2,
+     -0.2186048108816525,
+     0.6186048108816525
+    ],
+    "d_false_abstentions_mean_95": [
+     0.85,
+     -0.9290704462470235,
+     2.6290704462470234
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9904999999999997,
+    "threshold_side_answered_unanswerable": 0.2505,
+    "threshold_side_accuracy_answered_in_scope": 0.8960143542955409,
+    "threshold_side_abstained_unanswerable": 0.7495,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": [
+     {
+      "seed": 9,
+      "threshold": 0.010892523766950534,
+      "right_wins": 19,
+      "right_losses": 15,
+      "false_more": 17,
+      "false_fewer": 0,
+      "p_right_worse": 0.804235847434029,
+      "p_false_more": 7.62939453125e-06
+     }
+    ]
+   },
+   "bank-200": {
+    "applied_draws": 8,
+    "G1_every_applied_draw": true,
+    "G2": false,
+    "d_right_mean_95": [
+     36.8,
+     15.158325175456007,
+     58.44167482454399
+    ],
+    "d_false_abstentions_mean_95": [
+     2.0,
+     0.8238220204052178,
+     3.176177979594782
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9933333333333334,
+    "threshold_side_answered_unanswerable": 0.612,
+    "threshold_side_accuracy_answered_in_scope": 0.7449491525423728,
+    "threshold_side_abstained_unanswerable": 0.388,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 0.07075964650589182,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 1,
+      "threshold": 0.06043370734352002,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 5,
+      "threshold": 0.07075964650589182,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 6,
+      "threshold": 0.0637756580721321,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 7,
+      "threshold": 0.07600177834612301,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 9,
+      "threshold": 0.0637756580721321,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 15,
+      "threshold": 0.07253846628649997,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 16,
+      "threshold": 0.07075964650589182,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     }
+    ]
+   },
+   "bank-100": {
+    "applied_draws": 14,
+    "G1_every_applied_draw": true,
+    "G2": false,
+    "d_right_mean_95": [
+     64.6,
+     44.29238653310952,
+     84.90761346689047
+    ],
+    "d_false_abstentions_mean_95": [
+     3.1,
+     2.060118527578232,
+     4.139881472421768
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9896666666666667,
+    "threshold_side_answered_unanswerable": 0.32100000000000006,
+    "threshold_side_accuracy_answered_in_scope": 0.7433345888261143,
+    "threshold_side_abstained_unanswerable": 0.679,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 0.1045353934861149,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 1,
+      "threshold": 0.0505140097275065,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 2,
+      "threshold": 0.055062923292902376,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 3,
+      "threshold": 0.07123536487420695,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 4,
+      "threshold": 0.09358272801785644,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 5,
+      "threshold": 0.056574299849256646,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 8,
+      "threshold": 0.07075964650589182,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 9,
+      "threshold": 0.09150558674028397,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 11,
+      "threshold": 0.07150995964805462,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 12,
+      "threshold": 0.08122989529502564,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 14,
+      "threshold": 0.056574299849256646,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 17,
+      "threshold": 0.07075964650589182,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 18,
+      "threshold": 0.056574299849256646,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 19,
+      "threshold": 0.10530239073783831,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     }
+    ]
+   },
+   "bank-20": {
+    "applied_draws": 16,
+    "G1_every_applied_draw": true,
+    "G2": false,
+    "d_right_mean_95": [
+     73.75,
+     56.042840063631424,
+     91.45715993636858
+    ],
+    "d_false_abstentions_mean_95": [
+     3.65,
+     2.710590346424129,
+     4.589409653575871
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9878333333333333,
+    "threshold_side_answered_unanswerable": 0.22400000000000006,
+    "threshold_side_accuracy_answered_in_scope": 0.7428614165012469,
+    "threshold_side_abstained_unanswerable": 0.7760000000000001,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 0.1583886223231675,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 1,
+      "threshold": 0.04686560492991813,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 2,
+      "threshold": 0.06043370734352002,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 4,
+      "threshold": 0.04474783675326864,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 5,
+      "threshold": 0.0473538437212001,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 6,
+      "threshold": 0.09008422920814788,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 8,
+      "threshold": 0.06969317003007103,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 9,
+      "threshold": 0.05311170430170331,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 11,
+      "threshold": 0.0661728378053436,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 12,
+      "threshold": 0.08563107474560205,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 4,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.0625
+     },
+     {
+      "seed": 14,
+      "threshold": 0.053263815873682605,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 15,
+      "threshold": 0.09745725492977597,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 16,
+      "threshold": 0.03877146244094025,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 17,
+      "threshold": 0.08111514785938327,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 18,
+      "threshold": 0.05543478992749639,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 19,
+      "threshold": 0.08472240828172277,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     }
+    ]
+   },
+   "bankyn-200": {
+    "applied_draws": 3,
+    "G1_every_applied_draw": false,
+    "G2": true,
+    "d_right_mean_95": [
+     0.2,
+     -0.3389924622233315,
+     0.7389924622233315
+    ],
+    "d_false_abstentions_mean_95": [
+     0.85,
+     -0.37679178554846293,
+     2.0767917855484628
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9971666666666668,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7327903780068729,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 9,
+      "threshold": 0.42629704388057305,
+      "right_wins": 5,
+      "right_losses": 5,
+      "false_more": 8,
+      "false_fewer": 0,
+      "p_right_worse": 0.623046875,
+      "p_false_more": 0.00390625
+     },
+     {
+      "seed": 15,
+      "threshold": 0.4167290904563792,
+      "right_wins": 5,
+      "right_losses": 6,
+      "false_more": 9,
+      "false_fewer": 0,
+      "p_right_worse": 0.5,
+      "p_false_more": 0.001953125
+     },
+     {
+      "seed": 19,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     }
+    ]
+   },
+   "bankyn-100": {
+    "applied_draws": 4,
+    "G1_every_applied_draw": false,
+    "G2": true,
+    "d_right_mean_95": [
+     0.65,
+     -0.25184298259029214,
+     1.5518429825902922
+    ],
+    "d_false_abstentions_mean_95": [
+     0.5,
+     -0.5465120272041315,
+     1.5465120272041315
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9983333333333333,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7334137931034482,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 7,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 14,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 16,
+      "threshold": 0.4015326593698892,
+      "right_wins": 5,
+      "right_losses": 7,
+      "false_more": 10,
+      "false_fewer": 0,
+      "p_right_worse": 0.38720703125,
+      "p_false_more": 0.0009765625
+     },
+     {
+      "seed": 17,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     }
+    ]
+   },
+   "bankyn-20": {
+    "applied_draws": 2,
+    "G1_every_applied_draw": false,
+    "G2": true,
+    "d_right_mean_95": [
+     -1.1,
+     -3.192473186112261,
+     0.9924731861122607
+    ],
+    "d_false_abstentions_mean_95": [
+     2.0,
+     -1.2566893574469291,
+     5.256689357446929
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9933333333333332,
+    "threshold_side_answered_unanswerable": 0.9995,
+    "threshold_side_accuracy_answered_in_scope": 0.731080459770115,
+    "threshold_side_abstained_unanswerable": 0.0005,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 5,
+      "threshold": 0.2963980793073464,
+      "right_wins": 6,
+      "right_losses": 26,
+      "false_more": 30,
+      "false_fewer": 0,
+      "p_right_worse": 0.0002675263676792383,
+      "p_false_more": 9.313225746154785e-10
+     },
+     {
+      "seed": 17,
+      "threshold": 0.39244495358098547,
+      "right_wins": 5,
+      "right_losses": 7,
+      "false_more": 10,
+      "false_fewer": 0,
+      "p_right_worse": 0.38720703125,
+      "p_false_more": 0.0009765625
+     }
+    ]
+   }
+  },
+  "this fit, rule without the sign test": {
+   "clinc-200": {
+    "applied_draws": 2,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     0.05,
+     -0.05465120272041313,
+     0.15465120272041313
+    ],
+    "d_false_abstentions_mean_95": [
+     0.1,
+     -0.044051794835243074,
+     0.24405179483524309
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9929999999999998,
+    "threshold_side_answered_unanswerable": 0.25849999999999995,
+    "threshold_side_accuracy_answered_in_scope": 0.8959381284884641,
+    "threshold_side_abstained_unanswerable": 0.7415,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": [
+     {
+      "seed": 5,
+      "threshold": 0.33367281232493784,
+      "right_wins": 1,
+      "right_losses": 1,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 0.75,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 12,
+      "threshold": 0.3210216112499552,
+      "right_wins": 2,
+      "right_losses": 1,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 0.875,
+      "p_false_more": 0.5
+     }
+    ]
+   },
+   "clinc-100": {
+    "applied_draws": 3,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     0.7,
+     -0.3960144519083597,
+     1.7960144519083596
+    ],
+    "d_false_abstentions_mean_95": [
+     0.25,
+     -0.22716213294288456,
+     0.7271621329428846
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9924999999999999,
+    "threshold_side_answered_unanswerable": 0.2505,
+    "threshold_side_accuracy_answered_in_scope": 0.8958874833366789,
+    "threshold_side_abstained_unanswerable": 0.7495,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": [
+     {
+      "seed": 5,
+      "threshold": 0.3852471872884023,
+      "right_wins": 0,
+      "right_losses": 1,
+      "false_more": 0,
+      "false_fewer": 1,
+      "p_right_worse": 0.5,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 10,
+      "threshold": 0.07997117949004294,
+      "right_wins": 11,
+      "right_losses": 3,
+      "false_more": 4,
+      "false_fewer": 0,
+      "p_right_worse": 0.9935302734375,
+      "p_false_more": 0.0625
+     },
+     {
+      "seed": 19,
+      "threshold": 0.14743865058477898,
+      "right_wins": 9,
+      "right_losses": 2,
+      "false_more": 2,
+      "false_fewer": 0,
+      "p_right_worse": 0.994140625,
+      "p_false_more": 0.25
+     }
+    ]
+   },
+   "clinc-20": {
+    "applied_draws": 1,
+    "G1_every_applied_draw": false,
+    "G2": true,
+    "d_right_mean_95": [
+     0.2,
+     -0.2186048108816525,
+     0.6186048108816525
+    ],
+    "d_false_abstentions_mean_95": [
+     0.85,
+     -0.9290704462470235,
+     2.6290704462470234
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9904999999999997,
+    "threshold_side_answered_unanswerable": 0.2505,
+    "threshold_side_accuracy_answered_in_scope": 0.8960143542955409,
+    "threshold_side_abstained_unanswerable": 0.7495,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": [
+     {
+      "seed": 9,
+      "threshold": 0.010892523766950534,
+      "right_wins": 19,
+      "right_losses": 15,
+      "false_more": 17,
+      "false_fewer": 0,
+      "p_right_worse": 0.804235847434029,
+      "p_false_more": 7.62939453125e-06
+     }
+    ]
+   },
+   "bank-200": {
+    "applied_draws": 1,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     4.65,
+     -5.082561852998422,
+     14.382561852998423
+    ],
+    "d_false_abstentions_mean_95": [
+     0.15,
+     -0.16395360816123947,
+     0.46395360816123943
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9995,
+    "threshold_side_answered_unanswerable": 0.9515,
+    "threshold_side_accuracy_answered_in_scope": 0.7463703703703702,
+    "threshold_side_abstained_unanswerable": 0.0485,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 1,
+      "threshold": 0.09494444564606323,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     }
+    ]
+   },
+   "bank-100": {
+    "applied_draws": 5,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     22.95,
+     3.8614158882964844,
+     42.038584111703514
+    ],
+    "d_false_abstentions_mean_95": [
+     0.55,
+     -0.047327828040637177,
+     1.1473278280406372
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9981666666666668,
+    "threshold_side_answered_unanswerable": 0.76,
+    "threshold_side_accuracy_answered_in_scope": 0.7445235740814222,
+    "threshold_side_abstained_unanswerable": 0.24,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 0.3236784041046124,
+      "right_wins": 98,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 1,
+      "threshold": 0.04959005987467847,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 2,
+      "threshold": 0.16137260252544133,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 9,
+      "threshold": 0.6726373907248077,
+      "right_wins": 96,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 19,
+      "threshold": 0.464969003557527,
+      "right_wins": 98,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     }
+    ]
+   },
+   "bank-20": {
+    "applied_draws": 16,
+    "G1_every_applied_draw": true,
+    "G2": false,
+    "d_right_mean_95": [
+     72.7,
+     55.222045352009474,
+     90.17795464799053
+    ],
+    "d_false_abstentions_mean_95": [
+     2.5,
+     1.379025662925628,
+     3.6209743370743723
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9916666666666665,
+    "threshold_side_answered_unanswerable": 0.236,
+    "threshold_side_accuracy_answered_in_scope": 0.7405086133137507,
+    "threshold_side_abstained_unanswerable": 0.764,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 0.944379606638316,
+      "right_wins": 90,
+      "right_losses": 6,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 1,
+      "threshold": 0.06453309939788064,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 2,
+      "threshold": 0.15181513693039428,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 3,
+      "threshold": 0.6423142831262105,
+      "right_wins": 96,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 4,
+      "threshold": 0.031106943541275103,
+      "right_wins": 99,
+      "right_losses": 8,
+      "false_more": 6,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.015625
+     },
+     {
+      "seed": 5,
+      "threshold": 0.023708806896159677,
+      "right_wins": 99,
+      "right_losses": 8,
+      "false_more": 6,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.015625
+     },
+     {
+      "seed": 6,
+      "threshold": 0.7682199908113216,
+      "right_wins": 95,
+      "right_losses": 6,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 8,
+      "threshold": 0.19164751352188902,
+      "right_wins": 98,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 9,
+      "threshold": 0.030541260107402768,
+      "right_wins": 99,
+      "right_losses": 8,
+      "false_more": 6,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.015625
+     },
+     {
+      "seed": 11,
+      "threshold": 0.0780760570355337,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 14,
+      "threshold": 0.13603912228605272,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 15,
+      "threshold": 0.5111202153197753,
+      "right_wins": 98,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 16,
+      "threshold": 0.028025761314446396,
+      "right_wins": 99,
+      "right_losses": 8,
+      "false_more": 6,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.015625
+     },
+     {
+      "seed": 17,
+      "threshold": 0.6521044182950793,
+      "right_wins": 96,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 18,
+      "threshold": 0.10598963147842004,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 19,
+      "threshold": 0.6089444064931018,
+      "right_wins": 96,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     }
+    ]
+   },
+   "bankyn-200": {
+    "applied_draws": 18,
+    "G1_every_applied_draw": true,
+    "G2": false,
+    "d_right_mean_95": [
+     4.25,
+     3.5398150740466705,
+     4.960184925953329
+    ],
+    "d_false_abstentions_mean_95": [
+     1.2,
+     0.6400272759663819,
+     1.759972724033618
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9959999999999999,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7471683548540857,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 0.5490745031529372,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 2,
+      "threshold": 0.5140525301569648,
+      "right_wins": 5,
+      "right_losses": 1,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 0.984375,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 4,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 5,
+      "threshold": 0.5490745031529372,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 6,
+      "threshold": 0.47939580638972457,
+      "right_wins": 5,
+      "right_losses": 1,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 0.984375,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 7,
+      "threshold": 0.5490745031529372,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 8,
+      "threshold": 0.5144690405100993,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 2,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.25
+     },
+     {
+      "seed": 9,
+      "threshold": 0.542005346424874,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 10,
+      "threshold": 0.5490745031529372,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 11,
+      "threshold": 0.5140525301569648,
+      "right_wins": 5,
+      "right_losses": 1,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 0.984375,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 12,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 13,
+      "threshold": 0.542419224778348,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 14,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 15,
+      "threshold": 0.5140525301569648,
+      "right_wins": 5,
+      "right_losses": 1,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 0.984375,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 16,
+      "threshold": 0.5494873031494433,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 17,
+      "threshold": 0.5120789467201975,
+      "right_wins": 5,
+      "right_losses": 1,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 0.984375,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 18,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 19,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     }
+    ]
+   },
+   "bankyn-100": {
+    "applied_draws": 13,
+    "G1_every_applied_draw": true,
+    "G2": false,
+    "d_right_mean_95": [
+     3.1,
+     1.9956029062631366,
+     4.204397093736864
+    ],
+    "d_false_abstentions_mean_95": [
+     0.55,
+     0.03563220859048666,
+     1.0643677914095133
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9981666666666665,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7417093172527954,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 1,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 5,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 6,
+      "threshold": 0.5040109830388465,
+      "right_wins": 5,
+      "right_losses": 1,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 0.984375,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 7,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 8,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 9,
+      "threshold": 0.5494873031494433,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 11,
+      "threshold": 0.5120789467201975,
+      "right_wins": 5,
+      "right_losses": 1,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 0.984375,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 12,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 14,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 16,
+      "threshold": 0.48750528367939744,
+      "right_wins": 5,
+      "right_losses": 1,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 0.984375,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 17,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 19,
+      "threshold": 0.5490745031529372,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     }
+    ]
+   },
+   "bankyn-20": {
+    "applied_draws": 5,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     1.25,
+     0.2103957184327958,
+     2.289604281567204
+    ],
+    "d_false_abstentions_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 1.0,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7341666666666666,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 3,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 6,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 10,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     },
+     {
+      "seed": 12,
+      "threshold": 1.0,
+      "right_wins": 5,
+      "right_losses": 0,
+      "false_more": 0,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 1.0
+     }
+    ]
+   }
+  },
+  "this fit, rule with the sign test at 0.01": {
+   "clinc-200": {
+    "applied_draws": 0,
+    "G1_every_applied_draw": null,
+    "G2": true,
+    "d_right_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "d_false_abstentions_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9933333333333332,
+    "threshold_side_answered_unanswerable": 0.25999999999999995,
+    "threshold_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "threshold_side_abstained_unanswerable": 0.74,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": []
+   },
+   "clinc-100": {
+    "applied_draws": 0,
+    "G1_every_applied_draw": null,
+    "G2": true,
+    "d_right_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "d_false_abstentions_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9933333333333332,
+    "threshold_side_answered_unanswerable": 0.25999999999999995,
+    "threshold_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "threshold_side_abstained_unanswerable": 0.74,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": []
+   },
+   "clinc-20": {
+    "applied_draws": 0,
+    "G1_every_applied_draw": null,
+    "G2": true,
+    "d_right_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "d_false_abstentions_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9933333333333332,
+    "threshold_side_answered_unanswerable": 0.25999999999999995,
+    "threshold_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "threshold_side_abstained_unanswerable": 0.74,
+    "plain_side_answered_in_scope": 0.9933333333333332,
+    "plain_side_answered_unanswerable": 0.25999999999999995,
+    "plain_side_accuracy_answered_in_scope": 0.8959731543624161,
+    "plain_side_abstained_unanswerable": 0.74,
+    "applied_draws_detail": []
+   },
+   "bank-200": {
+    "applied_draws": 1,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     4.65,
+     -5.082561852998422,
+     14.382561852998423
+    ],
+    "d_false_abstentions_mean_95": [
+     0.15,
+     -0.16395360816123947,
+     0.46395360816123943
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9995,
+    "threshold_side_answered_unanswerable": 0.9515,
+    "threshold_side_accuracy_answered_in_scope": 0.7463703703703702,
+    "threshold_side_abstained_unanswerable": 0.0485,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 1,
+      "threshold": 0.09494444564606323,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     }
+    ]
+   },
+   "bank-100": {
+    "applied_draws": 5,
+    "G1_every_applied_draw": true,
+    "G2": true,
+    "d_right_mean_95": [
+     22.95,
+     3.8614158882964844,
+     42.038584111703514
+    ],
+    "d_false_abstentions_mean_95": [
+     0.55,
+     -0.047327828040637177,
+     1.1473278280406372
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 0.9981666666666668,
+    "threshold_side_answered_unanswerable": 0.76,
+    "threshold_side_accuracy_answered_in_scope": 0.7445235740814222,
+    "threshold_side_abstained_unanswerable": 0.24,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": [
+     {
+      "seed": 0,
+      "threshold": 0.3236784041046124,
+      "right_wins": 98,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 1,
+      "threshold": 0.04959005987467847,
+      "right_wins": 99,
+      "right_losses": 7,
+      "false_more": 5,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.03125
+     },
+     {
+      "seed": 2,
+      "threshold": 0.16137260252544133,
+      "right_wins": 99,
+      "right_losses": 6,
+      "false_more": 3,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.125
+     },
+     {
+      "seed": 9,
+      "threshold": 0.6726373907248077,
+      "right_wins": 96,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     },
+     {
+      "seed": 19,
+      "threshold": 0.464969003557527,
+      "right_wins": 98,
+      "right_losses": 6,
+      "false_more": 1,
+      "false_fewer": 0,
+      "p_right_worse": 1.0,
+      "p_false_more": 0.5
+     }
+    ]
+   },
+   "bank-20": {
+    "applied_draws": 0,
+    "G1_every_applied_draw": null,
+    "G2": true,
+    "d_right_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "d_false_abstentions_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 1.0,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7466666666666666,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": []
+   },
+   "bankyn-200": {
+    "applied_draws": 0,
+    "G1_every_applied_draw": null,
+    "G2": true,
+    "d_right_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "d_false_abstentions_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 1.0,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": []
+   },
+   "bankyn-100": {
+    "applied_draws": 0,
+    "G1_every_applied_draw": null,
+    "G2": true,
+    "d_right_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "d_false_abstentions_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 1.0,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": []
+   },
+   "bankyn-20": {
+    "applied_draws": 0,
+    "G1_every_applied_draw": null,
+    "G2": true,
+    "d_right_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "d_false_abstentions_mean_95": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "held_out_rows": 400,
+    "threshold_side_answered_in_scope": 1.0,
+    "threshold_side_answered_unanswerable": 1.0,
+    "threshold_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "threshold_side_abstained_unanswerable": 0.0,
+    "plain_side_answered_in_scope": 1.0,
+    "plain_side_answered_unanswerable": 1.0,
+    "plain_side_accuracy_answered_in_scope": 0.7300000000000001,
+    "plain_side_abstained_unanswerable": 0.0,
+    "applied_draws_detail": []
+   }
+  }
+ },
+ "draws_changed": {
+  "clinc-200": {
+   "by_the_fit": 0,
+   "by_the_sign_test": 2
+  },
+  "clinc-100": {
+   "by_the_fit": 0,
+   "by_the_sign_test": 3
+  },
+  "clinc-20": {
+   "by_the_fit": 0,
+   "by_the_sign_test": 1
+  },
+  "bank-200": {
+   "by_the_fit": 8,
+   "by_the_sign_test": 0
+  },
+  "bank-100": {
+   "by_the_fit": 14,
+   "by_the_sign_test": 0
+  },
+  "bank-20": {
+   "by_the_fit": 17,
+   "by_the_sign_test": 16
+  },
+  "bankyn-200": {
+   "by_the_fit": 17,
+   "by_the_sign_test": 18
+  },
+  "bankyn-100": {
+   "by_the_fit": 10,
+   "by_the_sign_test": 13
+  },
+  "bankyn-20": {
+   "by_the_fit": 7,
+   "by_the_sign_test": 5
+  }
+ },
+ "server_check_fit": {
+  "clinc-200": {
+   "config_equal": true,
+   "decisions_equal": true,
+   "prob_max_abs": 0.0,
+   "pass": true
+  },
+  "clinc-20": {
+   "config_equal": true,
+   "decisions_equal": true,
+   "prob_max_abs": 0.0,
+   "pass": true
+  },
+  "bank-200": {
+   "config_equal": true,
+   "decisions_equal": true,
+   "prob_max_abs": 0.0,
+   "pass": true
+  },
+  "bank-20": {
+   "config_equal": true,
+   "decisions_equal": true,
+   "prob_max_abs": 0.0,
+   "pass": true
+  },
+  "bankyn-200": {
+   "config_equal": true,
+   "decisions_equal": true,
+   "prob_max_abs": 0.0,
+   "pass": true
+  },
+  "bankyn-20": {
+   "config_equal": true,
+   "decisions_equal": true,
+   "prob_max_abs": 0.0,
+   "pass": true
+  }
+ },
+ "server_check_final": {
+  "clinc-200": {
+   "pass": true,
+   "applied": false,
+   "threshold": null
+  },
+  "clinc-100": {
+   "pass": true,
+   "applied": false,
+   "threshold": null
+  },
+  "clinc-20": {
+   "pass": true,
+   "applied": false,
+   "threshold": null
+  },
+  "bank-200": {
+   "pass": true,
+   "applied": false,
+   "threshold": null
+  },
+  "bank-100": {
+   "pass": true,
+   "applied": true,
+   "threshold": 0.3236784041046124
+  },
+  "bank-20": {
+   "pass": true,
+   "applied": false,
+   "threshold": null
+  },
+  "bankyn-200": {
+   "pass": true,
+   "applied": false,
+   "threshold": null
+  },
+  "bankyn-100": {
+   "pass": true,
+   "applied": false,
+   "threshold": null
+  },
+  "bankyn-20": {
+   "pass": true,
+   "applied": false,
+   "threshold": null
+  }
+ },
+ "server_check_final_reads_max_abs": 0.0
+}

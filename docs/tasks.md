@@ -212,6 +212,25 @@ The description rule (`--describe-options`, on by default) is part of the task's
 
 **Abstention tasks come after the readout task.** An abstention threshold (`POST /v1/abstention/tasks`, a threshold on a "can't tell" option) is fitted on the probabilities the question is actually served with, which include a registered task's correction.
 Register the readout task first and the abstention task second; if you register the readout task again, register its abstention task again too.
+With an option the server appends (`{"append": ...}`), each example is read twice, each read alone and as served: the question with the option at its type's temperature (as a request is served when the threshold applies), and the question without it (the plain behaviour the threshold must beat), in the server's rendering (a yes/no question in letters under `noul_rendering` `letters`) with its readout task.
+
+### When an abstention threshold is kept
+
+An abstention task keeps its threshold only when its labelled examples show it does better than the question served without it (the plain behaviour); otherwise it keeps the plain behaviour (`applied` false), and its record says why.
+- At least 10 examples, with 2 or more unanswerable (`"answer": null`) and 2 or more answerable ones.
+- Leave-one-out, the threshold gets at least one more example right than plain, with no more false abstentions (abstaining on an answerable example).
+- And that gain is clear: among the examples where the two differ, the threshold's wins against its losses pass a one-sided exact sign test at 0.01 (`acceptance`, `loo_wins`, `loo_losses` and `sign_p` in the record's `config`).
+  In practice the threshold needs at least 7 such wins with no loss, 10 with one loss, 12 with two, so a task with few unanswerable examples rarely keeps one.
+  A threshold accepted on a margin of one or two examples abstained on more answerable requests of new traffic than it did on its examples, on text and on images.
+- There is no error target: the threshold is the one that gets the most of your examples right, so it is as good as your examples are like your traffic, and what counts as unanswerable is whatever your null-labelled examples show.
+
+**Measured** (`runs/2026-12-26_text-abstention`), on the tuned Gemma 4 12B on a Mac, three text questions from public intent sets, each with a quarter of its rows replaced by out-of-scope messages: CLINC150 with its declared "out of scope" option, BANKING77's 77 intents with an appended "can't tell", and a yes/no question on BANKING77 messages with an appended "can't tell".
+There were 20, 100 or 200 labelled examples per task, 20 draws each, and every task was measured on 400 held-out rows.
+- With the sign test, no task got significantly fewer held-out rows right or made significantly more false abstentions than the question served without it, in any draw.
+  It kept a threshold only on the BANKING77 question (5 of 20 draws at 100 examples: 22.9 more rows right on average, out of 400; 1 of 20 at 200).
+- Without it, thresholds kept on small margins added false abstentions: on the yes/no question at 100 and 200 examples, in one draw on CLINC150 at 20, and at 20 examples on BANKING77, where they also caught three quarters of the out-of-scope messages (72.7 more rows right, 2.5 more false abstentions out of 300 answerable rows).
+  A task with few unanswerable examples now keeps the plain behaviour instead.
+- Fitted as 0.69.0 fitted an appended option (the global temperature, the plain question in words), BANKING77 kept a threshold in 8 to 16 draws of 20 and added 2.0 to 3.7 false abstentions on average.
 
 ## The residual head
 
@@ -1630,11 +1649,8 @@ curl -s http://127.0.0.1:8000/v1/abstention/tasks -H 'Content-Type: application/
   A declared abstain option (one of the question's own keys) is fitted on what the question is served with before its threshold: the image task's calibration and residual head where an image task asks that question ([Image tasks](#image-tasks)), else the model's own confidence at the image temperature.
   Register the image task first and the abstention task second, as on text.
   An appended option (`{"append": "can't tell"}`, answered through imajev's extension, `match: "imajev_extension"`) is fitted on the question with the option, at the image temperature, against the question as it is served without the option (the plain behaviour, with its image task where one asks it).
-- **The text rule, and a sign test.**
-  At least 10 examples, with 2 or more unanswerable and 2 or more answerable ones.
-  As on text, the threshold is kept only when, leave-one-out, it gets at least one more example right than the question served without it, with no more false abstentions.
-  An image task also needs that gain to be clear: among the examples where the two differ, the threshold's wins against its losses must pass a one-sided exact sign test at 0.01 (`acceptance`, `loo_wins`, `loo_losses` and `sign_p` in the record's `config`).
-  A threshold accepted on a margin of one or two examples abstained on noticeably more answerable pictures of new rows than it did on the examples, so an image task keeps the plain behaviour there.
+- **The same rule as on text** ([When a threshold is kept](#when-an-abstention-threshold-is-kept)).
+  At least 10 examples, with 2 or more unanswerable and 2 or more answerable ones; leave-one-out, at least one more example right than the question served without it, with no more false abstentions; and a one-sided exact sign test at 0.01 on that gain.
   There is no error target: the threshold is the one that gets the most of your examples right, so it is as good as your examples are like your traffic, and what counts as unanswerable is whatever your null-labelled examples show.
 - **Which requests it decides.**
   The record carries `"route": "image"`: the task decides requests with images that ask its question, and no request without images.

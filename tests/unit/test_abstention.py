@@ -5,8 +5,8 @@
 A1  the threshold rule: candidates between consecutive probabilities (log-odds midpoints), the best threshold gets
     the most examples right and ties go to the largest (fewest abstentions);
 A2  the acceptance rule: too few examples or too few of either kind, or no leave-one-out gain over the plain
-    behaviour, or more false abstentions: no threshold; separable examples with a gain: a threshold between the two
-    groups;
+    behaviour, or more false abstentions, or a gain the sign test does not support: no threshold; separable examples
+    with a gain: a threshold between the two groups;
 A3  the decision: with a threshold, abstain when the option's probability exceeds it, otherwise the best other option;
     without, the argmax;
 A4  served (CPU stand-in): a declared option's task changes only `choice`, never the probabilities; an appended option
@@ -37,9 +37,12 @@ def test_a2_acceptance_rule():
     p = [0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.3, 0.5, 0.7, 0.9]
     u = [False] * 8 + [True] * 4
     ok = [True] * 8 + [False] * 4
-    # plain never abstains (an appended option): 8 right, 0 false
-    cfg = fit(p, u, ok, [True] * 8 + [False] * 4, [False] * 12)
+    # plain never abstains (an appended option): 8 right, 0 false; the margin rule alone keeps the threshold
+    cfg = fit(p, u, ok, [True] * 8 + [False] * 4, [False] * 12, sign_alpha=None)
     assert cfg["applied"] and 0.008 < cfg["threshold"] < 0.3 and cfg["loo_right_threshold"] == 12
+    # with the sign test (the default), 4 wins and no loss are not enough at 0.01 (P 1/16)
+    cfg = fit(p, u, ok, [True] * 8 + [False] * 4, [False] * 12)
+    assert not cfg["applied"] and cfg["loo_wins"] == 4 and cfg["sign_p"] == 1 / 16
     # the plain behaviour already abstains right: no gain, kept plain
     cfg = fit(p, u, ok, [True] * 12, [False] * 12)
     assert not cfg["applied"] and cfg["threshold"] is None
