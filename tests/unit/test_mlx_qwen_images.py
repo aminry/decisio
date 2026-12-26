@@ -11,7 +11,7 @@ where mlx-vlm is not installed; the position rule and the refusals that need no 
       is in its row alone
   X3  a read equals a cold one-piece forward of the whole prompt by mlx-vlm's language model at mlx-vlm's own
       positions: a state's picture read once and continued from the prefix cache, a question's own picture after the
-      cached prefix, and a prompt read in chunks
+      cached prefix, and a prompt read in chunks (against one piece on the CPU)
   X4  the prefix cache keeps a state with its pictures: a second read is a hit with the same answer
   X5  M-RoPE matters: the same prompt at plain positions (the cache's length) answers differently
   X6  the vision weights: the add-on in the conversion's own folder is found and checked; refusals
@@ -193,11 +193,16 @@ def test_x3_reads_equal_a_cold_one_piece_forward(tmp_path_factory, mlx_stack):
     rows, _ = expanded_rows(e, STATE, imgs, q)
     for (ids, pics, lab), p in zip(rows, got):
         assert np.allclose(p, one_piece(e, ids, pics, lab), atol=2e-5), (p, one_piece(e, ids, pics, lab))
-    # chunked: a prefill step shorter than the prompt (chunks never end inside an image block)
-    small = make(tmp_path_factory, prefill_step=7, seed=3)
-    chunked, _ = small.answer(STATE, q, images=imgs, tag=TAG)
-    for a, b in zip(got, chunked):
-        assert np.allclose(a, b, atol=2e-5)
+    # chunked: a prefill step shorter than the prompt (chunks never end inside an image block), against one piece.
+    # On the CPU: a Metal float32 matmul rounds a row differently by the number of rows it is read with (since mlx
+    # 0.33.0 fewer than 16 rows take a vector kernel, more take the GEMM), about 1e-3 of a value on an M5, which this
+    # random model carries to the answer; on the CPU a row is the same at any count, so the chunking alone is compared.
+    mx = mlx_stack
+    with mx.stream(mx.cpu):
+        whole, _ = make(tmp_path_factory, seed=3).answer(STATE, q, images=imgs, tag=TAG)
+        chunked, _ = make(tmp_path_factory, prefill_step=7, seed=3).answer(STATE, q, images=imgs, tag=TAG)
+    for a, b in zip(whole, chunked):
+        assert np.allclose(a, b, rtol=0, atol=1e-6), (a, b)
 
 
 def test_x4_the_prefix_cache_keeps_a_state_with_its_pictures(engine):
