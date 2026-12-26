@@ -725,6 +725,32 @@ def test_a_question_read_alone_keeps_its_state_mean_from_its_own_forward(tiny_no
     assert np.array_equal(got[2], separate[2])
 
 
+def test_a_state_first_read_of_several_questions_keeps_each_ones_state_mean_from_its_forward(
+    tiny_no_prefix_cache, monkeypatch
+):
+    # state first, every question's prompt starts with its standalone prompt's tokens up to the state's end: the read
+    # of several questions gives the mean that each question's own head reads, bit for bit, in its one forward
+    from decisio.serve import layout as lay
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    engine, state = tiny_no_prefix_cache, STATE + " The state-first capture case."
+    reader = MLXHiddenReadout(engine, state_mean_layers=(2,))
+    with lay.using(lay.STATE_FIRST):
+        ids, start, end = _span_of(engine, state, QUESTIONS[:1])
+        separate = reader._span_means(ids[:end], start)
+        without = engine.answer(state, QUESTIONS[:3])[0]
+        with reader.capturing(state):
+            with_tap = engine.answer(state, QUESTIONS[:3])[0]
+        assert all(np.array_equal(a, b) for a, b in zip(without, with_tap))
+
+        def no_forward(*a, **kw):
+            raise AssertionError("the mean was read in a second forward")
+
+        monkeypatch.setattr(reader, "_span_means", no_forward)
+        for q in QUESTIONS[:3]:
+            assert np.array_equal(reader.state_mean_read(state, [q])[2], separate[2])
+
+
 def test_a_prefix_cache_hit_keeps_no_mean_and_the_separate_read_still_serves(tiny):
     from decisio.serve.mlx_engine import MLXHiddenReadout
 

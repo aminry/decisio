@@ -2257,8 +2257,18 @@ class SystemOne:
                     and self.head_v2_on(rts[gen[0]], wire[gen[0]])
                 )
                 # a request of one question with a residual head reads the head's standalone prompt: where the reader
-                # can, that read's own forward also gives the state mean (`state_mean_capture`)
-                with self.state_mean_capture(rts[gen[0]], wire[gen[0]], read) if alone else contextlib.nullcontext():
+                # can, that read's own forward also gives the state mean (`state_mean_capture`). State first, every
+                # question's prompt starts with the same tokens up to the state's end as its standalone prompt, so
+                # the read of several questions gives it too (one state, one forward).
+                at_head = gen[0] if alone else None
+                if at_head is None and self.request_layout == lay.STATE_FIRST:
+                    at_head = next((i for i in gen if self.head_v2_on(rts[i], wire[i])), None)
+                capture = (
+                    self.state_mean_capture(rts[at_head], wire[at_head], read)
+                    if at_head is not None
+                    else contextlib.nullcontext()
+                )
+                with capture:
                     if alone and read_prepared is not None:
                         probs, info, prepared_head_row = read_prepared(read, engine_qs[0], adapter)
                     else:

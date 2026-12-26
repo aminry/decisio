@@ -726,7 +726,11 @@ def test_r10_a_question_read_alone_asks_its_reader_for_the_mean_in_the_same_read
     assert ("task" in stages) if certify else ("state_mean" in stages)
 
 
-def test_r10_an_uncertified_request_of_several_questions_times_its_state_mean_reads():
+def test_r10_an_uncertified_header_request_of_several_questions_times_its_state_mean_reads(monkeypatch):
+    from decisio.serve.systemone import SystemOne
+
+    # a server whose layout is the header one (the fake engine records none), its task fitted under it
+    monkeypatch.setattr(SystemOne, "request_layout", property(lambda self: "header"))
     client, so = fleet(tap=CapturingTap())
     assert post_task(client, {"id": "routing", "examples": labelled(400)}).status_code == 200
     so.hidden_engine.armed.clear()
@@ -735,7 +739,20 @@ def test_r10_an_uncertified_request_of_several_questions_times_its_state_mean_re
     request["questions"]["q2"] = other
     r = client.post("/v1/systemone", json=request)
     assert r.status_code == 200, r.text
-    # the request's own read lists both questions: its forward is not a question's standalone prompt, so nothing is
-    # armed, and the state-mean reads are their own stage
+    # a task fitted under the header layout reads both questions before the state: its forward is not a question's
+    # standalone prompt, so nothing is armed, and the state-mean reads are their own stage
     assert so.hidden_engine.armed == []
     assert "state_mean" in dict(kv.split("=") for kv in r.headers["x-decisio-stages"].split(";"))
+
+
+def test_r10_a_state_first_request_of_several_questions_takes_its_state_mean_in_its_own_read():
+    client, so = fleet(tap=CapturingTap())
+    assert post_task(client, {"id": "routing", "examples": labelled(400)}).status_code == 200
+    so.hidden_engine.armed.clear()
+    request = wire("2:0.8:903")
+    request["questions"]["q2"] = dict(request["questions"]["q1"], instructions="Which queue does it go to?")
+    request["layout"] = "plain"
+    r = client.post("/v1/systemone", json=request)
+    assert r.status_code == 200, r.text
+    # state first, the request's read starts with each question's standalone prompt up to the state's end: armed once
+    assert so.hidden_engine.armed == ["2:0.8:903"]

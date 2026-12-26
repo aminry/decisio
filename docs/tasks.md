@@ -258,7 +258,9 @@ An image task gets it too, on the mean over its picture's tokens, for choice que
   A repeat of the same prompt can take the kept mean without rebuilding the prompt or waiting for the engine.
   A new state mean needs a read that computes every token through the end of the state without the prefix cache.
   When the answer has already prepared the same standalone prompt, the new state read reuses that prompt.
-  On a Mac, a question read alone (a certified task's question, or a request of one question) takes the mean in that read's own forward, bit for bit what a separate read computes, so it costs no second forward; a prefix-cache hit computes no state token, and the mean is then read on its own.
+  On a Mac, a question read alone (a certified task's question, or a request of one question) takes the mean in that read's own forward, bit for bit what a separate read computes, so it costs no second forward.
+  So does a read of several questions under the plain layout: each question's prompt starts with the same tokens as its standalone prompt up to the state's end, so one forward gives the mean of every question about that state.
+  A prefix-cache hit computes no state token, and the mean is then read on its own.
   Otherwise each state read runs in its own engine call.
   On vLLM the engine must be started with `--residual-head on`, which adds the two layer-36 keys (`decisio_tap_layers` and `decisio_tap_state_mean_layers`) to the engine setting in effect: the default one, or your own `--engine`, whose other keys are kept.
   The flag is refused on a base the head is not measured on.
