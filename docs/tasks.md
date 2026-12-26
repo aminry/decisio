@@ -23,7 +23,7 @@ Registering a task teaches the server both from a handful of labelled examples o
 - **Calibration** fits one correction per option to the model's answer probabilities: it removes a steady bias toward some options and makes the probabilities honest.
   It works on top of the temperature the server serves the question at: the correction is fitted, accepted or declined, and served on the tempered readout, softmax(log p / T - correction).
 - **The intent head**, for questions with 10 or more options, fits a small linear layer on the model's internal representation of the text: it learns what your labels mean in your data.
-- **The residual head**, on Gemma 4 12B only, for choice questions of 3 or more options that the intent head does not serve, fits a small linear layer on the mean of a middle layer's states over your text, on top of the calibrated answer ([The residual head](#the-residual-head)).
+- **The residual head**, on Gemma 4 12B only, for choice questions of 3 or more options that the intent head does not serve (and, on image tasks, yes/no questions too), fits a small linear layer on the mean of a middle layer's states over your text or your picture, on top of the calibrated answer ([The residual head](#the-residual-head)).
 
 Each is fitted in seconds to minutes when you register, stored with the task, and applied automatically to every later question with the same option list.
 Each is kept only if cross-validation on your own examples shows that it helps; otherwise the question is served exactly as before, and the server tells you why.
@@ -217,6 +217,7 @@ Register the readout task first and the abstention task second; if you register 
 
 For a choice question of 3 or more options that the intent head does not serve, registration can fit one more correction: a linear layer on the mean, over your text's tokens, of the model's layer-36 states.
 It corrects the answer the task serves without it (its calibration, or the temperature alone), so the head only moves what that answer got wrong on your examples.
+An image task gets it too, on the mean over its picture's tokens, for choice questions of 3 or more options and for yes/no questions ([On image tasks](#on-image-tasks)).
 
 - **Where it applies.**
   Gemma 4 12B (bf16) only; choice questions with 3 or more options and options that have content of their own; a task whose intent head does not serve (the intent head serves 10 or more options with at least 2 examples of each and a passing cross-validation, and where it serves the task is exactly as before).
@@ -243,7 +244,7 @@ It corrects the answer the task serves without it (its calibration, or the tempe
   Without it the task registers with `head_v2.applied` false and the reason says so, and a task registered on such a server and served on one with it is served as before until registered again.
   A request whose state cannot be found in its prompt is served without the head (`/health` counts them in `systemone.head_v2_skipped`).
 - **What it does not do.**
-  It is not applied to a request with two orders (`orders: 2`), thinking, or images, which serve the task as before.
+  It is not applied to a request with two orders (`orders: 2`) or thinking, which serve the task as before; a text task is never applied to a request with images, and an image task's head is described below.
   The certificate from examples and the label review run on the distribution the task serves, so they include the head, and a task whose head, calibration or fit is edited is suspended as before.
   Certification from traffic labels does not read the head: it scores answers on the label-free readout (the plain readout at the server's temperature, with no task fit) and serves its certified answers with that readout, so the head is in no certified answer of that route; an answer it does not certify is served as the task serves it, with the head.
 - **Measured.**
@@ -258,6 +259,40 @@ It corrects the answer the task serves without it (its calibration, or the tempe
   Where the cross-validation keeps the head on a state that carries nothing, its weight is fitted small, but it can still be kept by chance.
   Not re-measured: the head's weight between 51 and 99 labelled examples (100, 200 and 1,000 were measured), and the label review's fold rule as shipped (its folds apply the head only where registration could fit it).
   The record is `head_v2`: `applied`, `reason`, `layer`, `weight`, `n_request`, `lambda`, `alpha_fitted`, `alpha`, `cv_logloss`, `inputs_sha256`, and, in the full export, `A` and `c` (float64).
+
+### On image tasks
+
+An image task ([Image tasks](#image-tasks)) fits and serves the residual head as a text task does, with these differences.
+
+- **Where it applies.**
+  Gemma 4 12B with `--images on`; choice questions of 3 or more options with options of their own (letter-choice options keep the base answer, as on text), and yes/no questions.
+  A two-option choice question gets no head.
+  A text yes/no task still gets none: yes/no was measured on images only.
+- **What it reads.**
+  The mean of layer 36's states over the state's pictures: each picture's block of tokens, from its begin-of-image token to its end-of-image token; the state's text is not part of it.
+  It is read from the question's own prompt (the state and that one question), at registration and at serving, and kept per state and question as a text state's mean is.
+- **On the order of the fits.**
+  The head is fitted after the no-harm gate has decided, on what the task serves: the calibration where the gate applied it, else the model's own confidence at the image temperature.
+- **What the server needs.**
+  On vLLM, the same engine setting as for text tasks: `--engine '{"additional_config": {"decisio_tap_layers": [36], "decisio_tap_state_mean_layers": [36]}}'`; the state-mean read is one more engine call with the picture, which computes the whole prompt.
+  On a Mac (`--backend mlx`), nothing: the image engine reads the mean in the state's own forward, so a question whose state was just read costs no extra call.
+  Without it the task registers with `head_v2.applied` false and the reason says so.
+- **Measured.**
+  Offline, with this code on stored reads of the tuned 12B on a Mac, four questions on three public image sets, 20 draws each, half of the labelled examples held out for a certificate (`runs/2026-12-25_image-residual-head/`):
+
+  | Task | Labels | Accuracy without -> with the head | Log loss without -> with |
+  |---|---:|---|---|
+  | Land use (EuroSAT, 10 options) | 200 | 50.7% -> 86.1% | 1.397 -> 0.436 |
+  | Land use | 100 | 47.1% -> 66.8% | 1.490 -> 0.955 |
+  | Garment type (Fashion-MNIST, 10 options) | 200 | 71.3% -> 76.8% | 0.813 -> 0.673 |
+  | Garment type | 100 | 70.9% -> 73.0% | 0.835 -> 0.769 |
+  | Footwear or not (yes/no) | 200 | 96.2% -> 99.7% | 0.105 -> 0.008 |
+  | Cat or not (Oxford-IIIT Pet, yes/no) | 200 | 100% -> 100% | 0.0141 -> 0.0001 |
+
+  No task got worse in accuracy, log loss or calibration error, and every certified error stayed within the noise of its target; land use at 200 labels certified 27% of its answers at alpha 0.1, where it certified none without the head.
+- **Limits.**
+  Measured with one picture alone in the state, on one base on a Mac; states that mix text and pictures, several pictures, and other bases were not measured.
+  At 100 labelled examples the head serves at about a third of its weight (the ramp above), which is where it leaves the most on the table.
 
 ## Label review
 
@@ -1433,7 +1468,7 @@ When you move a client to a task with a context, register the task first, then d
 
 A recurring question about pictures, such as which land cover a satellite image shows or whether a receipt's total reaches an amount, is taught and certified as a text question is.
 Register it from labelled examples whose requests carry their images, on a server whose base reads images itself (`--images on`: a Gemma 4 base, Qwen3.5-4B, Qwen3.5-9B or Qwen3.8-27B, on vLLM, and on a Mac every one of them but Qwen3.8-27B, which is served on vLLM only).
-The task then answers the requests with images that ask its question: calibrated where that helps, with the certified fields where it is certified.
+The task then answers the requests with images that ask its question: calibrated where that helps, corrected by the residual head on Gemma 4 12B where cross-validation keeps it ([On image tasks](#on-image-tasks)), with the certified fields where it is certified.
 
 ```bash
 curl -s http://127.0.0.1:8000/v1/tasks -H 'Content-Type: application/json' -d '{
@@ -1486,7 +1521,7 @@ A text task is never applied to a request with images, and an image task never t
 
 **What an image task does not have.**
 These are refused at registration with 422, or not served on a request with images:
-- the intent head and the residual head (an image task has calibration only);
+- the intent head (the residual head applies, [On image tasks](#on-image-tasks));
 - a fast table, labels from traffic and the `average_error` mode, a `context`, `"options": "dynamic"` and `coverage_examples`;
 - thinking when unsure and `over_limit: "truncate"`, which are not served on a request with images;
 - the label review, which was measured on text tasks.
@@ -1494,7 +1529,7 @@ An abstention task (`POST /v1/abstention/tasks`) with image examples is read by 
 The `--image-model` route, a second engine, applies no registered task.
 
 **Monitoring.**
-`decisio_teach_answers_total` and `decisio_teach_registrations_total` carry the route (`text` or `image`) and the calibration outcome (`applied`, `gate_kept_base`, `not_applied`) ([monitoring.md](monitoring.md)).
+`decisio_teach_answers_total` and `decisio_teach_registrations_total` carry the route (`text` or `image`) and the calibration outcome (`applied`, `gate_kept_base`, `not_applied`); `decisio_teach_residual_head_answers_total` and `decisio_teach_residual_head_registrations_total` count the residual head by route ([monitoring.md](monitoring.md)).
 
 ## Limits
 

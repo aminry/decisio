@@ -86,15 +86,25 @@ class SpanError(RuntimeError):
     """A state-span read that did not see its span: computed in part, or batched with another request."""
 
 
-def span_begin(start: int, end: int, slots: dict[int, int]) -> None:
+def span_begin(start: int, end: int, slots: dict[int, int], ranges=None) -> None:
     """Start a state-span job: the mean over token positions [start, end) of each tapped layer in `slots` ({layer:
-    its index among the tapped layers}), summed by the model's forward (`span_add`) until `span_end`."""
+    its index among the tapped layers}), summed by the model's forward (`span_add`) until `span_end`. `ranges`: the
+    positions to average when they are not the whole of [start, end), as [(a, b)] inside it, in order and apart (an
+    image state's image blocks, decisio.serve.gemma_images); None is [(start, end)]."""
     global _span
     if _span is not None:
         raise SpanError("a state-span read is already running")
     if not 0 <= start < end:
         raise ValueError(f"a state span [{start}, {end}) is empty")
-    _span = {"start": int(start), "end": int(end), "slots": dict(slots), "sum": {}, "seen": 0, "error": None}
+    ranges = [(int(start), int(end))] if ranges is None else [(int(a), int(b)) for a, b in ranges]
+    if (
+        not ranges
+        or any(not start <= a < b <= end for a, b in ranges)
+        or any(b > a2 for (_, b), (a2, _) in zip(ranges, ranges[1:]))
+    ):
+        raise ValueError(f"the ranges {ranges} are not apart, in order and inside [{start}, {end})")
+    _span = {"start": int(start), "end": int(end), "ranges": ranges, "slots": dict(slots), "sum": {}, "seen": 0,
+             "error": None}  # fmt: skip
 
 
 def span_end() -> dict[int, "object"]:
@@ -108,7 +118,7 @@ def span_end() -> dict[int, "object"]:
         raise SpanError("no state-span read is running")
     if job["error"]:
         raise SpanError(job["error"])
-    n = job["end"] - job["start"]
+    n = sum(b - a for a, b in job["ranges"])
     if job["seen"] != n:
         raise SpanError(
             f"the state span [{job['start']}, {job['end']}) was computed for {job['seen']} of its {n} tokens: the "
@@ -133,7 +143,7 @@ def span_add(wide, positions, d: int) -> None:
     import torch
 
     # M-RoPE (a multimodal Qwen class) gives three rows of positions; the first is the token's own position in a text
-    # prompt, and a state-span read is a text prompt (a request with images reads no registered task)
+    # prompt. An image state's span read is on Gemma 4 (one row of positions, the expanded prompt's own)
     pos = positions[0] if positions.dim() == 2 and positions.shape[0] == 3 else positions.reshape(-1)
     real = torch.ones_like(pos, dtype=torch.bool)
     try:
@@ -150,7 +160,9 @@ def span_add(wide, positions, d: int) -> None:
     if p.numel() > 1 and not bool(torch.all(p[1:] - p[:-1] == 1)):
         job["error"] = "a state-span read shared an engine step with another request"
         return
-    inside = (p >= job["start"]) & (p < job["end"])
+    inside = torch.zeros_like(p, dtype=torch.bool)
+    for a, b in job["ranges"]:
+        inside |= (p >= a) & (p < b)
     k = int(inside.sum())
     if not k:
         return

@@ -2081,6 +2081,7 @@ class SystemOne:
         observing = getattr(self, "observe_requests", False)
         abstained_count = 0
         calibrated_count = 0
+        head_v2_count = 0  # questions answered with a residual head (decisio_teach_residual_head_answers_total)
         for i, (name, q, (eq, keys)) in enumerate(zip(names, wire, mapped)):
             t = rts[i]
             if i in served:  # a certified task's question: the registration's own function, already applied
@@ -2186,9 +2187,17 @@ class SystemOne:
                     p = apply_temperature(p, t_img)
                     if debug:
                         dbg[name].update(path="temperature", temperature=t_img, adapter=adapter)
+                skipped = self.head_v2_skipped
                 if p2 is None and i not in second and not use_image and not with_images and self.head_v2_on(t, q):
                     # the residual head on what the task serves (decisio.readout.residual_head); order 1 only
                     p = self.with_head_v2(t, read, q, p, eq=asked[i][0], prepared=prepared_head_row)
+                    head_v2_count += self.head_v2_skipped == skipped
+                    if debug:
+                        dbg[name].update(head_v2=t["id"])
+                elif p2 is None and with_images and self.image_head_v2_on(t, q):
+                    # an image task's residual head, on the state's image blocks (one question's standalone prompt)
+                    p = self.with_image_head_v2(t, ImageInput(req.state, images, image_tag), q, p)
+                    head_v2_count += self.head_v2_skipped == skipped
                     if debug:
                         dbg[name].update(head_v2=t["id"])
             if plans[i]:
@@ -2398,7 +2407,11 @@ class SystemOne:
                         },
                         # the questions answered through a registered task, by route and by what their calibration
                         # did (decisio.serve.metrics, decisio_teach_answers_total)
-                        "teach": {"route": task_route, "calibration": teach_outcomes(rts)},
+                        "teach": {
+                            "route": task_route,
+                            "calibration": teach_outcomes(rts),
+                            "residual_head": head_v2_count,
+                        },
                     }
                     if observing
                     else {}
@@ -2827,7 +2840,8 @@ class SystemOne:
             if refused:
                 raise ValueError(
                     f"{refused[0]}: not served for an image task (its examples carry images); an image task has "
-                    "calibration and a certificate only (docs/tasks.md, \"Image tasks\")"
+                    "calibration, the residual head where it applies, and a certificate "
+                    '(docs/tasks.md, "Image tasks")'
                 )
             return self.register_image_task(task_id, examples, certify, certify_examples)
         fast_table = FT.parse_request(fast_table)
@@ -2972,8 +2986,10 @@ class SystemOne:
             IMAGE_REVIEW_REASON,
             answer_keys,
             example_digest,
+            fit_head_v2,
             gate_folds,
             gold_index,
+            image_head_v2_reason,
             no_harm_gate,
         )
 
@@ -2996,8 +3012,11 @@ class SystemOne:
         K = len(answer_keys(q0))
         temperature = self.image_temperature_of(q0.type, None, K)
 
+        plain = []
+
         def score(pairs):
-            return [self.image_plain(state, q) for state, q in pairs]
+            plain[:] = [self.image_plain(state, q) for state, q in pairs]
+            return list(plain)
 
         task, fitted = store.register(
             task_id,
@@ -3008,7 +3027,7 @@ class SystemOne:
             temperature=temperature,
             n_request=len(full),
             large_types=self.large_calibration_types,
-            head_v2_scope=IMAGE_HEAD_REASON,
+            head_v2_scope="an image task's residual head is fitted after its no-harm gate",  # replaced below
             fingerprint=store.image_fingerprint,
             commit=False,
         )
@@ -3027,6 +3046,24 @@ class SystemOne:
 
         folds = gate_folds(task_id, [example_digest(s, q) for q, s, _ in fit_ex])
         task["calibration"] = no_harm_gate(task["calibration"], lps, labels, refit, temperature, folds)
+        # the residual head, on what the task serves once the gate has decided (its calibration or the model's own
+        # confidence): fitted as a text task's is, on the image state's layer mean (docs/tasks.md)
+        task["head_v2"], fitted["state_means"] = fit_head_v2(
+            q0,
+            task["options"],
+            labels,
+            [(s, q) for q, s, _ in fit_ex],
+            plain,
+            task["calibration"],
+            temperature,
+            task["head"],
+            n_request,
+            lambda pairs: [self.image_state_mean(s, q) for s, q in pairs],
+            self.image_head_v2_scope(),
+            fingerprint=store.image_fingerprint,
+            task_id=task_id,
+            reason_fn=image_head_v2_reason,
+        )
         fitted["label_review"] = {"reviewed": False, "reason": IMAGE_REVIEW_REASON}
         options = task["options"]
         positions = {id(example): {"list": "examples", "index": i} for i, example in enumerate(full)}
@@ -4393,7 +4430,8 @@ class SystemOne:
 
     def image_rows(self, t, pairs, commit: bool = True) -> list[np.ndarray]:
         """`served_rows` of an image task: each (ImageInput, question) read alone with its images, then the task's
-        calibration where its no-harm gate applied it, else the image temperature (the model's own confidence)."""
+        calibration where its no-harm gate applied it, else the image temperature (the model's own confidence), then
+        its residual head where it has one."""
         from decisio.readout.calibration import apply_task_prior
         from decisio.readout.debias import log_probs
 
@@ -4407,6 +4445,8 @@ class SystemOne:
                 p = apply_task_prior(log_probs(p), t["calibration"], T)
             else:
                 p = apply_temperature(p, T)
+            if self.image_head_v2_on(t, q):  # the residual head on what the task serves
+                p = self.with_image_head_v2(t, inp, q, p)
             if commit and self.commits(q):
                 p = commit_noul(p)
             out.append(np.asarray(p, dtype=np.float64))
@@ -5535,6 +5575,65 @@ class SystemOne:
             return p
         return residual_head.apply_residual_head(p, x, t["head_v2"], t["options"])
 
+    # ---- the residual head on image tasks (docs/tasks.md, "The residual head" and "Image tasks") ---------------------
+
+    def image_state_reader(self):
+        """What reads an image state's layer mean on this server: the tap reader on the vLLM path (its engine built with
+        layer 36's state mean), the Mac's own image engine (which reads it in the prefix's forward), or None."""
+        for reader in (self.hidden_engine, self.engine):
+            if hasattr(reader, "image_state_mean_read") and residual_head.LAYER in (
+                getattr(reader, "state_mean_layers", None) or ()
+            ):
+                return reader
+        return None
+
+    def image_head_v2_scope(self) -> str | None:
+        """Why this server cannot serve the residual head on image tasks, or None when it can: its own engine reads
+        images (`--images on`), it runs Gemma 4 12B, and it reads layer 36's mean over an image state's tokens."""
+        if not self.reads_images_itself():
+            return "this server's own engine reads no images (--images on)"
+        base = getattr(getattr(self.engine, "family", None), "key", None)
+        if base not in residual_head.BASES:
+            return f"the residual head is tested on Gemma 4 12B only; this server runs {base or 'another base'}"
+        if self.image_state_reader() is None:
+            return (
+                f"this server's engine does not read layer {residual_head.LAYER}'s state mean: on vLLM start it with "
+                f'--engine \'{{"additional_config": {{"decisio_tap_layers": [{residual_head.LAYER}], '
+                f'"decisio_tap_state_mean_layers": [{residual_head.LAYER}]}}}}\''
+            )
+        return None
+
+    def image_state_mean(self, inp, q):
+        """The layer-36 mean (float64) over the image blocks of the state of an image question (`ImageInput`, the wire
+        question), read from the question's standalone prompt as the head is fitted and served; None when this server
+        reads none or the state carries no image."""
+        reader = self.image_state_reader()
+        if reader is None or self.image_head_v2_scope() is not None:
+            return None
+        eq, _, _ = self.engine_question(q)
+        got = reader.image_state_mean_read(inp.state, [eq], list(inp.images), inp.tag).get(residual_head.LAYER)
+        return None if got is None else np.asarray(got, dtype=np.float64)
+
+    def image_head_v2_on(self, t, q) -> bool:
+        """`head_v2_on` for an image task: its residual head is applied and kept, this server reads an image state's
+        mean, and the task is served on its own fit."""
+        return (
+            t is not None
+            and t.get("route") == IMAGE_ROUTE
+            and head_v2_applies(t)
+            and self.image_head_v2_scope() is None
+            and not self.calibration_stale(t, q.type, len(t["options"]))
+        )
+
+    def with_image_head_v2(self, t, inp, q, p):
+        """`with_head_v2` for an image question: `p` (what the task serves without the head) with the head applied
+        to the state's mean; `p` itself, counted, when the mean cannot be read."""
+        x = self.image_state_mean(inp, q)
+        if x is None:
+            self.head_v2_skipped += 1
+            return p
+        return residual_head.apply_residual_head(p, x, t["head_v2"], t["options"])
+
     def head_note(self, t) -> dict | None:
         """Why a task's kept head is not applied on this server, and what to do (`head_stale`), or None."""
         if not self.head_stale(t):
@@ -6365,7 +6464,13 @@ def add_routes(app, systemone: SystemOne, legacy_metrics=True):
             raise
         out = with_version(TaskStore.public(task), "readout", task["id"])
         outcome = next(iter(teach_outcomes([task])), "not_applied")
-        request.scope["decisio_observation"] = {"teach_registration": {"route": route, "calibration": outcome}}
+        request.scope["decisio_observation"] = {
+            "teach_registration": {
+                "route": route,
+                "calibration": outcome,
+                "residual_head": bool((task.get("head_v2") or {}).get("applied")),
+            }
+        }
         if task.get("certificate") or task.get("learn"):
             out["status"] = systemone.full_status(task)
         forecast = (out.get("status") or {}).get("labels_needed")

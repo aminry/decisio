@@ -515,6 +515,48 @@ class TapHidden(HiddenReadout):
             except StateSpanError as e:
                 return {"error": str(e)}
 
+    def image_state_mean_read(self, state, questions, images, tag):
+        """{layer: mean state over the state's image blocks} (float32) for an image state (a request with images on a
+        Gemma 4 base, `--images on`) asked about by `questions` (the standalone prompt of the residual head's one
+        question): one engine call of the request with its pictures that computes its whole prompt (no prefix cache),
+        averaged over the positions of the state's image blocks, from each begin-of-image token to its end-of-image
+        token (`GemmaImageRequests.state_image_blocks`). Kept per expanded prefix, as a text state's mean is. {"error":
+        why} when it cannot be read."""
+        from decisio.vllm_plugin import tap
+
+        if not self.state_mean_layers:
+            return {"error": "the engine was built without state-span layers (decisio_tap_state_mean_layers)"}
+        if not hasattr(self.engine, "image_state_row"):
+            return {"error": "this engine reads no image state's mean (a Gemma 4 base with --images on does)"}
+        with self._lock:
+            try:
+                got = self.engine.image_state_row(state, images, questions, tag)
+            except ValueError as e:
+                return {"error": str(e)}
+            span = StateSpan(got["key"], -1)  # -1: an image state's key, apart from every text span's
+            means = self._kept_state_mean(span)
+            if means is not None:
+                return means
+            blocks = got["blocks"]
+            tap.span_begin(blocks[0][0], blocks[-1][1], self._state_mean_slots, ranges=blocks)
+            try:
+                salt = {"cache_salt": tap.STATE_MEAN_SALT} if self.state_mean_cache == "isolated" else {}
+                self.engine.score_prompts(
+                    [got["row"]],
+                    skip_cache=True,
+                    mm={"image": got["pictures"]},
+                    mm_uuids={"image": got["ids"]},
+                    row_mm=[{"image": got["pictures"]}],
+                    row_mm_uuids=[{"image": got["ids"]}],
+                    **salt,
+                )
+            except BaseException:
+                tap.span_cancel()
+                raise
+            means = tap.span_end()
+            self._keep_state_mean(span, means)
+            return means
+
     def read_info(self) -> dict | None:
         """The calling thread's last `readout`: `context_ms` and `context_boundary` for a state read with a task's
         context (x-decisio-stages), as `SingleEngineHidden.read_info`; None for one without."""
