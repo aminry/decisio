@@ -3079,6 +3079,14 @@ class SystemOne:
         kept, as on a request."""
         declared = header_questions
         if declared is not None:
+            exact = [getattr(e, "cache_hit_exact", True) for e in (self.engine, self.image_engine) if e is not None]
+            if not all(exact):
+                raise hq.HeaderQuestionsRefused(
+                    'a task\'s "header_questions" is served on the Mac (--backend mlx) only: on vLLM a certified '
+                    "question read on a shared prefix is not bit for bit the read it was certified on. Register the "
+                    'task without it, or with "layout": "plain" for the shared prefix (docs/tasks.md, "Make task '
+                    'requests fast")'
+                )
             for name, rows in (("examples", examples), ("certify.examples", certify_examples or [])):
                 hq.check(
                     declared,

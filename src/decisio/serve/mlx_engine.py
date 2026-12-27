@@ -245,6 +245,8 @@ class PrefixCache:
 
 
 class MLXLettersEngine(LettersEngine):
+    cache_hit_exact = True  # the prefix cache keeps whole prefixes and continues from them: a hit is the miss's bits
+
     def __init__(
         self,
         model,

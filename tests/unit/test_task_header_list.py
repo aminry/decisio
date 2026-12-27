@@ -9,6 +9,7 @@ H2  a certified question of such a task is read on the same row whatever else it
 H3  without a list a certified question is read alone, its header listing itself only (as before)
 H4  a list that leaves out the task's question is refused, naming the example; under the plain layout it is not kept
 H5  an example carrying its own list, or a registration that reads none, is refused with the place to give it
+H6  an engine whose prefix-cache hits are not exact (vLLM) refuses a task's list with a 422 that names the Mac
 
 uv run pytest -q tests/unit/test_task_header_list.py
 """
@@ -150,6 +151,16 @@ def test_h5_an_examples_own_list_and_a_registration_that_reads_none_are_refused(
     assert r.status_code == 422 and 'beside "examples" on /v1/tasks' in r.json()["detail"]
     r = client.post("/v1/abstention/tasks", json={"id": "x", "examples": [], "header_questions": LIST})
     assert r.status_code == 422 and "not read for an abstention task" in r.json()["detail"]
+
+
+def test_h6_a_vllm_engine_refuses_a_task_list_and_names_the_mac():
+    """On vLLM a prefix-cache hit can move a read's last digits, so a certified question served on a shared prefix would
+    not be served as certified: the list is refused, naming the Mac; the same task without it registers."""
+    client, so, _ = header_server()
+    so.engine.cache_hit_exact = False
+    r = post_task(client, task_body())
+    assert r.status_code == 422 and "on the Mac (--backend mlx) only" in r.json()["detail"]
+    assert post_task(client, task_body(declared=None)).status_code == 200
 
 
 def so_question(client, so):

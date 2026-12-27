@@ -35,6 +35,7 @@ def load_causal_lm(model, revision=None, dtype="float32"):
 
 
 class HFLettersEngine(LettersEngine):
+    cache_hit_exact = True  # no prefix cache: every read is computed
     # the stand-in's place and precision; an engine built with `device` and `dtype` sets its own (subclasses that build
     # their model themselves, the image stand-ins, keep these)
     device = "cpu"

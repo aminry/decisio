@@ -401,6 +401,10 @@ _PREPARED_ANSWER = ContextVar("_PREPARED_ANSWER", default=None)
 
 
 class LettersEngine:
+    # whether a read from the prefix cache gives the bits of the same read computed (a task's question list,
+    # `"header_questions"`, is served only where it does: its certified questions must be served as certified); on
+    # vLLM, without batch-invariant kernels, a cache hit can move the last digits (docs/running.md, "Batch invariance")
+    cache_hit_exact = False
     # the served defaults (--pad-policy, --multi-question); the server sets both from its flags
     pad_policy = "always"
     multi_question = "sequential"
