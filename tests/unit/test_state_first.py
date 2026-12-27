@@ -6,10 +6,10 @@ S1  a text task fitted state first answers its question state first in a header 
     questions keep the header, and the response is one: answers in the request's order, the tasks, the stages summed
     and `x-decisio-layouts`
 S2  a request whose questions all have such a task is read once, state first, with no split
-S3  an image task is fitted state first on a header server, and serves its question state first beside an untasked
-    question read under the header
-S4  an image task fitted under the header (0.69.0) is refused with a "register again" note, by lookup and by `"task"`
-S5  an image abstention task does not hold the server's layout at plain (`plain_fitted_abstention`)
+S3  an image task registered with "layout": "plain" on a header server is fitted state first and serves its question
+    state first beside an untasked question read under the header; registered without a layout, it is fitted and
+    served under the server's
+S4  an image task fitted under the header (0.70.0) is served as fitted, by lookup and by `"task"`
 S6  `merge_group_outputs`: sums, means weighted by questions, the tasks once each, the first group's request id
 
 uv run pytest -q tests/unit/test_state_first.py
@@ -90,9 +90,9 @@ def image_server(layout="header"):
     return client, so, eng
 
 
-def test_s3_an_image_task_is_fitted_state_first_and_serves_beside_a_header_question():
+def test_s3_an_image_task_registered_state_first_serves_beside_a_header_question():
     client, so, eng = image_server("header")
-    r = client.post("/v1/tasks", json={"id": "img", "examples": labelled(80, 0.9)})
+    r = client.post("/v1/tasks", json={"id": "img", "examples": labelled(80, 0.9), "layout": "plain"})
     assert r.status_code == 200, r.text
     assert {x[0] for x in eng.reads} == {"plain"}  # every registration read state first
     assert so.task_store.layout_of(r.json()) == "plain"
@@ -105,20 +105,29 @@ def test_s3_an_image_task_is_fitted_state_first_and_serves_beside_a_header_quest
     assert sorted(eng.reads) == [("header", True, 1), ("plain", True, 1)]
 
 
-def test_s4_an_image_task_fitted_under_the_header_is_refused_with_a_register_again_note():
+def test_s3_an_image_task_registered_without_a_layout_is_fitted_and_served_under_the_servers():
     client, so, eng = image_server("header")
-    with lay.using("header"):  # what 0.69.0 registered: the image task under the server's header
-        task, _ = so._register_image_task("old", _image_examples(so), None, None)
+    r = client.post("/v1/tasks", json={"id": "img", "examples": labelled(80, 0.9)})
+    assert r.status_code == 200, r.text
+    assert {x[0] for x in eng.reads} == {"header"}
+    assert so.task_store.layout_of(r.json()) == "header"
+    eng.reads.clear()
+    body = image_request(1, 0.9, 5)
+    body["questions"]["sharp"] = {"type": "noul", "instructions": "Is the photo sharp?"}
+    r = client.post("/v1/systemone", json=body)
+    assert r.status_code == 200, r.text
+    assert r.headers["x-decisio-tasks"] == "img" and "x-decisio-layouts" not in r.headers
+    assert {x[0] for x in eng.reads} == {"header"}  # read whole, under the header, as before
+
+
+def test_s4_an_image_task_fitted_under_the_header_before_is_served_as_fitted():
+    client, so, eng = image_server("header")
+    with lay.using("header"):  # what 0.70.0 registered: the image task under the server's header
+        task, _ = so.register_image_task("old", _image_examples(so), None, None)
     assert so.task_store.layout_of(task) == "header"
-    r = client.post("/v1/systemone", json=image_request(1, 0.9, 5))
-    assert r.status_code == 422 and "register the task again" in r.json()["detail"], r.text
-    r = client.post("/v1/systemone", json={**image_request(1, 0.9, 5), "task": "old"})
-    assert r.status_code == 422 and "register the task again" in r.json()["detail"], r.text
-    # registered again, it is served
-    assert client.delete("/v1/tasks/old").status_code == 200
-    assert client.post("/v1/tasks", json={"id": "new", "examples": labelled(80, 0.9)}).status_code == 200
-    r = client.post("/v1/systemone", json=image_request(1, 0.9, 5))
-    assert r.status_code == 200 and r.headers["x-decisio-tasks"] == "new"
+    for body in (image_request(1, 0.9, 5), {**image_request(1, 0.9, 5), "task": "old"}):
+        r = client.post("/v1/systemone", json=body)
+        assert r.status_code == 200 and r.headers["x-decisio-tasks"] == "old", r.text
 
 
 def _image_examples(so):
@@ -140,17 +149,6 @@ def _image_examples(so):
         q = SystemOneRequest(state=state, questions=req["questions"]).questions["q"]
         out.append((ImageInput(state, [img], tag), q, e["answer"]))
     return out
-
-
-# ---- S5 -------------------------------------------------------------------------------------------------------------
-
-
-def test_s5_an_image_abstention_task_does_not_hold_the_layout_at_plain():
-    text = {"id": "t", "model": "m"}
-    image = {"id": "i", "model": "m", "route": "image"}
-    assert lay.plain_fitted_abstention([text, image], "m") == ["t"]
-    d = lay.decide_layout(explicit=None, default="header", abstention=lay.plain_fitted_abstention([image], "m"))
-    assert d["value"] == "header"
 
 
 # ---- S6 -------------------------------------------------------------------------------------------------------------

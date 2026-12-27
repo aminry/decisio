@@ -82,11 +82,12 @@ The question asked is still read after the state, as ever.
 - **A declared header is never cut.** If the header the list makes does not fit the server's prompt limit beside the state and the question (or is over a `--header-limit TOKENS` cap), the request is 422 and says so; the header limit drops lines of a header the request did not declare, which would give two requests of one list different headers.
   Declare fewer or shorter lines, or send the requests without the field.
 - **A registered task** is fitted on one question at a time, with a header of that one question; a request with a declared list reads a longer header than the one the task was fitted on, the same as a request with several questions does ([running.md](running.md#the-header-layout---layout)).
-  A question of a certified task is still scored by the certificate's own read, which lists its own question only.
-- **A registration example** (`POST /v1/tasks`, `POST /v1/abstention/tasks`) refuses the field with 422.
+  A question of a certified task is still scored by the certificate's own read, which lists its own question only, unless the task was registered with its own list (below).
+- **A registration example** (`POST /v1/tasks`, `POST /v1/abstention/tasks`) refuses the field with 422; a task's list goes beside its examples (below).
 - **A request with images** refuses the field with 422.
 - `usage.input_tokens` counts the declared header.
 - `POST /v1/answer` takes `header_questions` too, with the same rules (its questions' `instructions` are the lines).
+- A task registration takes the same list (`POST /v1/tasks`, beside `"examples"`): the task's questions are then read on that header at registration, certification and serving ([tasks.md](tasks.md#a-tasks-question-list-header_questions)).
 
 **`calculator` and `calculator_input` (optional, decisio's extension).** Exact arithmetic support ([calculator.md](calculator.md)): on a server whose model was trained with the calculator block, the line values a state states are computed exactly and shown after it.
 - `"calculator": false` reads the state without the block; registered tasks then do not apply to the request (naming one with `"task"` is a 422). `true` asks for it; null or absent follows the server. Any other value is a 422.

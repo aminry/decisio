@@ -1409,7 +1409,7 @@ A server serves requests of both layouts of the user turn, the plain one and the
 Absent, the task is fitted under the server's layout (`/health`, `systemone.layout`).
 The examples are read under that layout, the task's fingerprint names it (a header task's carries `"layout": "header"` in its prompt format; a plain one's is what it always was), and an abstention task's record carries `"layout"` when it is not plain, as before.
 An example whose request names another layout than the task's is refused with 422; one that names the same, or none, is read as the task's.
-An image task, and an abstention task with image examples, takes no `layout`: it is always fitted state first (plain), whatever the server's layout ([Which layout a task reads](#which-layout-a-task-reads)).
+An image task, and an abstention task with image examples, takes `layout` as a text task does: absent, it is fitted under the server's layout (the header on the 12B), as on 0.70.0; `"layout": "plain"` fits it state first ([Which layout a task reads](#which-layout-a-task-reads)).
 `POST /v1/tasks/{id}/certify` certifies a task again under the layout it was fitted under.
 
 ```bash
@@ -1438,7 +1438,7 @@ Removing the plain one leaves the header one serving header requests; a plain re
 
 A task fitted state first (the plain layout: the state, then the question) answers its own questions state first in every request, header requests included.
 The request's other questions, the ones no such task asks, keep the request's layout, so their answers do not change.
-Every image task, and every abstention task with image examples, is fitted state first.
+A task is fitted state first only when it is registered with `"layout": "plain"` (or on a plain server): on the 12B, state first is an opt-in for every task type, text and image, because it costs accuracy on some of them.
 
 Why: under the header layout every prompt begins with the questions it lists, so a question read alone (as a certified one is, and as the residual head reads its state) shares no prefix with the request's other questions, and the state, a picture included, is read again for each.
 State first, a task's questions share the state's prefix: the state is read once and each question adds its own tokens.
@@ -1451,6 +1451,23 @@ A request with questions of both kinds is read in two parts, one per layout, and
 - the header part's header still lists every question the request's header listed when read whole, the state-first ones included, so its questions' prompts, and so their answers, are what they were.
 
 The split is not made for a request that names a task (`"task"`) fitted under the header, carries an adapter, a Box question or `"calculator": false`, asks for two-order averaging (`"orders": 2`), or names `"layout": "plain"` (read whole state first); such a request is read whole, as before.
+
+### A task's question list (`header_questions`)
+
+Under the header layout a certified question is read alone, as it was certified, so its header lists only itself and it shares no prefix with the request's other questions: each certified question reads the state again.
+A task registered with a question list keeps the header and shares the prefix.
+
+**Registering.** `POST /v1/tasks` with examples takes `"header_questions": ["<instructions>", ...]` beside `"examples"`: every question the client asks about a state, as its instructions as it sends them.
+Each example's question must be among the lines (else 422, naming the example); the rules are a request's ([running.md](running.md#a-question-list-for-the-header-header_questions)).
+Every read of the task's question lists exactly those lines, in that order: its examples, its calibration and heads, its certificate, and every answer it serves.
+The task keeps the list (`header_questions` in its record and export).
+An example's own request may not carry `header_questions` (422): the list is the task's, given once.
+Under the plain layout the list has no effect and is not kept, as on a request.
+An abstention task, and a task that learns from traffic with no examples, refuse it (422).
+
+**Serving.** A certified question of such a task is read on the same row whatever else its request asks, so its answer is the one its certificate was made on, bit for bit on the Mac.
+The rows of a request whose tasks share one list share the header and the state: the state is read once, and each certified question adds only its own tokens.
+Register every task of a workload with the same list, and send the same list as the requests' `header_questions` on text requests, so their other questions share the prefix too.
 
 ## Task context
 

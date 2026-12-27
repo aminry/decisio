@@ -47,6 +47,7 @@ import numpy as np
 from decisio.names import check_format, record_format, same_fingerprint
 from decisio.readout import calibration, intent_head, residual_head
 from decisio.readout.debias import log_probs
+from decisio.serve import header_questions as hq
 from decisio.serve import layout
 from decisio.serve.monitor import MixMonitor
 from decisio.serve.temperature import apply_temperature
@@ -818,6 +819,8 @@ class TaskStore:
         }
         if context is not None:
             task["context"] = context
+        # a task registered with "header_questions": its list, read by every read of its questions (`hq.for_task`)
+        task.update(hq.task_record())
         if label_settings is not None:
             task["labels"] = label_settings
         if (

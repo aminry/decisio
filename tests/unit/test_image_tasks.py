@@ -188,7 +188,6 @@ def test_i1_text_and_image_examples_together_are_refused():
 @pytest.mark.parametrize(
     "extra, word",
     [
-        ({"layout": "plain"}, "layout"),
         ({"context": "Shelter intake rules."}, "context"),
         ({"fast_table": True, "certify": {"alpha": 0.1}}, "fast_table"),
         ({"labels": {"enabled": True}}, "labels"),
