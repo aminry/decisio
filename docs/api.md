@@ -87,7 +87,8 @@ The question asked is still read after the state, as ever.
 - **A request with images** refuses the field with 422.
 - `usage.input_tokens` counts the declared header.
 - `POST /v1/answer` takes `header_questions` too, with the same rules (its questions' `instructions` are the lines).
-- A task registration takes the same list (`POST /v1/tasks`, beside `"examples"`): the task's questions are then read on that header at registration, certification and serving ([tasks.md](tasks.md#a-tasks-question-list-header_questions)).
+- A task registration takes the same list (`POST /v1/tasks`, beside `"examples"`): the task's questions are then read on that header at registration, certification and serving ([tasks.md](tasks.md#a-tasks-question-list-header_questions)); on the Mac only (vLLM refuses it with 422).
+- **Several certified questions in one request** cost more than the same request without tasks under the header layout, since each certified question is read alone; what each route costs and the ways round it: [tasks.md](tasks.md#make-task-requests-fast).
 
 **`calculator` and `calculator_input` (optional, decisio's extension).** Exact arithmetic support ([calculator.md](calculator.md)): on a server whose model was trained with the calculator block, the line values a state states are computed exactly and shown after it.
 - `"calculator": false` reads the state without the block; registered tasks then do not apply to the request (naming one with `"task"` is a 422). `true` asks for it; null or absent follows the server. Any other value is a 422.

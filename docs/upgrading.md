@@ -18,6 +18,10 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
   `"layout": "plain"` fits one state first: N questions about a picture then share the picture's read, and the residual head's state mean is read once per picture.
 - **A task registration takes `"header_questions"`** beside its examples: the task's question is then read on that list's header at registration, certification and serving, so the certified questions of one request share the header and the state (`docs/tasks.md`, "A task's question list").
   A task registered without it is read as before.
+  It is served on the Mac (`--backend mlx`) only; on vLLM such a registration is refused with 422, because a read from the prefix cache there can move the last digits of a certified answer.
+- **On vLLM, a single question about a picture whose state the engine already registered sends no second warm-up**, as a single text question already did: on the 12B a certified image question read state first now costs 15 to 20 ms past the first instead of about 40.
+  Answers are the same; nothing to do.
+- **What a certified task costs per request, and the ways round it,** are in `docs/tasks.md`, "Make task requests fast".
 - **Text tasks registered on 0.70.0 or earlier serve as they were fitted**: a header task under the header, a plain task state first.
   None is served under a layout it was not fitted under.
 - A server whose only plain tasks are image abstention tasks is no longer held at the plain layout.

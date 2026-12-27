@@ -1465,9 +1465,114 @@ An example's own request may not carry `header_questions` (422): the list is the
 Under the plain layout the list has no effect and is not kept, as on a request.
 An abstention task, and a task that learns from traffic with no examples, refuse it (422).
 
-**Serving.** A certified question of such a task is read on the same row whatever else its request asks, so its answer is the one its certificate was made on, bit for bit on the Mac.
+**Serving.** A certified question of such a task is read on the same row whatever else its request asks, so its answer is the one its certificate was made on, bit for bit.
 The rows of a request whose tasks share one list share the header and the state: the state is read once, and each certified question adds only its own tokens.
 Register every task of a workload with the same list, and send the same list as the requests' `header_questions` on text requests, so their other questions share the prefix too.
+
+**On the Mac only.** A task's list is served where a read from the prefix cache gives the same bits as the read computed: the Mac (`--backend mlx`).
+On vLLM, without batch-invariant kernels ([running.md](running.md#batch-invariance---batch-invariant)), a read from the cache can move the last digits, so a certified question read on a shared prefix would not be served as it was certified (measured on the 12B: up to 0.058 on a text probability).
+A registration with `header_questions` on vLLM is refused with 422, naming the Mac; register the task without it, or with `"layout": "plain"`.
+
+## Make task requests fast
+
+A task with calibration only costs nothing per request: its questions are read together, as without it.
+Under the header layout (the Gemma 4 12B's default) two kinds of task make a request with several questions slower:
+- **A certified question** is read alone, as it was certified, so its answer does not depend on what else the request asks.
+  A question read alone lists only itself before the state, so it shares no prefix with the request's other questions, and the state, a picture included, is read again for each certified question.
+- **A kept residual head** reads the state's hidden mean from each question's own prompt, which under the header starts with that question: once per question.
+
+A request with one certified question costs what it costs without the task; a kept head adds its own read of the mean (on vLLM about half a request, on the Mac a few milliseconds); each such question after the first adds most of a state read.
+
+### What a task costs, by route and question count
+
+The median server time of one request with N questions about one state, every question with a task, as a multiple of the same request with no task.
+Measured on the tuned 12B v3: on vLLM on one RTX PRO 6000 (bf16, prefix cache on), and on a Mac with MLX (6-bit, prefix cache on); one picture at the server's default image budget, or a short text state; 5 runs per cell.
+
+| Engine, route | Task | N = 1 | N = 3 | N = 6 |
+|---|---|---:|---:|---:|
+| vLLM, image | certified, header (the default) | 1.00 | 2.39 | 3.74 |
+| vLLM, image | certified, state first (`"layout": "plain"`) | 0.81 | 1.28 | 1.67 |
+| vLLM, image | residual head, not certified, header | 1.60 | 2.71 | 3.90 |
+| vLLM, image | residual head, not certified, state first | 1.42 | 1.46 | 1.45 |
+| vLLM, text | certified, header (the default) | 1.00 | 1.47 | 1.65 |
+| vLLM, text | certified, state first | 0.98 | 1.01 | 1.01 |
+| vLLM, text | residual head, not certified, header | 1.53 | 1.82 | 1.92 |
+| vLLM, text | residual head, not certified, state first | 1.51 | 1.29 | 1.18 |
+| Mac, image | certified, header (the default) | 1.00 | 2.39 | 3.62 |
+| Mac, image | certified, state first | 0.98 | 0.97 | 0.97 |
+| Mac, image | certified, the task's question list | 1.06 | 1.05 | 1.03 |
+| Mac, image | residual head, not certified, header | 0.97 | 3.04 | 4.23 |
+| Mac, image | residual head, not certified, state first | 0.96 | 0.96 | 0.95 |
+| Mac, text | certified, header (the default) | 0.99 | 1.42 | 1.69 |
+| Mac, text | certified, state first | 0.94 | 0.91 | 0.90 |
+| Mac, text | certified, the task's question list | 1.02 | 0.98 | 1.00 |
+| Mac, text | residual head, not certified, header | 1.01 | 1.85 | 1.95 |
+| Mac, text | residual head, not certified, state first | 0.94 | 0.89 | 0.92 |
+| both | calibration only, not certified, header | 0.99 to 1.03 | 0.99 to 1.02 | 0.98 to 1.05 |
+
+Why each row is what it is:
+- **Header, certified:** each certified question reads the state again (above).
+- **Header, residual head:** the head reads the state's hidden mean from each question's own prompt, which under the header starts with that question, so it is read once per question, certified or not.
+- **State first:** the state comes first, so a task's questions share the state's prefix and the head's mean is read once per state.
+  On the Mac that removes the cost.
+  On vLLM a request's uncertified image questions are read in one engine call, and each certified image question in its own, as certified: each one past the first costs about one engine call (15 to 20 ms on this card); the head's read of the mean costs about 30 ms on text and 65 to 70 ms on a picture, once per state.
+- **The task's question list** (Mac only, [above](#a-tasks-question-list-header_questions)): every read of the task's question lists the same header, so the rows share the header and the state.
+  The text figures are against the same request declaring the same list (`header_questions`); a six-line header costs about 50 ms of its own over a one-question request on the Mac.
+- **Calibration only, not certified:** the questions are read together, as without the task, and the calibration is applied to the answers.
+
+A request that mixes questions of tasks fitted state first with questions no task asks, on a header server, is read in two parts, one per layout ([Which layout a task reads](#which-layout-a-task-reads)), so it reads the state twice: on the Mac, N such task questions and one more question cost 1.83 and 1.66 times on a picture (N = 3, 6), 1.41 and 1.20 on text.
+Give the request's other questions tasks fitted state first too, or keep the state-first questions in their own request.
+
+### What each way costs in answers
+
+Every way round the cost changes something else; measured on the tuned 12B v3 on the Mac, against the same tasks certified under the header (the default), on the same labelled rows.
+
+| Way | Image tasks | Text tasks |
+|---|---|---|
+| (a) The task's question list | worse: pooled accuracy 85.70% against 87.27%, log loss 0.425 against 0.378 (2,562 rows of four tasks; worst, a land-cover task, 5.6 to 7.8 points) | with calibration only, within half a point: 80.33% against 80.83%, log loss 0.491 against 0.481 (600 rows); with the residual head, worse: 72.04% against 72.88%, log loss 1.038 against 1.020 (2,400 rows of eight tasks; worst 4.3 points) |
+| (b) State first (`"layout": "plain"`) | worse: pooled accuracy 85.66% against 87.07%, log loss 0.399 against 0.369; abstention tasks answer up to 15 fewer of 428 right, with up to 22 more false abstentions | worse: accuracy 1.2 points lower with the residual head, 1.5 points lower with calibration only; abstention tasks answer 335 against 341 and 217 against 224 of 400 right, and 222 against 219 on a yes/no set |
+| (c) One question per request | the same answers | the same answers |
+| (d) No certificate | the same calibrated answers, without the certified fields | the same calibrated answers, without the certified fields |
+
+### Which to use
+
+| Your requests | Use |
+|---|---|
+| One certified question per request | nothing: it costs what it costs without the task |
+| Several certified questions about one picture, latency first | (b) state first, at its accuracy cost; or (c) one request per certified question, each costing what one question costs (the N = 1 column) |
+| Several certified questions about one picture, accuracy first | the default (header), and the cost in the table |
+| Several certified text questions on the Mac, calibration only | (a) the task's question list: as fast, within half a point |
+| Several certified text questions on the Mac, residual head kept | (b) state first or (a) the list, each at its accuracy cost, or the default and its time |
+| Several certified text questions on vLLM | (b) state first, at its accuracy cost, or the default and its cost |
+| The residual head kept, no certificate | (b) state first: under the header the head reads the state once per question |
+| Calibration only, no certificate | (d) register without `certify`: the questions are read together |
+
+(c), one request per certified question:
+
+```bash
+for q in "Is the item damaged?" "Is the label readable?"; do
+  curl -s http://127.0.0.1:8000/v1/systemone -H 'Content-Type: application/json' -d "{
+    \"state\": \"[image 1]\", \"images\": [\"data:image/jpeg;base64,...\"],
+    \"questions\": {\"q\": {\"type\": \"noul\", \"instructions\": \"$q\"}}}"
+done
+```
+
+(b), state first, on the task's registration (the requests need nothing more):
+
+```bash
+curl -s http://127.0.0.1:8000/v1/tasks -H 'Content-Type: application/json' \
+  -d '{"id": "damaged", "layout": "plain", "examples": [...], "certify": {}}'
+```
+
+(a), the task's question list, on the Mac, on the registration and on every text request about a state:
+
+```bash
+LIST='["Which queue?", "Is the customer angry?", "Is it urgent?"]'
+curl -s http://127.0.0.1:8000/v1/tasks -H 'Content-Type: application/json' \
+  -d "{\"id\": \"angry\", \"header_questions\": $LIST, \"examples\": [...], \"certify\": {}}"
+curl -s http://127.0.0.1:8000/v1/systemone -H 'Content-Type: application/json' \
+  -d "{\"state\": \"...\", \"header_questions\": $LIST, \"questions\": {...}}"
+```
 
 ## Task context
 
@@ -1626,7 +1731,7 @@ curl -s http://127.0.0.1:8000/v1/tasks -H 'Content-Type: application/json' -d '{
 - It asks a choice or a yes/no question; a score question is refused.
 - A task is text or image, not both: a registration whose examples mix requests with and without images is refused with 422, and so is a `certify.examples` list or a re-certification of the other kind.
   The same question can have a text task and an image task side by side; neither replaces the other.
-- It is fitted under the server's own layout: `layout` is refused on the registration and on its examples.
+- It is fitted under the server's layout unless it names one (`"layout": "plain"` fits it state first, [A task under a layout](#a-task-under-a-layout)), as a text task is.
 - Its fingerprint is the text fingerprint of that layout with the image setting added: the image budget, the image temperature scale and the vision weights (a Mac's add-on).
   A server with another budget or another vision add-on does not apply it, and refuses to import it.
 - Its record carries `"route": "image"`, in the registration response, `GET /v1/tasks` and the export.
