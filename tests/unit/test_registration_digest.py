@@ -10,6 +10,7 @@ R3  a stored task exports and imports exactly, digests included
 """
 
 import numpy as np
+from fake_tok import FakeTok
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -24,11 +25,6 @@ CRIT = {f"option_{k}": f"queue {k}" for k in range(K)}
 def wire(msg):
     q = {"type": "choice", "instructions": "Which queue?", "criteria": CRIT}
     return {"state": {"message": msg}, "model": "m", "questions": {"q1": q}}
-
-
-class FakeTok:
-    def encode(self, text, add_special_tokens=False):
-        return [abs(hash(w)) % 50000 for w in str(text).split()]
 
 
 class FakeEngine:

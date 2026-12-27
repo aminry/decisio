@@ -18,6 +18,7 @@ H5  registration through the server: the response carries the temperature and it
 import copy
 
 import numpy as np
+from fake_tok import FakeTok
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -114,11 +115,6 @@ def wire(msg):
         "model": "m",
         "questions": {"q1": {"type": "choice", "instructions": "Which queue?", "criteria": CRIT}},
     }
-
-
-class FakeTok:
-    def encode(self, text, add_special_tokens=False):
-        return [abs(hash(w)) % 50000 for w in str(text).split()]
 
 
 class FakeEngine:

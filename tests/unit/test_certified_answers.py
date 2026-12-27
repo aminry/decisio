@@ -29,9 +29,9 @@ C8  orders: a certificate records the one order certification reads, whatever th
 """
 
 import json
-import zlib
 
 import numpy as np
+from fake_tok import FakeTok
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -141,14 +141,6 @@ def test_c2_split_is_deterministic_ordered_by_digest_and_disjoint():
 
 # ---- C3 to C7: a server on a fake engine
 # -----------------------------------------------------------------------------------
-
-
-class FakeTok:
-    def encode(self, text, add_special_tokens=False):
-        text = str(text)
-        if len(text.strip()) <= 2 and text.strip().isalpha():  # a letter code, with or without its space: one token
-            return [1000 + sum(ord(c) * 53**i for i, c in enumerate(text.strip()))]
-        return [zlib.crc32(w.encode()) % 50000 for w in text.split()]
 
 
 CRIT = {"option_0": "billing", "option_1": "shipping", "option_2": "access"}
