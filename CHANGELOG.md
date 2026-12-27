@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.71.0](https://github.com/aminry/decisio/compare/v0.70.0...v0.71.0) (2026-12-27)
+
+
+### Features
+
+* **tasks:** ways to make requests with several certified questions fast, and no repeated image warm-ups on vLLM ([#647](https://github.com/aminry/decisio/issues/647)) ([6586e67](https://github.com/aminry/decisio/commit/6586e67b44f58bb366e60e15d906e3d3623dbf08))
+
+
+### Bug Fixes
+
+* text abstention fitted on what is served, and a sign test for every abstention task ([#649](https://github.com/aminry/decisio/issues/649)) ([3fd2e01](https://github.com/aminry/decisio/commit/3fd2e0186547bafe53f4435d14f0525a54f21fbb))
+
 ## [0.70.0](https://github.com/aminry/decisio/compare/v0.69.0...v0.70.0) (2026-12-26)
 
 
