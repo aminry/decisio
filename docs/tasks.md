@@ -295,7 +295,9 @@ An image task ([Image tasks](#image-tasks)) fits and serves the residual head as
   A text yes/no task still gets none: yes/no was measured on images only.
 - **What it reads.**
   The mean of layer 36's states over the state's pictures: each picture's block of tokens, from its begin-of-image token to its end-of-image token; the state's text is not part of it.
-  An image task is fitted and served state first ([Which layout a task reads](#which-layout-a-task-reads)), so the pictures come before every question and the mean is the same for each question about a state: it is read once per state, at registration and at serving, and kept.
+  An image task is fitted and served under the server's layout unless it is registered with `"layout": "plain"` ([A task under a layout](#a-task-under-a-layout)).
+  Under the header (the 12B's layout), each question's instructions come before the pictures, so the mean is read from each question's own prompt: once per question on a new state.
+  A task fitted state first puts the pictures before every question, so the mean is the same for each question about a state: it is read once per state, at registration and at serving, and kept.
 - **On the order of the fits.**
   The head is fitted after the no-harm gate has decided, on what the task serves: the calibration where the gate applied it, else the model's own confidence at the image temperature.
 - **What the server needs.**
@@ -1409,7 +1411,8 @@ A server serves requests of both layouts of the user turn, the plain one and the
 Absent, the task is fitted under the server's layout (`/health`, `systemone.layout`).
 The examples are read under that layout, the task's fingerprint names it (a header task's carries `"layout": "header"` in its prompt format; a plain one's is what it always was), and an abstention task's record carries `"layout"` when it is not plain, as before.
 An example whose request names another layout than the task's is refused with 422; one that names the same, or none, is read as the task's.
-An image task, and an abstention task with image examples, takes `layout` as a text task does: absent, it is fitted under the server's layout (the header on the 12B), as on 0.70.0; `"layout": "plain"` fits it state first ([Which layout a task reads](#which-layout-a-task-reads)).
+An image task, and an abstention task with image examples, takes `layout` as a text task does on a server that reads images itself (`--images on`): absent, it is fitted under the server's layout (the header on the 12B), as on 0.70.0; `"layout": "plain"` fits it state first ([Which layout a task reads](#which-layout-a-task-reads)).
+On the `--image-model` route, which has no layout, an abstention task with image examples and a `layout` is refused with 422; that route takes no image task.
 `POST /v1/tasks/{id}/certify` certifies a task again under the layout it was fitted under.
 
 ```bash
@@ -1802,8 +1805,10 @@ curl -s http://127.0.0.1:8000/v1/abstention/tasks -H 'Content-Type: application/
   The record carries `"route": "image"`: the task decides requests with images that ask its question, and no request without images.
   A text abstention task decides requests without images only; before this release a text task on an `--images on` server also decided requests with images that asked its question, with a threshold fitted on text.
   Text and image abstention tasks for the same question can be registered side by side.
-- **Refused at registration (422):** a mix of examples with and without images, and a `layout` (the image route has none).
-- **The `--image-model` route is unchanged:** on a server that reads images with a second engine, an abstention task with image examples is read by that engine, as before.
+- **Refused at registration (422):** a mix of examples with and without images.
+- **Its layout.**
+  The task takes `layout` as an image task does ([A task under a layout](#a-task-under-a-layout)): absent, it is fitted under the server's layout (the header on the 12B) and its record carries `"layout": "header"`; `"layout": "plain"` fits it state first.
+- **The `--image-model` route is unchanged:** on a server that reads images with a second engine, an abstention task with image examples is read by that engine, as before, and a `layout` is refused with 422 (that route has none).
 
 **Measured** (`runs/2026-12-26_image-abstention`), on the tuned Gemma 4 12B with its vision add-on on a Mac (`--backend mlx --images on`), four public image questions, each with about a quarter of its rows replaced by pictures of another set, on which the question cannot be answered.
 There were 100 or 200 labelled examples per task, 20 draws each, and every task was measured on about 428 held-out rows.

@@ -5,14 +5,15 @@
 
   IA1  registration: examples with images register an image abstention task, with a declared option or an appended
        one (imajev's extension); its record carries "route": "image", a text task's record no route; a mix of text
-       and image examples is refused, so is a "layout"
+       and image examples is refused; a "layout" is taken (tests/unit/test_state_first.py, S5)
   IA2  routing: an image abstention task decides requests with images of its question and no text request; a text
        task decides text requests and no request with images (before, it decided both); both side by side
   IA3  fitted on what it decides: each image example is scored as the served request with images reads its question
        (the image temperature, or the image task's calibration where one asks the question), so the served answer's
        probabilities are the registration's and its choice is `decide` on them
   IA4  a server without its own image engine is unchanged: an image example still needs --image-model there, and
-       text examples with imajev's extension (`"images": []`) register a text task on an --images on server
+       text examples with imajev's extension (`"images": []`) register a text task on an --images on server; on an
+       --image-model server an image example is read by the image route, which has no layout, so a "layout" is refused
   IA5  metrics: decisio_abstention_answers_total and decisio_abstention_registrations_total carry the route
   IA7  the acceptance rule: every abstention task, text or image, also needs a one-sided exact sign test on its
        leave-one-out wins and losses against plain at SIGN_ALPHA; a margin of one or two examples is kept plain
@@ -273,6 +274,18 @@ def test_ia4_a_server_without_its_own_image_engine_still_needs_the_image_model()
     add_routes(app, so)
     r = TestClient(app).post("/v1/abstention/tasks", json=declared(ext=True))
     assert r.status_code == 422 and "--image-model" in r.text
+
+
+def test_ia4_the_image_model_route_refuses_a_layout_on_image_examples():
+    from test_assets import Fake
+
+    so = SystemOne(FakeEngine(), "decisio-test", image_engine=Fake(), task_store=TaskStore('{"model": "fake"}'))
+    app = FastAPI()
+    add_routes(app, so)
+    client = TestClient(app)
+    r = client.post("/v1/abstention/tasks", json={**declared(), "layout": "plain"})
+    assert r.status_code == 422 and "which has no layout" in r.text
+    assert client.post("/v1/abstention/tasks", json=declared()).status_code == 200  # without one, it registers
 
 
 def test_ia4_text_examples_with_imajevs_extension_register_a_text_task_on_an_images_on_server():

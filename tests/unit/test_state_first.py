@@ -10,6 +10,9 @@ S3  an image task registered with "layout": "plain" on a header server is fitted
     state first beside an untasked question read under the header; registered without a layout, it is fitted and
     served under the server's
 S4  an image task fitted under the header (0.70.0) is served as fitted, by lookup and by `"task"`
+S5  an image abstention task on a header server takes `"layout"` as an image task does: registered without one, its
+    examples are read under the server's header and its record carries `"layout": "header"`; with `"layout": "plain"`
+    they are read state first and its record carries no layout
 S6  `merge_group_outputs`: sums, means weighted by questions, the tasks once each, the first group's request id
 
 uv run pytest -q tests/unit/test_state_first.py
@@ -128,6 +131,18 @@ def test_s4_an_image_task_fitted_under_the_header_before_is_served_as_fitted():
     for body in (image_request(1, 0.9, 5), {**image_request(1, 0.9, 5), "task": "old"}):
         r = client.post("/v1/systemone", json=body)
         assert r.status_code == 200 and r.headers["x-decisio-tasks"] == "old", r.text
+
+
+def test_s5_an_image_abstention_task_takes_a_layout_and_without_one_is_fitted_under_the_servers():
+    from test_image_abstention import declared
+
+    for body, want in ((declared(), {"header"}), ({**declared(), "layout": "plain"}, {"plain"})):
+        client, _, eng = image_server("header")
+        r = client.post("/v1/abstention/tasks", json=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["route"] == "image"
+        assert {x[0] for x in eng.reads if x[1]} == want  # every image example read under that layout
+        assert r.json().get("layout", "plain") == want.pop()
 
 
 def _image_examples(so):
