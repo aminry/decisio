@@ -14,7 +14,8 @@ The changelog (`CHANGELOG.md`) lists every change; this page is for the ones tha
   Its questions are read state first, as the task was fitted and certified; the request's other questions keep the request's layout, so their answers do not change (`docs/tasks.md`, "Which layout a task reads").
   Before, such a task applied only to plain requests, and a header request was answered without it (`layout_mismatch` when it was certified).
   A header request with questions of both kinds is read in two parts, one per layout, and says so in `x-decisio-layouts`; its stages sum both parts.
-- **Image tasks take `"layout"` at registration**, as text tasks do: absent, they are fitted under the server's layout, as on 0.70.0, so image tasks registered on 0.70.0 serve as before.
+- **Image tasks, and abstention tasks with image examples, take `"layout"` at registration** on `--images on`, as text tasks do: absent, they are fitted under the server's layout, as on 0.70.0, so image tasks registered on 0.70.0 serve as before.
+  Before, an image abstention task with a `layout` was refused with 422; on the `--image-model` route it still is.
   `"layout": "plain"` fits one state first: N questions about a picture then share the picture's read, and the residual head's state mean is read once per picture.
 - **A task registration takes `"header_questions"`** beside its examples: the task's question is then read on that list's header at registration, certification and serving, so the certified questions of one request share the header and the state (`docs/tasks.md`, "A task's question list").
   A task registered without it is read as before.
