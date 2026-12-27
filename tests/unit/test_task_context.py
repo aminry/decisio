@@ -692,15 +692,12 @@ def test_r1_a_named_context_task_beside_a_question_with_no_task_is_refused():
     assert len(eng.states) == n  # nothing was read
 
 
-def test_r2_a_header_request_naming_a_plain_context_task_is_refused_and_says_which_layout():
+def test_r2_a_header_request_of_a_plain_context_task_is_read_state_first_with_its_context():
     eng = CtxEngine()
     client, so, _ = make(eng, store=TaskStore(FP["plain"], layouts=FP))
     assert post_task(client, {"id": "p", "examples": examples(40, 0.9), "context": CONTEXT}).status_code == 200
-    n = len(eng.states)
-    r = ask(client, task="p", layout="header")
-    assert r.status_code == 422 and '"layout": "plain"' in r.json()["detail"]
-    r = ask(client, layout="header")  # naming none: refused the same way, never read without the context
-    assert r.status_code == 422 and '"layout": "plain"' in r.json()["detail"]
-    assert len(eng.states) == n
-    r = ask(client, task="p")
-    assert r.status_code == 200 and r.headers["x-decisio-tasks"] == "p"
+    for extra in ({"task": "p", "layout": "header"}, {"layout": "header"}, {"task": "p"}):
+        n = len(eng.states)
+        r = ask(client, **extra)
+        assert r.status_code == 200 and r.headers["x-decisio-tasks"] == "p", (extra, r.text)
+        assert len(eng.states) > n and all(CONTEXT in s for s in eng.states[n:])  # never read without the context

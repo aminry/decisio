@@ -17,14 +17,26 @@ The rules (each a 422 that names the line):
   - the header the list makes must fit the server's prompt limit: a declared header is never cut (the header limit
     drops lines of an undeclared one, which would give two requests of one list different headers).
 Under the plain layout the field is read, checked and then has no effect, so one client request works under both.
+
+A task registered with `"header_questions"` (docs/tasks.md, "Make task requests fast") keeps the list: every read of
+its questions, at registration, certification and serving, lists exactly those lines (`for_task`, read by
+`SystemOne.engine_question`). A certified question is then read on the same row whatever else its request asks, so the
+rows of one request share the header and the state, and each certified question pays only its own tokens.
 """
 
 from __future__ import annotations
+
+import contextlib
+import contextvars
 
 from decisio.readout.letters import DECLARED_KEY
 from decisio.serve.layout import LayoutRefused
 
 FIELD = DECLARED_KEY
+
+
+# the declared list of the task whose questions are being read (`for_task`); None: the question's own header
+_TASK: contextvars.ContextVar[tuple[str, ...] | None] = contextvars.ContextVar("decisio_task_header", default=None)
 
 
 class HeaderQuestionsRefused(LayoutRefused):
@@ -73,3 +85,25 @@ def stamp(questions: list[dict], declared) -> list[dict]:
     if declared is None:
         return questions
     return [{**q, FIELD: list(declared)} for q in questions]
+
+
+@contextlib.contextmanager
+def for_task(declared):
+    """Inside the block, every engine question is stamped with `declared` (a task's list, or None for none): the reads
+    of one task's questions, at registration, certification and serving alike."""
+    token = _TASK.set(tuple(declared) if declared is not None else None)
+    try:
+        yield
+    finally:
+        _TASK.reset(token)
+
+
+def task_list() -> tuple[str, ...] | None:
+    """The declared list of the task being read, or None."""
+    return _TASK.get()
+
+
+def task_record() -> dict:
+    """The field a task registered inside `for_task` stores: {FIELD: [lines]}, or {} without a list."""
+    declared = _TASK.get()
+    return {FIELD: list(declared)} if declared is not None else {}

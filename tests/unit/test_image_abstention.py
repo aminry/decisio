@@ -121,14 +121,14 @@ def test_ia1_image_examples_register_an_image_abstention_task():
     assert listed["abs"]["route"] == "image" and "route" not in listed["txt"]
 
 
-def test_ia1_a_mix_of_text_and_image_examples_and_a_layout_are_refused():
+def test_ia1_a_mix_of_text_and_image_examples_is_refused_and_a_layout_is_taken():
     client, _, _ = make()
     body = declared()
     body["examples"] = body["examples"][:15] + examples(15, kind="text")
     r = client.post("/v1/abstention/tasks", json=body)
     assert r.status_code == 422 and "text or image" in r.text
-    r = client.post("/v1/abstention/tasks", json={**declared(), "layout": "plain"})
-    assert r.status_code == 422 and "no layout" in r.text
+    r = client.post("/v1/abstention/tasks", json={**declared(), "layout": "plain"})  # the state-first opt-in
+    assert r.status_code == 200, r.text
 
 
 # ---- IA7 the acceptance rule ----------------------------------------------------------------------------------------

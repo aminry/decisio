@@ -30,7 +30,7 @@ from __future__ import annotations
 import hashlib
 import time
 
-from decisio.readout.letters import fmt_state, layout_header
+from decisio.readout.letters import fmt_state, header_instructions, layout_header
 from decisio.serve import image_marks as marks
 from decisio.serve.vllm_engine import pad_prompt, question_text, user_turn
 
@@ -71,6 +71,17 @@ class PlacedImageRequests:
     def warms_single_question(self) -> bool:
         return bool(getattr(getattr(self, "family", None), "register_state_boundary", False))
 
+    def _image_boundary(self, rows, p_sent, adapter, state_ids, warm):
+        """The registry key of a single question's state warm-up, on an engine that keeps the boundaries it registered
+        (vLLM's `_boundaries`, with a cache hit unit), else None: several questions, no warm-up, or an engine that keeps
+        its own prefixes (the Mac's) warm up as before."""
+        if len(rows) != 1 or not warm or not getattr(self, "cache_hit_unit", None):
+            return None
+        if not hasattr(self, "boundaries_registered") or not hasattr(self, "_boundary_key"):
+            return None
+        pictures = "|".join((state_ids or {}).get("image", []))
+        return self._boundary_key(rows[0][0][:p_sent], f"{adapter}|images:{pictures}")
+
     # ---- the prompt ------------------------------------------------------------------------------
 
     def _enc_placed(self, text, tag):
@@ -101,7 +112,7 @@ class PlacedImageRequests:
             raise ValueError("--read-twice-under is not served with images")
         body = fmt_state(state)
         if fmt.layout == "header":
-            body = layout_header([marks.marks_as_text(q["instructions"], tag) for q in questions]) + body
+            body = layout_header([marks.marks_as_text(line, tag) for line in header_instructions(questions)]) + body
         tail = self._template_tail()
         texts = [question_text(self.tok, q, fmt) for q in questions]
         suffixes = [self._enc_placed(t + tail, tag) for t, _, _ in texts]
@@ -188,6 +199,13 @@ class PlacedImageRequests:
             # as for text: a warm-up of the prefix plus one token registers the state (and its images) in the cache
             keeps = len(rows) > 1 or self.warms_single_question()
             warm = [rows[0][0][: p_sent + 1]] if keeps and p_exp >= unit else []
+            # one question on a state this engine already registered (a request's certified questions are read one at a
+            # time, each its own call): no second warm-up, as for text (vllm_engine._answer_separate); the key holds
+            # the state's pictures, since the token ids carry only their placeholders
+            boundary, found = self._image_boundary(rows, p_sent, adapter, state_ids, warm), False
+            if boundary is not None and boundary in self._boundaries:
+                self._boundaries.move_to_end(boundary)
+                warm, found = [], True
             grown = len(self.placeholder_ids)
             expected = [
                 len(ids) + sum(self.expanded_tokens(images[i - 1]) - grown for i in f)
@@ -205,6 +223,13 @@ class PlacedImageRequests:
                 # an engine with its own prefix cache (the Mac's) is told where the shared prefix ends
                 **({"prefix": p_sent} if getattr(self, "score_takes_prefix", False) else {}),
             )
+            if boundary is not None:
+                cached = info.get("cached_tokens") or []
+                hit = self.cache_hit_unit
+                if not found:
+                    self.boundaries_registered([boundary])
+                elif cached and cached[0] < (p_exp // hit) * hit:
+                    self._boundaries.pop(boundary, None)  # evicted: the next question on this state warms it again
             seen = info.get("engine_prompt_tokens")
             if seen and list(seen) != expected:
                 raise RuntimeError(

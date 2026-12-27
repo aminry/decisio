@@ -701,6 +701,87 @@ def test_a_state_read_before_is_kept_and_another_state_is_read(tiny, monkeypatch
     assert not np.array_equal(other[2], first[2])
 
 
+def test_a_question_read_alone_keeps_its_state_mean_from_its_own_forward(tiny_no_prefix_cache, monkeypatch):
+    # the residual head of a question read alone (a certified task's, or a request of one question): the read's own
+    # cold prefix forward gives the state mean, bit for bit what the separate read computes, and the answer is the same
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    engine, state = tiny_no_prefix_cache, STATE + " The capture case."
+    reader = MLXHiddenReadout(engine, state_mean_layers=(2,))
+    ids, start, end = _span_of(engine, state, QUESTIONS[:1])
+    assert end < len(engine._prepare_separate(state, QUESTIONS[:1])[0][0][0])
+    separate = reader._span_means(ids[:end], start)
+    without = engine.answer(state, QUESTIONS[:1])[0]
+    with reader.capturing(state):
+        with_tap = engine.answer(state, QUESTIONS[:1])[0]
+    assert engine._prefix_tap.fn is None  # one-shot, and cleared after the block
+    assert all(np.array_equal(a, b) for a, b in zip(without, with_tap))
+
+    def no_forward(*a, **kw):
+        raise AssertionError("the mean was read in a second forward")
+
+    monkeypatch.setattr(reader, "_span_means", no_forward)
+    got = reader.state_mean_read(state, QUESTIONS[:1])
+    assert np.array_equal(got[2], separate[2])
+
+
+def test_a_state_first_read_of_several_questions_keeps_each_ones_state_mean_from_its_forward(
+    tiny_no_prefix_cache, monkeypatch
+):
+    # state first, every question's prompt starts with its standalone prompt's tokens up to the state's end: the read
+    # of several questions gives the mean that each question's own head reads, bit for bit, in its one forward
+    from decisio.serve import layout as lay
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    engine, state = tiny_no_prefix_cache, STATE + " The state-first capture case."
+    reader = MLXHiddenReadout(engine, state_mean_layers=(2,))
+    with lay.using(lay.STATE_FIRST):
+        ids, start, end = _span_of(engine, state, QUESTIONS[:1])
+        separate = reader._span_means(ids[:end], start)
+        without = engine.answer(state, QUESTIONS[:3])[0]
+        with reader.capturing(state):
+            with_tap = engine.answer(state, QUESTIONS[:3])[0]
+        assert all(np.array_equal(a, b) for a, b in zip(without, with_tap))
+
+        def no_forward(*a, **kw):
+            raise AssertionError("the mean was read in a second forward")
+
+        monkeypatch.setattr(reader, "_span_means", no_forward)
+        for q in QUESTIONS[:3]:
+            assert np.array_equal(reader.state_mean_read(state, [q])[2], separate[2])
+
+
+def test_a_prefix_cache_hit_keeps_no_mean_and_the_separate_read_still_serves(tiny):
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    if tiny.prefix_cache is None:
+        pytest.skip("the fixture has no prefix cache")
+    state = STATE + " The cache-hit case."
+    tiny.answer(state, QUESTIONS[:1])  # the prefix is now in the cache
+    reader = MLXHiddenReadout(tiny, state_mean_layers=(2,))
+    with reader.capturing(state):
+        tiny.answer(state, QUESTIONS[:1])
+    assert not reader._state_means  # a hit computes no state token: nothing is taken from it
+    ids, start, end = _span_of(tiny, state, QUESTIONS[:1])
+    assert np.array_equal(reader.state_mean_read(state, QUESTIONS[:1])[2], reader._span_means(ids[:end], start)[2])
+
+
+def test_a_capture_is_inert_without_state_span_layers(tiny):
+    from decisio.serve.mlx_engine import MLXHiddenReadout
+
+    with MLXHiddenReadout(tiny).capturing(STATE):
+        assert getattr(tiny._prefix_tap, "fn", None) is None
+
+
+def _span_of(engine, state, questions):
+    from decisio.readout.state_span import state_span, state_text_of
+
+    rows, P = engine._prepare_separate(state, questions)
+    ids = list(rows[0][0])
+    start, end = state_span(engine.tok, ids, state_text_of(state), within=P, occurrence="last")
+    return ids, start, end
+
+
 def test_without_state_span_layers_or_a_span_it_says_why(tiny):
     from decisio.serve.mlx_engine import MLXHiddenReadout
 

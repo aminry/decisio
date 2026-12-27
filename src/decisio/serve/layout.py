@@ -38,6 +38,12 @@ from dataclasses import replace
 from decisio.names import same_fingerprint
 
 LAYOUT_VALUES = ("plain", "header")
+# the layout a task fitted "state first" reads its questions under: the state (an image task's pictures included) first,
+# then the question. Such a task answers its own questions under it in every request, a header one included, while the
+# request's other questions keep the request's layout; N of its questions then share the state's prefix, and the
+# residual head's state mean (taken before any question) is the same for each. A task is fitted under it with
+# `"layout": "plain"` (or on a server whose layout is plain): an opt-in, measured in docs/tasks.md per task type.
+STATE_FIRST = "plain"
 
 # how a request asks for each layout, as the start line and the notes quote it
 PLAIN_FIELD, HEADER_FIELD = '"layout": "plain"', '"layout": "header"'

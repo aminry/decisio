@@ -17,7 +17,9 @@ from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 from decisio import __version__
 
 BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 15, 30, 60)
-STAGES = frozenset("prepare wait warm questions engine readout task head context think calculator box".split())
+STAGES = frozenset(
+    "prepare wait warm questions engine readout task head state_mean context think calculator box".split()
+)
 KINDS = frozenset(("noul", "choice", "score", "box"))
 ROUTES = frozenset(("text", "image"))
 TEACH_OUTCOMES = frozenset(("applied", "gate_kept_base", "not_applied"))

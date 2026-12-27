@@ -367,12 +367,16 @@ RESPONSE_HEADERS = {
     "x-decisio-state-truncated": "`kept=N; of=M; part=start`, when the state was cut (`over_limit`).",
     "x-decisio-layout": "`header; listed=K; of=N; reason=context`, or `plain; ...`, when the header listed only some "
     "of the request's questions (`--header-limit`).",
+    "x-decisio-layouts": "`header=N; plain=M`, when the request's questions were read under two layouts: the "
+    "questions of tasks fitted state first (`plain`) under it, the others under the request's layout. The state is "
+    "then read once per layout, and `x-decisio-stages` sums both reads.",
     "x-decisio-stages": "Where the engine's time went, e.g. `prepare=1.2;warm=0.0;questions=52.1;readout=0.1;engine=53.6`: "
     "`engine` is the request's own engine call (`prepare` to `readout` are its parts), `context` a task context's "
     "warm-up or prefix when the request was read with one, summed over the reads that read it (within `engine`, `task` "
     "or `head`), `task` the questions of a "
-    "certified task, read one at a time or answered by its fast table, `head` the intent head's read, `think` the "
-    "reasoning pass, `wait` the time spent waiting for the engine.",
+    "certified task, read one at a time or answered by its fast table, `head` the intent head's read, `state_mean` "
+    "the residual head's state-mean reads for the questions outside `task`, `think` the reasoning pass, `wait` the time "
+    "spent waiting for the engine.",
     "x-decisio-box": "`calibrated=false; tokens=19; flags=none`, on a request with Box questions: whether their confidences went through a fitted calibration, the tokens they wrote, and the readout's flags (`clipped`, `swapped_x`, `swapped_y`, `degenerate_x`, `degenerate_y`).",
     "x-decisio-wait-behind": "`registration` when a boundary registration was running when the request arrived.",
 }
