@@ -15,6 +15,7 @@ argument is empty": `top_index` found no option equal to the maximum of probabil
 
 import numpy as np
 import pytest
+from fake_tok import FakeTok
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -37,11 +38,6 @@ def test_f1_the_choice_and_the_answer_refuse_a_non_finite_probability(bad):
         with pytest.raises(NonFiniteReadout):
             to_answer(q, ["a", "b"], p)
     assert top_index(["b", "a"], [0.5, 0.5]) == 1  # the tie rule is unchanged
-
-
-class FakeTok:
-    def encode(self, text, add_special_tokens=False):
-        return [abs(hash(w)) % 50000 for w in str(text).split()]
 
 
 class Engine:

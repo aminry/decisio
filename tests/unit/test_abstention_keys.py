@@ -14,16 +14,11 @@ threshold.
 """
 
 import numpy as np
+from fake_tok import FakeTok
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from decisio.serve.systemone import SystemOne, add_routes
-
-
-class FakeTok:
-    def encode(self, text, add_special_tokens=False):
-        return [abs(hash(w)) % 50000 for w in str(text).split()]
-
 
 KEYS = ["A", "B", "C", "D", "idk"]
 
